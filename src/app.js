@@ -57,6 +57,7 @@ import {
   RESOURCE_SEARCH_FILTERS,
   resourceSearchFilter,
 } from './domain/resource-search-filters.js';
+import { createAccountController } from './features/account/account-controller.js';
 import { deriveAppSurface } from './domain/app-surface.js';
 import {
   beginResourcePlacement,
@@ -302,17 +303,7 @@ export function mountApp(root, {
     guestLanding: root.querySelector('[data-guest-landing]'),
     guestSignIn: root.querySelector('[data-guest-sign-in]'),
     guestStatus: root.querySelector('[data-guest-status]'),
-    accountActions: root.querySelector('[data-account-actions]'),
-    accountButton: root.querySelector('[data-account-button]'),
-    accountAvatar: root.querySelector('[data-account-avatar]'),
-    accountLabel: root.querySelector('[data-account-label]'),
-    accountMenu: root.querySelector('[data-account-menu]'),
-    accountMenuAvatar: root.querySelector('[data-account-menu-avatar]'),
-    accountEmail: root.querySelector('[data-account-email]'),
-    switchAccount: root.querySelector('[data-switch-account]'),
-    signOut: root.querySelector('[data-sign-out]'),
-    themePicker: root.querySelector('[data-theme-picker]'),
-    themeOptions: [...root.querySelectorAll('[data-theme-value]')],
+    accountRoot: root.querySelector('[data-account-actions]'),
     canvas: root.querySelector('[data-canvas]'),
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
     canvasWorld: root.querySelector('[data-canvas-world]'),
@@ -398,6 +389,15 @@ export function mountApp(root, {
     resourceEditor: createResourceEditorState(),
     resourceDeletion: createResourceDeleteState(),
   };
+
+  const account = createAccountController({
+    root: elements.accountRoot,
+    themeController,
+    onSwitchAccount() {
+      authSession.startLogin({ switchAccount: true });
+    },
+    onSignOut: handleSignOut,
+  });
 
   const cardElements = new Map();
   let viewportController = null;
@@ -1073,7 +1073,7 @@ export function mountApp(root, {
     ) return;
 
     clearCanvasSelection();
-    closeAccountMenu();
+    account.close();
     closeResourceSearch();
     state.connectionEditor = {
       sourceId: item.id,
@@ -1161,60 +1161,20 @@ export function mountApp(root, {
     };
   }
 
-  function closeAccountMenu() {
-    elements.accountMenu.hidden = true;
-    elements.accountButton.setAttribute('aria-expanded', 'false');
-  }
-
-  function renderAppearance({ mode }) {
-    elements.themeOptions.forEach((option) => {
-      const selected = option.dataset.themeValue === mode;
-      option.classList.toggle('is-selected', selected);
-      option.setAttribute('aria-checked', String(selected));
-    });
-  }
-
   function renderSession() {
     const surface = deriveAppSurface(state.sessionStatus);
     const { authenticated, checking } = surface;
-    const email = state.user?.email ?? '';
 
     elements.guestLanding.hidden = !surface.showGuestLanding;
     elements.guestBrand.hidden = !surface.showGuestLanding;
-    elements.accountActions.hidden = !surface.showWorkspace;
     elements.canvas.hidden = !surface.showWorkspace;
     elements.composer.hidden = !surface.showWorkspace;
     elements.guestSignIn.disabled = checking;
     elements.guestSignIn.textContent = checking ? 'Checking…' : 'Sign in';
     elements.guestStatus.textContent = state.error?.message ?? 'Uses your Majom ID';
     elements.guestStatus.classList.toggle('is-error', Boolean(state.error));
-
-    elements.accountButton.disabled = checking;
     elements.navigationHud.hidden = !authenticated;
-    elements.accountButton.dataset.authenticated = String(authenticated);
-    const initial = (email.trim().charAt(0) || 'M').toUpperCase();
-    elements.accountAvatar.textContent = initial;
-    elements.accountMenuAvatar.textContent = initial;
-    elements.accountAvatar.hidden = !authenticated;
-    elements.accountLabel.hidden = authenticated;
-    elements.accountLabel.textContent = checking
-      ? 'Checking…'
-      : authenticated
-        ? email
-        : 'Sign in';
-    elements.accountEmail.textContent = email;
-
-    if (authenticated) {
-      elements.accountButton.setAttribute('aria-haspopup', 'dialog');
-      elements.accountButton.title = `Account: ${email}`;
-    } else {
-      elements.accountButton.removeAttribute('aria-haspopup');
-      elements.accountButton.title = checking ? 'Checking your session' : 'Sign in';
-    }
-
-    if (!authenticated) {
-      closeAccountMenu();
-    }
+    account.setSession({ status: state.sessionStatus, user: state.user });
   }
 
   function registerCardClick(itemId, timestamp) {
@@ -1749,7 +1709,7 @@ export function mountApp(root, {
 
   function openResourceSearch() {
     if (state.sessionStatus !== 'authenticated') return;
-    closeAccountMenu();
+    account.close();
     state.searchOpen = true;
     elements.resourceSearch.value = state.resourcePalette.draft.title;
     renderResourceSearch();
@@ -2370,35 +2330,13 @@ export function mountApp(root, {
     if (event.target === elements.resourceDeleteBackdrop) closeResourceDeletion();
   });
 
-  elements.accountButton.addEventListener('click', () => {
-    if (state.sessionStatus !== 'authenticated') {
-      return;
-    }
-
-    const isOpening = elements.accountMenu.hidden;
-    elements.accountMenu.hidden = !isOpening;
-    elements.accountButton.setAttribute('aria-expanded', String(isOpening));
-  });
-
   elements.guestSignIn.addEventListener('click', () => {
     if (state.sessionStatus === 'guest') {
       authSession.startLogin();
     }
   });
 
-  elements.switchAccount.addEventListener('click', () => {
-    closeAccountMenu();
-    authSession.startLogin({ switchAccount: true });
-  });
-
-  elements.themePicker.addEventListener('click', (event) => {
-    const option = event.target.closest('[data-theme-value]');
-    if (option) themeController.setMode(option.dataset.themeValue);
-  });
-
-  elements.signOut.addEventListener('click', async () => {
-    closeAccountMenu();
-    elements.accountButton.disabled = true;
+  async function handleSignOut() {
     await authSession.signOut();
     closeResourceSearch();
     window.clearTimeout(searchTimer);
@@ -2432,12 +2370,9 @@ export function mountApp(root, {
     viewportController.reset();
     renderSession();
     renderCanvas();
-  });
+  }
 
   document.addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('.topbar__actions')) {
-      closeAccountMenu();
-    }
     if (!event.target.closest('.composer')) {
       closeResourceSearch();
     }
@@ -2515,8 +2450,8 @@ export function mountApp(root, {
         }
         return;
       }
-      closeAccountMenu();
-      elements.accountButton.focus();
+      account.close();
+      account.focusTrigger();
     }
   });
 
@@ -2526,8 +2461,6 @@ export function mountApp(root, {
     void undoItemRemoval();
   });
   elements.fitCanvas.addEventListener('click', fitCanvasContent);
-
-  themeController.subscribe(renderAppearance);
 
   async function initialize() {
     renderSession();

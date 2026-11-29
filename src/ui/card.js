@@ -19,10 +19,20 @@ function cardSkeletonView() {
   `;
 }
 
-function cardContentView(title, loading, { quoted = false } = {}) {
+function cardTitleView({
+  tag = 'p',
+  className = '',
+  title,
+  loading,
+  quoted = false,
+}) {
   if (loading) return cardSkeletonView();
+
+  const classAttribute = className ? ` class="${className}"` : '';
   const content = escapeHtml(title);
-  return quoted ? `“${content}”` : content;
+  const text = quoted ? `“${content}”` : content;
+
+  return `<${tag}${classAttribute}>${text}</${tag}>`;
 }
 
 function cardLoadingAttributes(loading) {
@@ -36,7 +46,13 @@ function thoughtArticleView({ title, config, loading }) {
         <span class="thought-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="thought-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <blockquote class="thought-card__quote">${cardContentView(title, loading, { quoted: true })}</blockquote>
+      ${cardTitleView({
+        tag: 'blockquote',
+        className: 'thought-card__quote',
+        title,
+        loading,
+        quoted: true,
+      })}
     </article>
   `;
 }
@@ -48,7 +64,11 @@ function achievementArticleView({ title, config, loading }) {
         <span class="achievement-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="achievement-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="achievement-card__title">${cardContentView(title, loading)}</p>
+      ${cardTitleView({
+        className: 'achievement-card__title',
+        title,
+        loading,
+      })}
     </article>
   `;
 }
@@ -60,7 +80,11 @@ function taskArticleView({ title, config, loading }) {
         <span class="task-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="task-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="task-card__title">${cardContentView(title, loading)}</p>
+      ${cardTitleView({
+        className: 'task-card__title',
+        title,
+        loading,
+      })}
     </article>
   `;
 }
@@ -71,7 +95,11 @@ function requirementArticleView({ title, config, loading }) {
       <span class="requirement-card__icon" aria-hidden="true">${icon(config.icon)}</span>
       <div class="requirement-card__content">
         <span class="requirement-card__label">${escapeHtml(config.label)}</span>
-        <p class="requirement-card__title">${cardContentView(title, loading)}</p>
+        ${cardTitleView({
+          className: 'requirement-card__title',
+          title,
+          loading,
+        })}
       </div>
     </article>
   `;
@@ -84,7 +112,11 @@ function gapArticleView({ title, config, loading }) {
         <span class="gap-card__icon" aria-hidden="true"></span>
         <span class="gap-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="gap-card__title">${cardContentView(title, loading)}</p>
+      ${cardTitleView({
+        className: 'gap-card__title',
+        title,
+        loading,
+      })}
     </article>
   `;
 }
@@ -94,7 +126,11 @@ function actionArticleView({ title, config, loading, canOpen }) {
     <article class="canvas-card canvas-card--action" data-card-type="action"${cardLoadingAttributes(loading)}>
       <div class="action-card__content">
         <span class="action-card__label">${escapeHtml(config.label)}</span>
-        <p class="action-card__title">${cardContentView(title, loading)}</p>
+        ${cardTitleView({
+          className: 'action-card__title',
+          title,
+          loading,
+        })}
       </div>
       <button
         class="action-card__open"
@@ -114,7 +150,7 @@ function regularArticleView({ type, title, config, loading }) {
     <article class="canvas-card canvas-card--${type}" data-card-type="${type}"${cardLoadingAttributes(loading)}>
       <div class="canvas-card__icon">${icon(config.icon)}</div>
       <div class="canvas-card__body">
-        <p>${cardContentView(title, loading)}</p>
+        ${cardTitleView({ title, loading })}
       </div>
     </article>
   `;

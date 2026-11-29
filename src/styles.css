@@ -1560,10 +1560,9 @@ button:disabled {
 }
 
 .card-skeleton {
-  display: inline-grid;
-  width: min(160px, 100%);
+  display: grid;
+  inline-size: 160px;
   gap: 8px;
-  vertical-align: top;
 }
 
 .card-skeleton__line {

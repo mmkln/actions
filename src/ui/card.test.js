@@ -159,6 +159,7 @@ test('uses the same skeleton primitive for every supported card type', () => {
     });
 
     assert.match(markup, /class="card-skeleton" aria-hidden="true"/);
+    assert.doesNotMatch(markup, /<(?:p|blockquote)\b/);
     assert.doesNotMatch(markup, new RegExp(`Hidden ${type} title`));
   });
 });

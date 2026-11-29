@@ -1559,6 +1559,53 @@ button:disabled {
   -webkit-line-clamp: 3;
 }
 
+.card-skeleton {
+  display: inline-grid;
+  width: min(160px, 100%);
+  gap: 8px;
+  vertical-align: top;
+}
+
+.card-skeleton__line {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 11px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.card-skeleton__line.is-short {
+  width: 68%;
+}
+
+.card-skeleton__line::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-120%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, white 38%, transparent),
+    transparent
+  );
+  animation: card-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes card-skeleton-shimmer {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-skeleton__line::after {
+    animation: none;
+  }
+}
+
 .canvas-card--action,
 .canvas-card--thought,
 .canvas-card--achievement,

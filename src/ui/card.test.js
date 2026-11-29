@@ -135,13 +135,32 @@ test('renders an action as a directional editorial card', () => {
   assert.doesNotMatch(markup, /canvas-card__body/);
 });
 
-test('disables action navigation until the resource is available', () => {
+test('renders a non-interactive skeleton until the resource is available', () => {
   const markup = cardView({
     type: CARD_TYPES.ACTION,
-    title: 'Loading…',
+    title: 'Hidden action title',
+    loading: true,
   });
 
+  assert.match(markup, /data-loading="true"/);
+  assert.match(markup, /aria-busy="true"/);
+  assert.match(markup, /class="card-skeleton" aria-hidden="true"/);
   assert.match(markup, /data-card-open[^>]*disabled/);
+  assert.doesNotMatch(markup, /Hidden action title/);
+  assert.doesNotMatch(markup, /Loading/);
+});
+
+test('uses the same skeleton primitive for every supported card type', () => {
+  Object.values(CARD_TYPES).forEach((type) => {
+    const markup = cardView({
+      type,
+      title: `Hidden ${type} title`,
+      loading: true,
+    });
+
+    assert.match(markup, /class="card-skeleton" aria-hidden="true"/);
+    assert.doesNotMatch(markup, new RegExp(`Hidden ${type} title`));
+  });
 });
 
 test('escapes the complete task title', () => {

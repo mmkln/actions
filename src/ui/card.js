@@ -10,72 +10,91 @@ function escapeHtml(value) {
     .replaceAll("'", '&#039;');
 }
 
-function thoughtArticleView({ title, config }) {
+function cardSkeletonView() {
   return `
-    <article class="canvas-card canvas-card--thought" data-card-type="thought">
+    <span class="card-skeleton" aria-hidden="true">
+      <span class="card-skeleton__line"></span>
+      <span class="card-skeleton__line is-short"></span>
+    </span>
+  `;
+}
+
+function cardContentView(title, loading, { quoted = false } = {}) {
+  if (loading) return cardSkeletonView();
+  const content = escapeHtml(title);
+  return quoted ? `“${content}”` : content;
+}
+
+function cardLoadingAttributes(loading) {
+  return loading ? ' data-loading="true" aria-busy="true"' : '';
+}
+
+function thoughtArticleView({ title, config, loading }) {
+  return `
+    <article class="canvas-card canvas-card--thought" data-card-type="thought"${cardLoadingAttributes(loading)}>
       <header class="thought-card__header">
         <span class="thought-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="thought-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <blockquote class="thought-card__quote">“${escapeHtml(title)}”</blockquote>
+      <blockquote class="thought-card__quote">${cardContentView(title, loading, { quoted: true })}</blockquote>
     </article>
   `;
 }
 
-function achievementArticleView({ title, config }) {
+function achievementArticleView({ title, config, loading }) {
   return `
-    <article class="canvas-card canvas-card--achievement" data-card-type="achievement">
+    <article class="canvas-card canvas-card--achievement" data-card-type="achievement"${cardLoadingAttributes(loading)}>
       <header class="achievement-card__header">
         <span class="achievement-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="achievement-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="achievement-card__title">${escapeHtml(title)}</p>
+      <p class="achievement-card__title">${cardContentView(title, loading)}</p>
     </article>
   `;
 }
 
-function taskArticleView({ title, config }) {
+function taskArticleView({ title, config, loading }) {
   return `
-    <article class="canvas-card canvas-card--task" data-card-type="task">
+    <article class="canvas-card canvas-card--task" data-card-type="task"${cardLoadingAttributes(loading)}>
       <header class="task-card__header">
         <span class="task-card__icon" aria-hidden="true">${icon(config.icon)}</span>
         <span class="task-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="task-card__title">${escapeHtml(title)}</p>
+      <p class="task-card__title">${cardContentView(title, loading)}</p>
     </article>
   `;
 }
 
-function requirementArticleView({ title, config }) {
+function requirementArticleView({ title, config, loading }) {
   return `
-    <article class="canvas-card canvas-card--requirement" data-card-type="requirement">
+    <article class="canvas-card canvas-card--requirement" data-card-type="requirement"${cardLoadingAttributes(loading)}>
       <span class="requirement-card__icon" aria-hidden="true">${icon(config.icon)}</span>
       <div class="requirement-card__content">
         <span class="requirement-card__label">${escapeHtml(config.label)}</span>
-        <p class="requirement-card__title">${escapeHtml(title)}</p>
+        <p class="requirement-card__title">${cardContentView(title, loading)}</p>
       </div>
     </article>
   `;
 }
 
-function gapArticleView({ title, config }) {
+function gapArticleView({ title, config, loading }) {
   return `
-    <article class="canvas-card canvas-card--gap" data-card-type="gap">
+    <article class="canvas-card canvas-card--gap" data-card-type="gap"${cardLoadingAttributes(loading)}>
       <header class="gap-card__header">
         <span class="gap-card__icon" aria-hidden="true"></span>
         <span class="gap-card__label">${escapeHtml(config.label)}</span>
       </header>
-      <p class="gap-card__title">${escapeHtml(title)}</p>
+      <p class="gap-card__title">${cardContentView(title, loading)}</p>
     </article>
   `;
 }
 
-function actionArticleView({ title, config, canOpen }) {
+function actionArticleView({ title, config, loading, canOpen }) {
   return `
-    <article class="canvas-card canvas-card--action" data-card-type="action">
+    <article class="canvas-card canvas-card--action" data-card-type="action"${cardLoadingAttributes(loading)}>
       <div class="action-card__content">
         <span class="action-card__label">${escapeHtml(config.label)}</span>
-        <p class="action-card__title">${escapeHtml(title)}</p>
+        <p class="action-card__title">${cardContentView(title, loading)}</p>
       </div>
       <button
         class="action-card__open"
@@ -90,12 +109,12 @@ function actionArticleView({ title, config, canOpen }) {
   `;
 }
 
-function regularArticleView({ type, title, config }) {
+function regularArticleView({ type, title, config, loading }) {
   return `
-    <article class="canvas-card canvas-card--${type}" data-card-type="${type}">
+    <article class="canvas-card canvas-card--${type}" data-card-type="${type}"${cardLoadingAttributes(loading)}>
       <div class="canvas-card__icon">${icon(config.icon)}</div>
       <div class="canvas-card__body">
-        <p>${escapeHtml(title)}</p>
+        <p>${cardContentView(title, loading)}</p>
       </div>
     </article>
   `;
@@ -110,7 +129,7 @@ function cardControlsView() {
   `;
 }
 
-export function cardView({ type, title, canOpen = false }) {
+export function cardView({ type, title, loading = false, canOpen = false }) {
   if (!isCardType(type)) {
     throw new TypeError(`Unsupported card type: ${type}`);
   }
@@ -124,7 +143,7 @@ export function cardView({ type, title, canOpen = false }) {
     requirement: requirementArticleView,
     gap: gapArticleView,
   }[type] ?? regularArticleView;
-  const article = articleView({ type, title, config, canOpen });
+  const article = articleView({ type, title, config, loading, canOpen });
 
   return `${article}${cardControlsView()}`;
 }

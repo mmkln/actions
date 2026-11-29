@@ -40,6 +40,17 @@ import {
   getResourceCreationOptions,
 } from './domain/resource-creation.js';
 import {
+  beginResourceHydration,
+  completeResourceHydration,
+  createResourceHydrationState,
+  failResourceHydration,
+  getHydratedResource,
+  isResourceHydrating,
+  removeHydratedResource,
+  resourceKey,
+  upsertHydratedResource,
+} from './domain/resource-hydration-state.js';
+import {
   RESOURCE_PALETTE_SCREENS,
   beginResourceCreation,
   changeResourceFilter,
@@ -374,8 +385,7 @@ export function mountApp(root, {
     error: null,
     sessionStatus: 'checking',
     user: null,
-    resources: new Map(),
-    resourcesLoading: false,
+    resourceHydration: createResourceHydrationState(),
     selectedSearchCommandKey: null,
     searchOpen: false,
     resourcePalette: createResourcePaletteState(),
@@ -416,10 +426,6 @@ export function mountApp(root, {
   );
   elements.resourceConfirmKey.textContent = isApplePlatform ? 'Return' : 'Enter';
   elements.resourcePlaceKey.textContent = isApplePlatform ? 'Return' : 'Enter';
-
-  function resourceKey(kind, resourceId) {
-    return `${kind}:${resourceId}`;
-  }
 
   function resourceEditorField(resource = state.resourceEditor.resource) {
     if (!resource) return null;
@@ -546,7 +552,11 @@ export function mountApp(root, {
       if (result.canvas_revision != null) {
         state.canvas.revision = result.canvas_revision;
       }
-      state.resources.delete(resourceKey(resource.kind, resource.resource_id));
+      state.resourceHydration = removeHydratedResource(
+        state.resourceHydration,
+        resource.kind,
+        resource.resource_id,
+      );
       state.resourceEditor = createResourceEditorState();
       state.resourceDeletion = createResourceDeleteState();
       renderResourceEditor();
@@ -609,8 +619,8 @@ export function mountApp(root, {
         version: resource.version,
       });
       const updated = payload.resource;
-      state.resources.set(
-        resourceKey(updated.kind, updated.resource_id),
+      state.resourceHydration = upsertHydratedResource(
+        state.resourceHydration,
         updated,
       );
       state.resourceEditor = createResourceEditorState();
@@ -630,8 +640,10 @@ export function mountApp(root, {
   }
 
   function itemResource(item) {
-    return state.resources.get(
-      resourceKey(item.kind, item.resource_id),
+    return getHydratedResource(
+      state.resourceHydration,
+      item.kind,
+      item.resource_id,
     ) ?? findDemoResource(item) ?? resolveResource(item);
   }
 
@@ -1844,8 +1856,8 @@ export function mountApp(root, {
       });
       state.canvas.revision = result.revision;
       state.canvas.items.push(result.item);
-      state.resources.set(
-        resourceKey(resource.kind, resource.resource_id),
+      state.resourceHydration = upsertHydratedResource(
+        state.resourceHydration,
         resource,
       );
       const placedKey = resourceKey(resource.kind, resource.resource_id);
@@ -2043,29 +2055,31 @@ export function mountApp(root, {
         });
       });
 
-    state.resources = new Map();
+    state.resourceHydration = beginResourceHydration(
+      state.resourceHydration,
+      references,
+    );
+    renderCanvas();
+
     if (!references.length) {
-      state.resourcesLoading = false;
       return;
     }
 
-    state.resourcesLoading = true;
-    renderCanvas();
     try {
       const payload = await catalogApi.resolve(references);
       if (generation !== hydrationGeneration) return;
-      state.resources = new Map(
-        (payload.results ?? []).map((resource) => [
-          resourceKey(resource.kind, resource.resource_id),
-          resource,
-        ]),
+      state.resourceHydration = completeResourceHydration(
+        state.resourceHydration,
+        references,
+        payload,
       );
     } catch {
       if (generation !== hydrationGeneration) return;
-      state.resources = new Map();
+      state.resourceHydration = failResourceHydration(
+        state.resourceHydration,
+      );
     } finally {
       if (generation === hydrationGeneration) {
-        state.resourcesLoading = false;
         renderCanvas();
       }
     }
@@ -2084,8 +2098,10 @@ export function mountApp(root, {
 
     for (const item of items) {
       const isExternalResource = isExternalCardType(item.kind);
-      const hydratedResource = state.resources.get(
-        resourceKey(item.kind, item.resource_id),
+      const hydratedResource = getHydratedResource(
+        state.resourceHydration,
+        item.kind,
+        item.resource_id,
       );
       const demoResource = findDemoResource(item);
       const resource = itemResource(item);
@@ -2094,12 +2110,15 @@ export function mountApp(root, {
         && hydratedResource
         && CARD_TYPE_CONFIG[item.kind]?.editable
       );
-      const title = (
-        state.resourcesLoading
-        && isExternalResource
-        && !hydratedResource
+      const loading = Boolean(
+        isExternalResource
         && !demoResource
-      ) ? 'Loading…' : resource.title;
+        && isResourceHydrating(
+          state.resourceHydration,
+          item.kind,
+          item.resource_id,
+        )
+      );
       const canOpenAction = Boolean(
         item.kind === CARD_TYPES.ACTION
         && editable
@@ -2112,7 +2131,8 @@ export function mountApp(root, {
       position.style.zIndex = '2';
       position.innerHTML = cardView({
         type: item.kind,
-        title,
+        title: resource.title,
+        loading,
         canOpen: canOpenAction,
       });
       const connectionButton = position.querySelector('.connection-button');
@@ -2188,7 +2208,6 @@ export function mountApp(root, {
     try {
       state.canvas = await api.getCanvas();
       state.connections = (state.canvas.connections ?? []).map(normalizeConnection);
-      renderCanvas();
       void loadResources();
     } catch (error) {
       state.error = error;
@@ -2355,7 +2374,8 @@ export function mountApp(root, {
     state.canvasSelection = createCanvasSelection();
     canvasSelectionGesture = null;
     renderCanvasSelectionMarquee(null);
-    state.resources = new Map();
+    hydrationGeneration += 1;
+    state.resourceHydration = createResourceHydrationState();
     state.resourceEditor = createResourceEditorState();
     state.resourceDeletion = createResourceDeleteState();
     renderResourceEditor();

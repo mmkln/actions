@@ -17,6 +17,11 @@ test('offers every creatable resource kind with hierarchy metadata', () => {
   assert.equal(options[1].canCreate, true);
   assert.equal(options[2].kind, 'thought');
   assert.equal(options[2].canCreate, true);
+  const vector = options.find(({ kind }) => kind === 'vector');
+  assert.equal(vector.source, 'actions');
+  assert.equal(vector.maximumLength, 500);
+  assert.equal(vector.parentKind, null);
+  assert.equal(vector.canCreate, true);
   assert.equal(options.find(({ kind }) => kind === 'achievement').parentKind, null);
   assert.equal(
     options.find(({ kind }) => kind === 'requirement').parentKind,

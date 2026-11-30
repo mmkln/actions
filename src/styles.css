@@ -32,6 +32,8 @@
   --danger: #b34850;
   --danger-strong: #963942;
   --danger-surface: rgba(179, 72, 80, 0.1);
+  --vector-surface: #e8eef9;
+  --vector-color: #315f9d;
   --thought-surface: #fff4cf;
   --thought-color: #7b5b15;
   --thought-card-paper: #fff7d6;
@@ -267,6 +269,8 @@
     0 18px 38px rgba(0, 0, 0, 0.44),
     0 0 26px rgba(240, 106, 80, 0.12),
     inset 0 1px rgba(255, 255, 255, 0.08);
+  --vector-surface: rgba(93, 145, 219, 0.16);
+  --vector-color: #8fb9f5;
   --goal-surface: rgba(91, 161, 139, 0.16);
   --goal-color: #86c5b0;
   --task-surface: rgba(212, 96, 75, 0.16);
@@ -1138,6 +1142,13 @@ button:disabled {
   pointer-events: none;
 }
 
+.connection-button::before {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  content: "";
+}
+
 .canvas-card-remove {
   position: absolute;
   z-index: 4;
@@ -1541,6 +1552,11 @@ button:disabled {
 .canvas-card--goal .canvas-card__icon {
   color: var(--goal-color);
   background: var(--goal-surface);
+}
+
+.canvas-card--vector .canvas-card__icon {
+  color: var(--vector-color);
+  background: var(--vector-surface);
 }
 
 .canvas-card__body {
@@ -3145,6 +3161,11 @@ button:disabled {
 .resource-search-popover__result-icon.is-action {
   color: var(--action-color);
   background: var(--action-surface);
+}
+
+.resource-search-popover__result-icon.is-vector {
+  color: var(--vector-color);
+  background: var(--vector-surface);
 }
 
 .resource-search-popover__result-icon.is-achievement {

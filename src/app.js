@@ -258,9 +258,12 @@ function shellView() {
               <section class="resource-kind-section" aria-labelledby="resource-kind-strategic-heading">
                 <header class="resource-kind-section__heading">
                   <h3 id="resource-kind-strategic-heading">STRATEGIC ITEMS</h3>
-                  <p>Create independently · connect later</p>
                 </header>
                 <div class="resource-kind-grid is-strategic">
+                  <button class="resource-kind-card" type="button" data-resource-create-kind="vector">
+                    <span class="resource-search-popover__result-icon is-vector">${icon('vector')}</span>
+                    <span><strong>Vector</strong><small>A direction to pursue</small></span><b>›</b>
+                  </button>
                   <button class="resource-kind-card" type="button" data-resource-create-kind="achievement">
                     <span class="resource-search-popover__result-icon is-achievement">${icon('achievement')}</span>
                     <span><strong>Achievement</strong><small>An outcome to reach</small></span><b>›</b>
@@ -1057,9 +1060,14 @@ export function mountApp(root, {
       button.disabled = state.saving || layoutUpdates.isBusy();
 
       let title = 'Edit connections';
-      if (isSource) title = 'Finish editing connections';
-      else if (editor && isSelected) title = 'Remove connection';
-      else if (editor) title = 'Add connection';
+      if (isSource) {
+        title = 'Finish editing connections · Enter';
+        button.setAttribute('aria-keyshortcuts', 'Enter Escape');
+      } else {
+        button.removeAttribute('aria-keyshortcuts');
+        if (editor && isSelected) title = 'Remove connection';
+        else if (editor) title = 'Add connection';
+      }
 
       renderConnectionActionButton(button, {
         state: getConnectionActionState({
@@ -2428,7 +2436,10 @@ export function mountApp(root, {
       elements.resourceSearch.focus();
       return;
     }
-    if (state.connectionEditor && event.key === 'Escape') {
+    if (
+      state.connectionEditor
+      && (event.key === 'Enter' || event.key === 'Escape')
+    ) {
       event.preventDefault();
       closeConnectionEditor();
       return;

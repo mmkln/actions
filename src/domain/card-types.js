@@ -1,5 +1,6 @@
 export const CARD_TYPES = Object.freeze({
   ACTION: 'action',
+  VECTOR: 'vector',
   THOUGHT: 'thought',
   GOAL: 'goal',
   TASK: 'task',
@@ -47,6 +48,19 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: true,
     parentKind: null,
     maximumTitleLength: 2000,
+  }),
+  [CARD_TYPES.VECTOR]: Object.freeze({
+    label: 'Vector',
+    pluralLabel: 'Vectors',
+    icon: 'vector',
+    source: 'actions',
+    sourceLabel: 'Actions',
+    searchable: true,
+    creatable: true,
+    editable: true,
+    multiline: false,
+    parentKind: null,
+    maximumTitleLength: 500,
   }),
   [CARD_TYPES.ACHIEVEMENT]: Object.freeze({
     label: 'Achievement',

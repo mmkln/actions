@@ -101,6 +101,7 @@ import {
   getConnectionActionState,
   renderConnectionActionButton,
 } from './ui/connection-action-button.js';
+import { connectionStatusView } from './ui/connection-status.js';
 import { icon } from './ui/icons.js';
 import { guestLandingView } from './ui/guest-landing.js';
 import { resourceEditorView } from './ui/resource-editor.js';
@@ -174,6 +175,8 @@ function shellView() {
         </div>
 
       </section>
+
+      ${connectionStatusView()}
 
       <aside class="navigation-hud" aria-label="Canvas navigation" data-navigation-hud hidden>
         <button class="canvas-fit-button" type="button" aria-label="Fit canvas content" title="Fit canvas content" data-fit-canvas>
@@ -333,6 +336,9 @@ export function mountApp(root, {
     emptyTitle: root.querySelector('[data-empty-title]'),
     emptyCopy: root.querySelector('[data-empty-copy]'),
     emptyAction: root.querySelector('[data-empty-action]'),
+    connectionStatus: root.querySelector('[data-connection-status]'),
+    connectionRetry: root.querySelector('[data-connection-retry]'),
+    connectionDismiss: root.querySelector('[data-connection-dismiss]'),
     composer: root.querySelector('[data-composer]'),
     resourcePaletteBackdrop: root.querySelector('[data-resource-palette-backdrop]'),
     resourceSearchPopover: root.querySelector('[data-resource-search-popover]'),
@@ -389,6 +395,7 @@ export function mountApp(root, {
     loading: true,
     saving: false,
     error: null,
+    connectionStatusDismissed: false,
     sessionStatus: 'checking',
     user: null,
     resourceHydration: createResourceHydrationState(),
@@ -2104,9 +2111,24 @@ export function mountApp(root, {
     }
   }
 
+  function renderConnectionStatus() {
+    const visible = (
+      state.sessionStatus === 'authenticated'
+      && Boolean(state.error)
+      && !state.connectionStatusDismissed
+    );
+
+    elements.connectionStatus.hidden = !visible;
+    elements.connectionRetry.disabled = state.loading;
+    elements.connectionRetry.textContent = state.loading
+      ? 'Trying…'
+      : 'Try again';
+  }
+
   function renderCanvas() {
     const items = state.canvas?.items ?? [];
     const authenticated = state.sessionStatus === 'authenticated';
+    renderConnectionStatus();
     elements.canvasItems.replaceChildren();
     cardElements.clear();
 
@@ -2185,24 +2207,22 @@ export function mountApp(root, {
       rebuildGeometry: true,
     });
 
-    elements.emptyState.hidden = items.length > 0 && !state.error && !state.loading;
-    elements.emptyAction.hidden = true;
-    delete elements.emptyAction.dataset.action;
-    if (state.loading) {
+    const showLoading = state.loading && !state.canvas;
+    const showEmpty = (
+      !state.loading
+      && !state.error
+      && items.length === 0
+    );
+
+    elements.emptyState.hidden = !(showLoading || showEmpty);
+    elements.emptyAction.hidden = !showEmpty;
+    if (showLoading) {
       elements.emptyTitle.textContent = 'Opening your Actions canvas';
       elements.emptyCopy.textContent = 'Loading your canvas…';
-    } else if (state.error) {
-      elements.emptyAction.hidden = false;
-      elements.emptyTitle.textContent = 'Couldn’t reach Actions backend';
-      elements.emptyCopy.textContent = state.error.message;
-      elements.emptyAction.textContent = 'Try again';
-      elements.emptyAction.dataset.action = 'retry';
-    } else {
-      elements.emptyAction.hidden = false;
+    } else if (showEmpty) {
       elements.emptyTitle.textContent = 'Your Actions canvas is empty';
-      elements.emptyCopy.textContent = 'Search for a task or thought to begin.';
+      elements.emptyCopy.textContent = 'Search for a resource to begin.';
       elements.emptyAction.textContent = 'Search resources';
-      elements.emptyAction.dataset.action = 'resource';
     }
   }
 
@@ -2211,17 +2231,19 @@ export function mountApp(root, {
       return;
     }
     state.loading = true;
-    state.error = null;
     state.connectionEditor = null;
     connectionUpdates.clear();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
+    renderConnectionStatus();
     try {
       state.canvas = await api.getCanvas();
       state.connections = (state.canvas.connections ?? []).map(normalizeConnection);
+      state.error = null;
       void loadResources();
     } catch (error) {
       state.error = error;
+      state.connectionStatusDismissed = false;
     } finally {
       state.loading = false;
       renderCanvas();
@@ -2313,12 +2335,13 @@ export function mountApp(root, {
       closeResourceSearch();
     }
   });
-  elements.emptyAction.addEventListener('click', () => {
-    if (elements.emptyAction.dataset.action === 'retry') {
-      loadCanvas();
-      return;
-    }
-    openResourceSearch();
+  elements.emptyAction.addEventListener('click', openResourceSearch);
+  elements.connectionRetry.addEventListener('click', () => {
+    void loadCanvas();
+  });
+  elements.connectionDismiss.addEventListener('click', () => {
+    state.connectionStatusDismissed = true;
+    renderConnectionStatus();
   });
   [elements.resourceEditorInput, elements.resourceEditorTextarea].forEach((field) => {
     field.addEventListener('input', () => {

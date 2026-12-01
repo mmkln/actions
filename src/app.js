@@ -120,9 +120,20 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDecompositionView,
+  openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
 } from './domain/workspace-view.js';
+import {
+  beginUpstreamLoad,
+  changeUpstreamQuery,
+  completeUpstreamLoad,
+  createUpstreamState,
+  failUpstreamLoad,
+  moveUpstreamItem,
+  visibleUpstreamItems,
+} from './domain/upstream-state.js';
+import { mountUpstreamBoard } from './ui/upstream-board.js';
 
 const RESOURCE_SEARCH_TTL_MS = 60_000;
 const CARD_DOUBLE_CLICK_WINDOW_MS = 400;
@@ -199,6 +210,17 @@ function shellView() {
 
       </section>
 
+      <section class="upstream" aria-label="Upstream actions" data-upstream hidden>
+        <div class="upstream__columns" data-upstream-board></div>
+        <div class="composer" role="search" aria-label="Search or capture upstream actions" data-upstream-composer hidden>
+          <div class="composer__bar">
+            <div class="composer__search-icon" aria-hidden="true">${icon('search')}</div>
+            <input class="composer__search" type="search" placeholder="Search or capture actions…" autocomplete="off" aria-label="Search or capture actions" data-upstream-search>
+            <button class="composer__clear" type="button" aria-label="Clear upstream search" data-upstream-search-clear hidden>${icon('close')}</button>
+          </div>
+        </div>
+      </section>
+
       ${connectionStatusView()}
 
       <aside class="navigation-hud" aria-label="Canvas navigation" data-navigation-hud hidden>
@@ -220,6 +242,11 @@ function shellView() {
           </button>
         </div>
       </aside>
+
+      <button class="workspace-switch" type="button" data-workspace-switch hidden>
+        <span class="workspace-switch__icon" aria-hidden="true">${icon('hierarchy')}</span>
+        <span data-workspace-switch-label>Upstream</span>
+      </button>
 
       <div class="connection-toolbar canvas-selection-toolbar" role="toolbar" aria-label="Selected canvas items" data-canvas-selection-toolbar hidden>
         <button class="connection-toolbar__cancel" type="button" data-canvas-selection-clear>Clear</button>
@@ -346,6 +373,7 @@ function shellView() {
 export function mountApp(root, {
   api,
   catalogApi,
+  upstreamApi,
   authSession,
   themeController,
 }) {
@@ -364,6 +392,13 @@ export function mountApp(root, {
     guestStatus: root.querySelector('[data-guest-status]'),
     accountRoot: root.querySelector('[data-account-actions]'),
     canvas: root.querySelector('[data-canvas]'),
+    upstream: root.querySelector('[data-upstream]'),
+    upstreamBoard: root.querySelector('[data-upstream-board]'),
+    upstreamComposer: root.querySelector('[data-upstream-composer]'),
+    upstreamSearch: root.querySelector('[data-upstream-search]'),
+    upstreamSearchClear: root.querySelector('[data-upstream-search-clear]'),
+    workspaceSwitch: root.querySelector('[data-workspace-switch]'),
+    workspaceSwitchLabel: root.querySelector('[data-workspace-switch-label]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
@@ -456,6 +491,7 @@ export function mountApp(root, {
     resourceEditor: createResourceEditorState(),
     resourceDeletion: createResourceDeleteState(),
     workspaceView: parseWorkspaceView(window.location),
+    upstream: createUpstreamState(),
     decompositionAddParentId: null,
     decompositionPreviousFilter: null,
   };
@@ -470,6 +506,9 @@ export function mountApp(root, {
   });
 
   const cardElements = new Map();
+  const upstreamBoard = mountUpstreamBoard(elements.upstreamBoard, {
+    onMove: moveUpstreamAction,
+  });
   let viewportController = null;
   let interactionController = null;
   let searchTimer = null;
@@ -712,6 +751,10 @@ export function mountApp(root, {
 
   function isDecompositionView() {
     return state.workspaceView.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION;
+  }
+
+  function isUpstreamView() {
+    return state.workspaceView.mode === WORKSPACE_VIEW_MODES.UPSTREAM;
   }
 
   function buildCanvasPresentation() {
@@ -1192,6 +1235,7 @@ export function mountApp(root, {
       || state.connectionSaving
       || Boolean(state.connectionEditor)
       || layoutUpdates.isBusy()
+      || isUpstreamView()
     );
     const query = state.resourcePalette.draft.title;
 
@@ -1347,19 +1391,121 @@ export function mountApp(root, {
     };
   }
 
+  function syncWorkspaceChrome() {
+    const authenticated = state.sessionStatus === 'authenticated';
+    const upstream = authenticated && isUpstreamView();
+    elements.canvas.hidden = !authenticated || upstream;
+    elements.composer.hidden = !authenticated || upstream;
+    elements.upstream.hidden = !upstream;
+    elements.navigationHud.hidden = !authenticated || upstream;
+    elements.upstreamComposer.hidden = !upstream;
+    elements.workspaceSwitch.hidden = !authenticated;
+    elements.workspaceSwitchLabel.textContent = upstream ? 'Canvas' : 'Upstream';
+    if (elements.upstreamSearch.value !== state.upstream.query) {
+      elements.upstreamSearch.value = state.upstream.query;
+    }
+    elements.upstreamSearch.disabled = state.saving || state.upstream.loading;
+    elements.upstreamSearchClear.hidden = !state.upstream.query;
+    syncResourceControls();
+  }
+
+  function renderUpstream() {
+    upstreamBoard.render({
+      ...state.upstream,
+      items: visibleUpstreamItems(state.upstream),
+      saving: state.saving,
+    });
+  }
+
+  function renderWorkspace() {
+    syncWorkspaceChrome();
+    if (state.sessionStatus === 'authenticated' && isUpstreamView()) {
+      renderUpstream();
+      return;
+    }
+    renderCanvas();
+  }
+
+  async function loadUpstream() {
+    if (state.sessionStatus !== 'authenticated') return;
+    state.loading = true;
+    state.upstream = beginUpstreamLoad(state.upstream);
+    renderWorkspace();
+    try {
+      const payload = await upstreamApi.list();
+      state.upstream = completeUpstreamLoad(state.upstream, payload.results);
+    } catch (error) {
+      state.upstream = failUpstreamLoad(state.upstream, error);
+    } finally {
+      state.loading = false;
+      renderWorkspace();
+    }
+  }
+
+  async function createUpstreamAction() {
+    const title = elements.upstreamSearch.value.trim();
+    if (!title || state.saving) return;
+    state.saving = true;
+    renderWorkspace();
+    try {
+      const action = await upstreamApi.create(title);
+      state.upstream = completeUpstreamLoad(
+        state.upstream,
+        [...state.upstream.items, action],
+      );
+      state.upstream = changeUpstreamQuery(state.upstream, '');
+    } catch (error) {
+      state.upstream = failUpstreamLoad(state.upstream, error);
+    } finally {
+      state.saving = false;
+      renderWorkspace();
+    }
+  }
+
+  async function moveUpstreamAction({ actionId, stage, position }) {
+    if (state.saving) return;
+    const action = state.upstream.items.find(({ id }) => id === actionId);
+    if (!action) return;
+    const previous = state.upstream;
+    state.saving = true;
+    state.upstream = moveUpstreamItem(
+      state.upstream,
+      { actionId, stage, position },
+    );
+    renderWorkspace();
+    try {
+      const payload = await upstreamApi.move({
+        actionId,
+        stage,
+        position,
+        baseRevision: action.revision,
+      });
+      state.upstream = completeUpstreamLoad(state.upstream, payload.results);
+    } catch (error) {
+      if (error.status === 409) {
+        await loadUpstream();
+        showCanvasActionToast('Actions changed elsewhere. Board refreshed.');
+      } else {
+        state.upstream = failUpstreamLoad(previous, error);
+        showCanvasActionToast(error.message || 'Couldn’t move action.');
+      }
+    } finally {
+      state.saving = false;
+      renderWorkspace();
+    }
+  }
+
   function renderSession() {
     const surface = deriveAppSurface(state.sessionStatus);
-    const { authenticated, checking } = surface;
+    const { checking } = surface;
 
     elements.guestLanding.hidden = !surface.showGuestLanding;
     elements.guestBrand.hidden = !surface.showGuestLanding;
-    elements.canvas.hidden = !surface.showWorkspace;
-    elements.composer.hidden = !surface.showWorkspace;
     elements.guestSignIn.disabled = checking;
     elements.guestSignIn.textContent = checking ? 'Checking…' : 'Sign in';
     elements.guestStatus.textContent = state.error?.message ?? 'Uses your Majom ID';
     elements.guestStatus.classList.toggle('is-error', Boolean(state.error));
-    elements.navigationHud.hidden = !authenticated;
+    syncWorkspaceChrome();
     account.setSession({ status: state.sessionStatus, user: state.user });
   }
 
@@ -2459,7 +2605,20 @@ export function mountApp(root, {
     closeResourceSearch();
     const url = workspaceViewUrl(window.location, view);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', url);
-    renderCanvas();
+    renderWorkspace();
+    if (
+      view.mode === WORKSPACE_VIEW_MODES.UPSTREAM
+      && !state.upstream.loaded
+      && !state.upstream.loading
+    ) {
+      void loadUpstream();
+    } else if (
+      view.mode !== WORKSPACE_VIEW_MODES.UPSTREAM
+      && !state.canvas
+      && state.sessionStatus === 'authenticated'
+    ) {
+      void loadCanvas();
+    }
     if (view.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION && fit) {
       window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
     } else if (view.mode === WORKSPACE_VIEW_MODES.BOARD) {
@@ -2742,12 +2901,44 @@ export function mountApp(root, {
       closeResourceSearch();
     }
   });
+  elements.upstreamSearch.addEventListener('input', () => {
+    state.upstream = changeUpstreamQuery(
+      state.upstream,
+      elements.upstreamSearch.value,
+    );
+    renderUpstream();
+    elements.upstreamSearchClear.hidden = !state.upstream.query;
+  });
+  elements.upstreamSearch.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void createUpstreamAction();
+      return;
+    }
+    if (event.key === 'Escape' && state.upstream.query) {
+      event.preventDefault();
+      state.upstream = changeUpstreamQuery(state.upstream, '');
+      renderWorkspace();
+    }
+  });
+  elements.upstreamSearchClear.addEventListener('click', () => {
+    state.upstream = changeUpstreamQuery(state.upstream, '');
+    renderWorkspace();
+    elements.upstreamSearch.focus();
+  });
+  elements.workspaceSwitch.addEventListener('click', () => {
+    setWorkspaceView(
+      isUpstreamView()
+        ? createWorkspaceView()
+        : openUpstreamView(),
+    );
+  });
   elements.emptyAction.addEventListener('click', openResourceSearch);
   elements.decompositionBack.addEventListener('click', () => {
     closeDecomposition();
   });
   elements.connectionRetry.addEventListener('click', () => {
-    void loadCanvas();
+    void (isUpstreamView() ? loadUpstream() : loadCanvas());
   });
   elements.connectionDismiss.addEventListener('click', () => {
     state.connectionStatusDismissed = true;
@@ -2813,6 +3004,7 @@ export function mountApp(root, {
     elements.resourceSearch.value = '';
     renderResourceSearch();
     state.canvas = null;
+    state.upstream = createUpstreamState();
     state.connections = [];
     state.connectionEditor = null;
     state.canvasSelection = createCanvasSelection();
@@ -2859,6 +3051,17 @@ export function mountApp(root, {
     if (state.resourceEditor.resource && event.key === 'Escape') {
       event.preventDefault();
       closeEditor();
+      return;
+    }
+    if (
+      isUpstreamView()
+      && (event.metaKey || event.ctrlKey)
+      && !event.altKey
+      && event.code === 'KeyK'
+      && !elements.upstreamSearch.disabled
+    ) {
+      event.preventDefault();
+      elements.upstreamSearch.focus();
       return;
     }
     if (
@@ -2943,13 +3146,26 @@ export function mountApp(root, {
     state.decompositionAddParentId = null;
     clearCanvasSelection();
     closeResourceSearch();
-    renderCanvas();
+    renderWorkspace();
+    if (
+      isUpstreamView()
+      && !state.upstream.loaded
+      && !state.upstream.loading
+    ) {
+      void loadUpstream();
+    } else if (
+      !isUpstreamView()
+      && !state.canvas
+      && state.sessionStatus === 'authenticated'
+    ) {
+      void loadCanvas();
+    }
     if (isDecompositionView()) {
       if (previousMode === WORKSPACE_VIEW_MODES.BOARD) {
         boardCameraBeforeView = viewportController.getCamera();
       }
       window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
-    } else {
+    } else if (state.workspaceView.mode === WORKSPACE_VIEW_MODES.BOARD) {
       viewportController.reset(
         boardCameraBeforeView
           ?? loadCanvasCamera(localStorage, state.user?.id),
@@ -2960,7 +3176,7 @@ export function mountApp(root, {
 
   async function initialize() {
     renderSession();
-    renderCanvas();
+    renderWorkspace();
     const session = await authSession.restore();
     state.sessionStatus = session.status;
     state.user = session.user;
@@ -2972,10 +3188,14 @@ export function mountApp(root, {
         : null,
     );
     renderSession();
-    renderCanvas();
+    renderWorkspace();
 
     if (session.status === 'authenticated') {
-      await loadCanvas();
+      if (isUpstreamView()) {
+        await loadUpstream();
+      } else {
+        await loadCanvas();
+      }
     }
   }
 

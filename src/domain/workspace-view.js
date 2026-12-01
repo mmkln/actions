@@ -1,6 +1,7 @@
 export const WORKSPACE_VIEW_MODES = Object.freeze({
   BOARD: 'board',
   DECOMPOSITION: 'decomposition',
+  UPSTREAM: 'upstream',
 });
 
 export function createWorkspaceView() {
@@ -18,11 +19,22 @@ export function openDecompositionView(rootItemId) {
   });
 }
 
+export function openUpstreamView() {
+  return Object.freeze({
+    mode: WORKSPACE_VIEW_MODES.UPSTREAM,
+    rootItemId: null,
+  });
+}
+
 export function parseWorkspaceView(locationLike) {
   const params = new URLSearchParams(locationLike?.search ?? '');
-  return params.get('view') === WORKSPACE_VIEW_MODES.DECOMPOSITION
-    ? openDecompositionView(params.get('item'))
-    : createWorkspaceView();
+  if (params.get('view') === WORKSPACE_VIEW_MODES.DECOMPOSITION) {
+    return openDecompositionView(params.get('item'));
+  }
+  if (params.get('view') === WORKSPACE_VIEW_MODES.UPSTREAM) {
+    return openUpstreamView();
+  }
+  return createWorkspaceView();
 }
 
 export function workspaceViewUrl(locationLike, view) {
@@ -30,6 +42,9 @@ export function workspaceViewUrl(locationLike, view) {
   if (view?.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION && view.rootItemId) {
     url.searchParams.set('view', WORKSPACE_VIEW_MODES.DECOMPOSITION);
     url.searchParams.set('item', view.rootItemId);
+  } else if (view?.mode === WORKSPACE_VIEW_MODES.UPSTREAM) {
+    url.searchParams.set('view', WORKSPACE_VIEW_MODES.UPSTREAM);
+    url.searchParams.delete('item');
   } else {
     url.searchParams.delete('view');
     url.searchParams.delete('item');

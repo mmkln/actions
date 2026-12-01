@@ -5,6 +5,7 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDecompositionView,
+  openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
 } from './workspace-view.js';
@@ -24,4 +25,20 @@ test('opens and parses a decomposition route', () => {
     view,
   );
   assert.deepEqual(parseWorkspaceView({ search: '' }), createWorkspaceView());
+});
+
+test('opens and parses an upstream route', () => {
+  const view = openUpstreamView();
+  assert.equal(view.mode, WORKSPACE_VIEW_MODES.UPSTREAM);
+  assert.equal(
+    workspaceViewUrl(
+      { href: 'https://actions.test/?foo=bar&item=stale' },
+      view,
+    ),
+    '/?foo=bar&view=upstream',
+  );
+  assert.deepEqual(
+    parseWorkspaceView({ search: '?view=upstream' }),
+    view,
+  );
 });

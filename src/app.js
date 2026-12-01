@@ -100,12 +100,10 @@ import {
 } from './domain/workspace-view.js';
 import {
   beginUpstreamLoad,
-  changeUpstreamQuery,
   completeUpstreamLoad,
   createUpstreamState,
   failUpstreamLoad,
   moveUpstreamItem,
-  visibleUpstreamItems,
 } from './domain/upstream-state.js';
 import { mountUpstreamBoard } from './ui/upstream-board.js';
 
@@ -184,14 +182,11 @@ function shellView() {
       </section>
 
       <section class="upstream" aria-label="Upstream actions" data-upstream hidden>
+        <button class="upstream__back" type="button" aria-label="Back to canvas" data-upstream-back>
+          ${icon('arrow-left')}
+          <span>Back</span>
+        </button>
         <div class="upstream__columns" data-upstream-board></div>
-        <div class="composer" role="search" aria-label="Search or capture upstream actions" data-upstream-composer hidden>
-          <div class="composer__bar">
-            <div class="composer__search-icon" aria-hidden="true">${icon('search')}</div>
-            <input class="composer__search" type="search" placeholder="Search or capture actions…" autocomplete="off" aria-label="Search or capture actions" data-upstream-search>
-            <button class="composer__clear" type="button" aria-label="Clear upstream search" data-upstream-search-clear hidden>${icon('close')}</button>
-          </div>
-        </div>
       </section>
 
       ${connectionStatusView()}
@@ -218,7 +213,7 @@ function shellView() {
 
       <button class="workspace-switch" type="button" data-workspace-switch hidden>
         <span class="workspace-switch__icon" aria-hidden="true">${icon('hierarchy')}</span>
-        <span data-workspace-switch-label>Upstream</span>
+        <span>Upstream</span>
       </button>
 
       <div class="connection-toolbar canvas-selection-toolbar" role="toolbar" aria-label="Selected canvas items" data-canvas-selection-toolbar hidden>
@@ -265,11 +260,8 @@ export function mountApp(root, {
     canvas: root.querySelector('[data-canvas]'),
     upstream: root.querySelector('[data-upstream]'),
     upstreamBoard: root.querySelector('[data-upstream-board]'),
-    upstreamComposer: root.querySelector('[data-upstream-composer]'),
-    upstreamSearch: root.querySelector('[data-upstream-search]'),
-    upstreamSearchClear: root.querySelector('[data-upstream-search-clear]'),
+    upstreamBack: root.querySelector('[data-upstream-back]'),
     workspaceSwitch: root.querySelector('[data-workspace-switch]'),
-    workspaceSwitchLabel: root.querySelector('[data-workspace-switch-label]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
@@ -1249,21 +1241,13 @@ export function mountApp(root, {
     elements.navigationHud.hidden = !authenticated || upstream;
     elements.resourcePaletteHost.hidden = !authenticated || upstream;
     elements.decompositionStepPickerHost.hidden = !authenticated || upstream;
-    elements.upstreamComposer.hidden = !upstream;
-    elements.workspaceSwitch.hidden = !authenticated;
-    elements.workspaceSwitchLabel.textContent = upstream ? 'Canvas' : 'Upstream';
-    if (elements.upstreamSearch.value !== state.upstream.query) {
-      elements.upstreamSearch.value = state.upstream.query;
-    }
-    elements.upstreamSearch.disabled = state.saving || state.upstream.loading;
-    elements.upstreamSearchClear.hidden = !state.upstream.query;
+    elements.workspaceSwitch.hidden = !authenticated || upstream;
     syncResourceControls();
   }
 
   function renderUpstream() {
     upstreamBoard.render({
       ...state.upstream,
-      items: visibleUpstreamItems(state.upstream),
       saving: state.saving,
     });
   }
@@ -1292,26 +1276,6 @@ export function mountApp(root, {
       state.upstream = failUpstreamLoad(state.upstream, error);
     } finally {
       state.loading = false;
-      renderWorkspace();
-    }
-  }
-
-  async function createUpstreamAction() {
-    const title = elements.upstreamSearch.value.trim();
-    if (!title || state.saving) return;
-    state.saving = true;
-    renderWorkspace();
-    try {
-      const action = await upstreamApi.create(title);
-      state.upstream = completeUpstreamLoad(
-        state.upstream,
-        [...state.upstream.items, action],
-      );
-      state.upstream = changeUpstreamQuery(state.upstream, '');
-    } catch (error) {
-      state.upstream = failUpstreamLoad(state.upstream, error);
-    } finally {
-      state.saving = false;
       renderWorkspace();
     }
   }
@@ -2060,34 +2024,11 @@ export function mountApp(root, {
     }
   }
 
-  elements.upstreamSearch.addEventListener('input', () => {
-    state.upstream = changeUpstreamQuery(state.upstream, elements.upstreamSearch.value);
-    renderUpstream();
-    elements.upstreamSearchClear.hidden = !state.upstream.query;
-  });
-  elements.upstreamSearch.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void createUpstreamAction();
-      return;
-    }
-    if (event.key === 'Escape' && state.upstream.query) {
-      event.preventDefault();
-      state.upstream = changeUpstreamQuery(state.upstream, '');
-      renderWorkspace();
-    }
-  });
-  elements.upstreamSearchClear.addEventListener('click', () => {
-    state.upstream = changeUpstreamQuery(state.upstream, '');
-    renderWorkspace();
-    elements.upstreamSearch.focus();
-  });
   elements.workspaceSwitch.addEventListener('click', () => {
-    setWorkspaceView(
-      isUpstreamView()
-        ? createWorkspaceView()
-        : openUpstreamView(),
-    );
+    setWorkspaceView(openUpstreamView());
+  });
+  elements.upstreamBack.addEventListener('click', () => {
+    setWorkspaceView(createWorkspaceView());
   });
   elements.emptyAction.addEventListener('click', () => resourcePalette.open());
   elements.decompositionBack.addEventListener('click', () => {
@@ -2195,17 +2136,6 @@ export function mountApp(root, {
     if (state.resourceEditor.resource && event.key === 'Escape') {
       event.preventDefault();
       closeEditor();
-      return;
-    }
-    if (
-      isUpstreamView()
-      && (event.metaKey || event.ctrlKey)
-      && !event.altKey
-      && event.code === 'KeyK'
-      && !elements.upstreamSearch.disabled
-    ) {
-      event.preventDefault();
-      elements.upstreamSearch.focus();
       return;
     }
     if (

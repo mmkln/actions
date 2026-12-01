@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  changeUpstreamQuery,
   completeUpstreamLoad,
   createUpstreamState,
   moveUpstreamItem,
-  visibleUpstreamItems,
 } from './upstream-state.js';
 
 const items = [
@@ -29,17 +27,6 @@ const items = [
     upstream_rank: 0,
   },
 ];
-
-test('filters upstream actions without changing the source items', () => {
-  let state = completeUpstreamLoad(createUpstreamState(), items);
-  state = changeUpstreamQuery(state, 'SECOND');
-
-  assert.deepEqual(
-    visibleUpstreamItems(state).map(({ id }) => id),
-    ['two'],
-  );
-  assert.equal(state.items.length, 3);
-});
 
 test('moves and re-ranks an action across upstream stages', () => {
   const state = completeUpstreamLoad(createUpstreamState(), items);

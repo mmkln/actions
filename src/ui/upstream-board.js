@@ -6,6 +6,7 @@ function upstreamCard(action, { draggable }) {
   card.dataset.upstreamActionId = action.id;
   card.draggable = draggable;
   card.tabIndex = 0;
+  card.setAttribute('role', 'listitem');
   card.setAttribute('aria-label', action.title);
 
   const title = document.createElement('strong');
@@ -22,6 +23,18 @@ function insertionPosition(container, clientY, draggedActionId) {
     return clientY < rectangle.top + rectangle.height / 2;
   });
   return index < 0 ? cards.length : index;
+}
+
+function autoScrollList(container, clientY) {
+  const rectangle = container.getBoundingClientRect();
+  const edge = 56;
+  const speed = 14;
+
+  if (clientY < rectangle.top + edge) {
+    container.scrollTop -= speed;
+  } else if (clientY > rectangle.bottom - edge) {
+    container.scrollTop += speed;
+  }
 }
 
 function showDropIndicator(container, position, draggedActionId) {
@@ -42,6 +55,15 @@ function showDropIndicator(container, position, draggedActionId) {
 export function mountUpstreamBoard(root, { onMove }) {
   let draggedActionId = null;
   let dropTarget = null;
+  const scrollTopByStage = new Map();
+
+  function rememberScrollPositions() {
+    for (const list of root.querySelectorAll('[data-upstream-stage-items]')) {
+      const column = list.closest('[data-upstream-stage]');
+      if (!column) continue;
+      scrollTopByStage.set(column.dataset.upstreamStage, list.scrollTop);
+    }
+  }
 
   function clearDragUi() {
     root.querySelector('.upstream-drop-indicator')?.remove();
@@ -71,6 +93,7 @@ export function mountUpstreamBoard(root, { onMove }) {
 
     const column = container.closest('[data-upstream-stage]');
     const stage = column.dataset.upstreamStage;
+    autoScrollList(container, event.clientY);
     const position = insertionPosition(
       container,
       event.clientY,
@@ -95,30 +118,45 @@ export function mountUpstreamBoard(root, { onMove }) {
   root.addEventListener('dragend', clearDragUi);
 
   return Object.freeze({
-    render({ items, query, loading, saving, error }) {
+    render({ items, loading, saving, error }) {
+      rememberScrollPositions();
       clearDragUi();
       root.replaceChildren();
-      const draggable = !query.trim() && !loading && !saving;
+      const draggable = !loading && !saving;
 
       for (const stage of UPSTREAM_STAGES) {
+        const actions = items
+          .filter(({ upstream_stage: itemStage }) => itemStage === stage.id)
+          .sort((left, right) => left.upstream_rank - right.upstream_rank);
+
         const column = document.createElement('section');
         column.className = 'upstream-column';
         column.dataset.upstreamStage = stage.id;
 
+        const header = document.createElement('header');
+        header.className = 'upstream-column__header';
+
         const heading = document.createElement('h2');
         heading.textContent = stage.label;
+
+        const count = document.createElement('span');
+        count.className = 'upstream-column__count';
+        count.textContent = actions.length;
+        count.setAttribute('aria-label', `${actions.length} actions`);
+        header.append(heading, count);
 
         const stageItems = document.createElement('div');
         stageItems.className = 'upstream-column__items';
         stageItems.dataset.upstreamStageItems = '';
+        stageItems.tabIndex = 0;
+        stageItems.setAttribute('role', 'list');
+        stageItems.setAttribute('aria-label', `${stage.label} actions`);
         stageItems.append(
-          ...items
-            .filter(({ upstream_stage: itemStage }) => itemStage === stage.id)
-            .sort((left, right) => left.upstream_rank - right.upstream_rank)
-            .map((item) => upstreamCard(item, { draggable })),
+          ...actions.map((item) => upstreamCard(item, { draggable })),
         );
-        column.append(heading, stageItems);
+        column.append(header, stageItems);
         root.append(column);
+        stageItems.scrollTop = scrollTopByStage.get(stage.id) ?? 0;
       }
 
       if (loading || error) {

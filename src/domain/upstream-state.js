@@ -11,7 +11,6 @@ export function createUpstreamState() {
     loaded: false,
     loading: false,
     error: null,
-    query: '',
   };
 }
 
@@ -39,21 +38,6 @@ export function failUpstreamLoad(state, error) {
     loading: false,
     error,
   };
-}
-
-export function changeUpstreamQuery(state, query) {
-  return {
-    ...state,
-    query,
-  };
-}
-
-export function visibleUpstreamItems(state) {
-  const query = state.query.trim().toLocaleLowerCase();
-  if (!query) return state.items;
-  return state.items.filter(({ title }) => (
-    title.toLocaleLowerCase().includes(query)
-  ));
 }
 
 export function moveUpstreamItem(

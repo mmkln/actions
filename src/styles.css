@@ -48,7 +48,6 @@
   --thought-card-border: rgba(105, 82, 24, 0.16);
   --thought-card-border-hover: rgba(105, 82, 24, 0.28);
   --thought-card-ink: #282318;
-  --thought-card-label: rgba(40, 35, 24, 0.56);
   --thought-card-radius: 12px;
   --thought-card-texture: rgba(78, 61, 42, 0.12);
   --thought-card-texture-opacity: 0.035;
@@ -227,7 +226,6 @@
   --thought-card-border: rgba(157, 128, 61, 0.58);
   --thought-card-border-hover: rgba(184, 149, 68, 0.82);
   --thought-card-ink: #272116;
-  --thought-card-label: rgba(39, 33, 22, 0.6);
   --thought-card-radius: 12px;
   --thought-card-texture: rgba(78, 61, 42, 0.12);
   --thought-card-texture-opacity: 0.035;
@@ -2005,6 +2003,14 @@ button:disabled {
 }
 
 .canvas-card--thought {
+  --editorial-card-min-width: var(--thought-card-min-width, 180px);
+  --editorial-card-max-width: var(--thought-card-max-width, 400px);
+  --editorial-card-min-height: var(--thought-card-min-height, 72px);
+  --editorial-card-padding-inline: var(--thought-card-padding-inline, 25px);
+  --editorial-card-padding-top: var(--thought-card-padding-top, 18px);
+  --editorial-card-padding-bottom: var(--thought-card-padding-bottom, 19px);
+  --editorial-card-content-gap: var(--thought-card-content-gap, 0px);
+  --editorial-card-content-width: var(--thought-card-content-width, 350px);
   --editorial-card-radius: var(--thought-card-radius, 12px);
 
   border: 1px solid var(--thought-card-border);
@@ -2029,7 +2035,6 @@ button:disabled {
   mix-blend-mode: var(--thought-card-texture-blend);
 }
 
-.thought-card__header,
 .achievement-card__header,
 .task-card__header {
   display: flex;
@@ -2038,7 +2043,6 @@ button:disabled {
   gap: var(--editorial-card-header-gap);
 }
 
-.thought-card__icon,
 .achievement-card__icon,
 .task-card__icon {
   display: grid;
@@ -2048,11 +2052,6 @@ button:disabled {
   place-items: center;
 }
 
-.thought-card__icon {
-  color: var(--thought-card-ink);
-}
-
-.thought-card__icon .icon,
 .achievement-card__icon .icon,
 .task-card__icon .icon {
   width: var(--editorial-card-icon-size);
@@ -2063,19 +2062,6 @@ button:disabled {
   display: flex;
   min-width: 0;
   align-items: center;
-}
-
-.thought-card__label {
-  overflow: hidden;
-  color: var(--thought-card-label);
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1;
-  letter-spacing: 0.085em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 .thought-card__quote,

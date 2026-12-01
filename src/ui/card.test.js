@@ -87,9 +87,10 @@ test('renders a thought as an editorial quote card', () => {
     title: 'We need evidence.',
   });
 
-  assert.match(markup, /thought-card__header/);
-  assert.match(markup, /thought-card__label/);
-  assert.match(markup, />Thought</);
+  assert.doesNotMatch(markup, /thought-card__header/);
+  assert.doesNotMatch(markup, /thought-card__icon/);
+  assert.doesNotMatch(markup, /thought-card__label/);
+  assert.doesNotMatch(markup, />Thought</);
   assert.match(markup, /thought-card__quote/);
   assert.match(markup, /“We need evidence\.”/);
   assert.doesNotMatch(markup, /canvas-card__body/);

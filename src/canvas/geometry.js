@@ -17,6 +17,19 @@ export const EDITORIAL_CARD_LAYOUT = Object.freeze({
   maxLines: 4,
 });
 
+export const THOUGHT_CARD_LAYOUT = Object.freeze({
+  minWidth: 180,
+  maxWidth: 400,
+  minHeight: 72,
+  paddingInline: 25,
+  paddingTop: 18,
+  paddingBottom: 19,
+  headerHeight: 0,
+  contentGap: 0,
+  borderRadius: 12,
+  maxLines: 4,
+});
+
 export const ACTION_CARD_LAYOUT = Object.freeze({
   minWidth: 190,
   maxWidth: 340,
@@ -94,6 +107,20 @@ export const EDITORIAL_CARD_CSS_VARIABLES = Object.freeze({
   }px`,
 });
 
+export const THOUGHT_CARD_CSS_VARIABLES = Object.freeze({
+  '--thought-card-min-width': `${THOUGHT_CARD_LAYOUT.minWidth}px`,
+  '--thought-card-max-width': `${THOUGHT_CARD_LAYOUT.maxWidth}px`,
+  '--thought-card-min-height': `${THOUGHT_CARD_LAYOUT.minHeight}px`,
+  '--thought-card-padding-inline': `${THOUGHT_CARD_LAYOUT.paddingInline}px`,
+  '--thought-card-padding-top': `${THOUGHT_CARD_LAYOUT.paddingTop}px`,
+  '--thought-card-padding-bottom': `${THOUGHT_CARD_LAYOUT.paddingBottom}px`,
+  '--thought-card-content-gap': `${THOUGHT_CARD_LAYOUT.contentGap}px`,
+  '--thought-card-radius': `${THOUGHT_CARD_LAYOUT.borderRadius}px`,
+  '--thought-card-content-width': `${
+    THOUGHT_CARD_LAYOUT.maxWidth - (THOUGHT_CARD_LAYOUT.paddingInline * 2)
+  }px`,
+});
+
 export const GAP_CARD_CSS_VARIABLES = Object.freeze({
   '--gap-card-min-width': `${GAP_CARD_LAYOUT.minWidth}px`,
   '--gap-card-max-width': `${GAP_CARD_LAYOUT.maxWidth}px`,
@@ -130,6 +157,7 @@ export const REQUIREMENT_CARD_CSS_VARIABLES = Object.freeze({
 
 export const CANVAS_CARD_CSS_VARIABLES = Object.freeze({
   ...EDITORIAL_CARD_CSS_VARIABLES,
+  ...THOUGHT_CARD_CSS_VARIABLES,
   ...GAP_CARD_CSS_VARIABLES,
   ...REQUIREMENT_CARD_CSS_VARIABLES,
 });
@@ -139,7 +167,7 @@ export const CANVAS_CARD_GEOMETRY = Object.freeze({
     width: ACTION_CARD_LAYOUT.maxWidth,
     height: ACTION_CARD_LAYOUT.maxHeight,
   }),
-  thought: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 203 }),
+  thought: Object.freeze({ width: THOUGHT_CARD_LAYOUT.maxWidth, height: 146 }),
   achievement: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
   task: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
   requirement: Object.freeze({ width: REQUIREMENT_CARD_LAYOUT.maxWidth, height: 153 }),
@@ -161,6 +189,7 @@ const CONTENT_DRIVEN_CARD_GEOMETRY = Object.freeze({
     characterWidth: 11.2,
     lineHeight: 23 * 1.18,
     decorateTitle: (title) => `“${title}”`,
+    layout: THOUGHT_CARD_LAYOUT,
   }),
   achievement: Object.freeze({
     characterWidth: 12,

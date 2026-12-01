@@ -39,13 +39,9 @@ function cardLoadingAttributes(loading) {
   return loading ? ' data-loading="true" aria-busy="true"' : '';
 }
 
-function thoughtArticleView({ title, config, loading }) {
+function thoughtArticleView({ title, loading }) {
   return `
     <article class="canvas-card canvas-card--thought" data-card-type="thought"${cardLoadingAttributes(loading)}>
-      <header class="thought-card__header">
-        <span class="thought-card__icon" aria-hidden="true">${icon(config.icon)}</span>
-        <span class="thought-card__label">${escapeHtml(config.label)}</span>
-      </header>
       ${cardTitleView({
         tag: 'blockquote',
         className: 'thought-card__quote',

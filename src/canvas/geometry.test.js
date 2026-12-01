@@ -8,6 +8,7 @@ import {
   EDITORIAL_CARD_LAYOUT,
   GAP_CARD_LAYOUT,
   REQUIREMENT_CARD_LAYOUT,
+  THOUGHT_CARD_LAYOUT,
   canvasCardGeometry,
 } from './geometry.js';
 
@@ -27,6 +28,9 @@ test('exposes one editorial layout contract to geometry and CSS', () => {
   assert.equal(REQUIREMENT_CARD_LAYOUT.maxWidth, 350);
   assert.equal(CANVAS_CARD_CSS_VARIABLES['--requirement-card-max-width'], '350px');
   assert.equal(CANVAS_CARD_CSS_VARIABLES['--requirement-card-content-width'], '254px');
+  assert.equal(THOUGHT_CARD_LAYOUT.headerHeight, 0);
+  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-min-height'], '72px');
+  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-content-width'], '350px');
 });
 
 test('adapts action geometry to its title', () => {
@@ -56,19 +60,19 @@ test('uses maximum action geometry as a safe fallback', () => {
 test('adapts thought geometry to its content within safe bounds', () => {
   assert.deepEqual(canvasCardGeometry('thought', 'i'), {
     width: 180,
-    height: 109,
+    height: 72,
   });
 
   assert.deepEqual(canvasCardGeometry('thought', 'x'.repeat(120)), {
     width: 400,
-    height: 186,
+    height: 146,
   });
 });
 
 test('uses the maximum thought geometry as a safe fallback', () => {
   assert.deepEqual(canvasCardGeometry('thought'), {
     width: 400,
-    height: 203,
+    height: 146,
   });
 });
 

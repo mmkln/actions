@@ -7,6 +7,11 @@ export function readGeometryPalette(element) {
   return {
     accent: cssVariable(styles, '--accent', '#8661c7'),
     vectorAccent: cssVariable(styles, '--vector-color', '#8fb9f5'),
+    decompositionAccent: cssVariable(
+      styles,
+      '--decomposition-accent',
+      '#c986f4',
+    ),
     regionFill: cssVariable(
       styles,
       '--vector-region-fill',
@@ -38,6 +43,7 @@ export function readGeometryPalette(element) {
 function renderableScene(scene, createPath) {
   return {
     edges: scene?.edges ?? [],
+    decompositionTree: scene?.decompositionTree ?? null,
     regions: (scene?.regions ?? []).map((region) => ({
       ...region,
       islands: region.islands.map((island) => ({
@@ -46,6 +52,29 @@ function renderableScene(scene, createPath) {
       })),
     })),
   };
+}
+
+function drawDecompositionTree(context, tree, palette, scale) {
+  if (!tree) return;
+  context.save();
+  context.strokeStyle = palette.decompositionAccent;
+  context.fillStyle = palette.decompositionAccent;
+  context.globalAlpha = 0.9;
+  context.lineWidth = 2 / scale;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  tree.segments.forEach(({ from, to }) => {
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
+    context.stroke();
+  });
+  tree.points.forEach(({ x, y }) => {
+    context.beginPath();
+    context.arc(x, y, 4 / scale, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.restore();
 }
 
 function drawArrow(context, geometry, size) {
@@ -203,6 +232,12 @@ export function createGeometryCanvasRenderer({
     scene.regions.forEach((region) => {
       drawRegionFill(context, region, interaction, palette);
     });
+    drawDecompositionTree(
+      context,
+      scene.decompositionTree,
+      palette,
+      scale,
+    );
     drawConnections(context, scene.edges, palette, scale);
     scene.regions.forEach((region) => {
       drawRegionBorder(context, region, interaction, palette, scale);

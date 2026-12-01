@@ -3,6 +3,7 @@ import {
   attachVectorLabels,
   buildVectorRegion,
 } from './vector-region-geometry.js';
+import { buildDecompositionTreeGeometry } from './decomposition-geometry.js';
 
 const EMPTY_VECTOR_WIDTH = 176;
 const EMPTY_VECTOR_HEIGHT = 54;
@@ -22,6 +23,7 @@ export function buildGeometryScene({
   getCardRect,
   getVectorTitle,
   vectorKind = 'vector',
+  decomposition = null,
 }) {
   const safeItems = items ?? [];
   const cards = safeItems
@@ -81,5 +83,15 @@ export function buildGeometryScene({
     })
     .filter(Boolean);
 
-  return { cards, regions, edges };
+  let decompositionTree = null;
+  if (decomposition) {
+    const root = getCardRect(decomposition.rootId);
+    const children = [
+      ...decomposition.childIds.map(getCardRect).filter(Boolean),
+      ...(decomposition.addStepRect ? [decomposition.addStepRect] : []),
+    ];
+    decompositionTree = buildDecompositionTreeGeometry({ root, children });
+  }
+
+  return { cards, regions, edges, decompositionTree };
 }

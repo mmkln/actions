@@ -25,6 +25,7 @@
   --shadow-modal: 0 28px 90px rgba(50, 29, 53, 0.24);
   --accent: #704aa6;
   --accent-strong: #5f398f;
+  --decomposition-accent: #9c58cf;
   --success-color: #3d7044;
   --focus-ring: rgba(112, 74, 166, 0.22);
   --orbit: rgba(112, 74, 166, 0.18);
@@ -210,6 +211,7 @@
   --shadow-modal: 0 28px 90px rgba(0, 0, 0, 0.5);
   --accent: #b69adc;
   --accent-strong: #9875c5;
+  --decomposition-accent: #ca8df5;
   --success-color: #9ac98e;
   --focus-ring: rgba(182, 154, 220, 0.3);
   --orbit: rgba(182, 154, 220, 0.2);
@@ -935,6 +937,61 @@ button:disabled {
   overflow: hidden;
 }
 
+.decomposition-header {
+  position: fixed;
+  z-index: 12;
+  top: 28px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.decomposition-header[hidden] {
+  display: none;
+}
+
+.decomposition-header__back,
+.decomposition-header__icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  color: var(--decomposition-accent);
+  background: var(--surface-translucent);
+  box-shadow: var(--shadow-control), inset 0 1px var(--inset-highlight);
+  place-items: center;
+  backdrop-filter: blur(20px);
+}
+
+.decomposition-header__back {
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.decomposition-header__back:hover,
+.decomposition-header__back:focus-visible {
+  outline: 0;
+  border-color: color-mix(in srgb, var(--decomposition-accent) 48%, transparent);
+  background: var(--surface-hover);
+}
+
+.decomposition-header__back .icon,
+.decomposition-header__icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.decomposition-header h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 24px;
+  letter-spacing: -0.035em;
+}
+
 .board-viewport {
   position: absolute;
   z-index: 2;
@@ -1016,6 +1073,74 @@ button:disabled {
   position: absolute;
   z-index: 2;
   inset: 0;
+}
+
+.decomposition-add-step {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 176px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1.5px dashed color-mix(in srgb, var(--decomposition-accent) 65%, transparent);
+  border-radius: 15px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: color-mix(in srgb, var(--surface-translucent) 72%, transparent);
+  box-shadow: inset 0 1px var(--inset-highlight);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.decomposition-add-step:hover,
+.decomposition-add-step:focus-visible {
+  outline: 0;
+  border-color: var(--decomposition-accent);
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--surface-elevated) 92%, var(--decomposition-accent));
+}
+
+.decomposition-add-step .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.is-decomposition-view .canvas-card-position {
+  cursor: default;
+}
+
+.is-decomposition-view .canvas-card-position.is-decomposition-root .canvas-card {
+  border-color: var(--decomposition-accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--decomposition-accent) 18%, transparent),
+    var(--action-card-shadow-hover);
+}
+
+.is-decomposition-view .canvas-minimap,
+.is-decomposition-view .canvas-zoom-label,
+.is-decomposition-view .canvas-minimap-toggle {
+  display: none;
+}
+
+.is-decomposition-view .navigation-hud {
+  width: auto;
+  border-radius: 14px;
+}
+
+.is-decomposition-view .navigation-hud__footer {
+  display: block;
+  min-height: 0;
+}
+
+.is-decomposition-view .canvas-fit-button {
+  min-height: 42px;
+  padding-inline: 14px;
 }
 
 .canvas-card-position {

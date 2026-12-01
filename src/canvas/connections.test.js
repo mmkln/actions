@@ -19,7 +19,16 @@ test('normalizes backend connection fields for the canvas engine', () => {
     targetId: 'target-id',
     kind: 'related',
     spacing: 'normal',
+    position: 0,
   });
+});
+
+test('filters and orders typed outgoing relations', () => {
+  assert.deepEqual(getOutgoingTargetIds([
+    { sourceId: 'a', targetId: 'c', kind: 'decomposes', position: 1 },
+    { sourceId: 'a', targetId: 'z', kind: 'related', position: 0 },
+    { sourceId: 'a', targetId: 'b', kind: 'decomposes', position: 0 },
+  ], 'a', 'decomposes'), ['b', 'c']);
 });
 
 test('returns only outgoing targets for one source', () => {

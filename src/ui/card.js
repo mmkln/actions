@@ -164,7 +164,13 @@ function cardControlsView() {
   `;
 }
 
-export function cardView({ type, title, loading = false, canOpen = false }) {
+export function cardView({
+  type,
+  title,
+  loading = false,
+  canOpen = false,
+  controls = true,
+}) {
   if (!isCardType(type)) {
     throw new TypeError(`Unsupported card type: ${type}`);
   }
@@ -180,6 +186,6 @@ export function cardView({ type, title, loading = false, canOpen = false }) {
   }[type] ?? regularArticleView;
   const article = articleView({ type, title, config, loading, canOpen });
 
-  return `${article}${cardControlsView()}`;
+  return `${article}${controls ? cardControlsView() : ''}`;
 }
 

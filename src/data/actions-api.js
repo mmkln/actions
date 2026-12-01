@@ -38,6 +38,16 @@ export function createActionsApi({ request }) {
       });
     },
 
+    replaceRelations({ sourceItemId, kind, baseRevision, targetItemIds }) {
+      return request(`/canvas/items/${sourceItemId}/relations/${kind}/`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          base_revision: baseRevision,
+          target_item_ids: targetItemIds,
+        }),
+      });
+    },
+
     removeItem(itemId) {
       return request(`/canvas/items/${itemId}/`, { method: 'DELETE' });
     },

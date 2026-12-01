@@ -116,3 +116,31 @@ test('removes and restores one canvas item through the undo contract', async () 
   });
 });
 
+test('replaces typed relations through their dedicated endpoint', async () => {
+  let requestUrl;
+  let requestBody;
+  const api = createActionsApi({
+    request: async (url, options) => {
+      requestUrl = url;
+      requestBody = JSON.parse(options.body);
+      return { revision: 9, connections: [] };
+    },
+  });
+
+  await api.replaceRelations({
+    sourceItemId: 'parent-id',
+    kind: 'decomposes',
+    baseRevision: 8,
+    targetItemIds: ['child-id'],
+  });
+
+  assert.equal(
+    requestUrl,
+    '/canvas/items/parent-id/relations/decomposes/',
+  );
+  assert.deepEqual(requestBody, {
+    base_revision: 8,
+    target_item_ids: ['child-id'],
+  });
+});
+

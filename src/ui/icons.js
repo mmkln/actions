@@ -17,6 +17,7 @@ const paths = {
   close: '<path d="m7 7 10 10M17 7 7 17"/>',
   'arrow-left': '<path d="m15 18-6-6 6-6"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  hierarchy: '<path d="M12 5v5M5 19v-4h14v4M5 15v-3h14v3"/><rect x="9" y="2" width="6" height="4" rx="1"/><rect x="2" y="18" width="6" height="4" rx="1"/><rect x="9" y="18" width="6" height="4" rx="1"/><rect x="16" y="18" width="6" height="4" rx="1"/>',
   fit: '<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/>',
   chevronDown: '<path d="m7 10 5 5 5-5"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',

@@ -5,6 +5,11 @@ export const RESOURCE_SEARCH_FILTERS = Object.freeze([
     kinds: Object.freeze([]),
   }),
   Object.freeze({
+    id: 'actions',
+    label: 'Actions',
+    kinds: Object.freeze(['action']),
+  }),
+  Object.freeze({
     id: 'tasks',
     label: 'Tasks',
     kinds: Object.freeze(['task']),

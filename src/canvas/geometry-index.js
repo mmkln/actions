@@ -1,0 +1,59 @@
+import { regionContainsPoint } from './vector-region-geometry.js';
+
+function labelContainsPoint(label, point, padding = 9) {
+  return (
+    point.x >= label.x - padding
+    && point.x <= label.x + label.width + padding
+    && point.y >= label.y - label.height / 2
+    && point.y <= label.y + label.height / 2
+  );
+}
+
+export function createGeometryIndex() {
+  let scene = { regions: [], edges: [] };
+
+  function setScene(nextScene) {
+    scene = nextScene ?? { regions: [], edges: [] };
+  }
+
+  function hitTestVector(point, { excludeVectorItemId = null } = {}) {
+    for (const region of [...scene.regions].reverse()) {
+      if (region.vectorItemId === excludeVectorItemId) continue;
+
+      for (let index = region.islands.length - 1; index >= 0; index -= 1) {
+        const island = region.islands[index];
+        if (
+          !regionContainsPoint(island, point)
+          && !labelContainsPoint(island.label, point)
+        ) continue;
+
+        return {
+          type: 'vector-island',
+          vectorItemId: region.vectorItemId,
+          islandIndex: index,
+          islandMemberIds: region.isEmpty
+            ? [region.vectorItemId]
+            : island.memberIds,
+          allMemberIds: region.allMemberIds,
+          isEmpty: region.isEmpty,
+        };
+      }
+    }
+    return null;
+  }
+
+  function getBounds() {
+    const islands = scene.regions.flatMap(({ islands: regionIslands }) => (
+      regionIslands
+    ));
+    if (!islands.length) return null;
+    return {
+      left: Math.min(...islands.map(({ bounds }) => bounds.minX)),
+      top: Math.min(...islands.map(({ bounds }) => bounds.minY)),
+      right: Math.max(...islands.map(({ bounds }) => bounds.maxX)),
+      bottom: Math.max(...islands.map(({ bounds }) => bounds.maxY)),
+    };
+  }
+
+  return Object.freeze({ setScene, hitTestVector, getBounds });
+}

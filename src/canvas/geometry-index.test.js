@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createGeometryIndex } from './geometry-index.js';
+
+function region(overrides = {}) {
+  return {
+    vectorItemId: 'vector',
+    isEmpty: false,
+    allMemberIds: ['vector', 'member'],
+    islands: [{
+      memberIds: ['member'],
+      polygon: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 },
+      ],
+      bounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      label: { x: 20, y: 0, width: 60, height: 20 },
+    }],
+    ...overrides,
+  };
+}
+
+test('hit tests a vector island independently from its renderer', () => {
+  const index = createGeometryIndex();
+  index.setScene({ regions: [region()], edges: [] });
+
+  assert.deepEqual(index.hitTestVector({ x: 50, y: 50 }), {
+    type: 'vector-island',
+    vectorItemId: 'vector',
+    islandIndex: 0,
+    islandMemberIds: ['member'],
+    allMemberIds: ['vector', 'member'],
+    isEmpty: false,
+  });
+  assert.equal(
+    index.hitTestVector({ x: 50, y: 50 }, { excludeVectorItemId: 'vector' }),
+    null,
+  );
+});
+
+test('an empty vector always resolves to its own canvas item', () => {
+  const index = createGeometryIndex();
+  index.setScene({
+    regions: [region({
+      isEmpty: true,
+      allMemberIds: ['vector'],
+    })],
+    edges: [],
+  });
+
+  assert.deepEqual(
+    index.hitTestVector({ x: 50, y: 50 }).islandMemberIds,
+    ['vector'],
+  );
+});

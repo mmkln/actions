@@ -5,12 +5,14 @@ export function createCanvasRenderScheduler({
 }) {
   let frameId = null;
   let renderAllItems = false;
-  let connectionsDirty = false;
+  let geometrySceneDirty = false;
+  let geometryPaintDirty = false;
   const itemIds = new Set();
 
   function reset() {
     renderAllItems = false;
-    connectionsDirty = false;
+    geometrySceneDirty = false;
+    geometryPaintDirty = false;
     itemIds.clear();
   }
 
@@ -19,7 +21,8 @@ export function createCanvasRenderScheduler({
     const update = {
       allItems: renderAllItems,
       itemIds: new Set(itemIds),
-      connections: connectionsDirty,
+      rebuildGeometry: geometrySceneDirty,
+      repaintGeometry: geometryPaintDirty,
     };
     reset();
     onFlush(update);
@@ -28,10 +31,12 @@ export function createCanvasRenderScheduler({
   function request({
     allItems = false,
     items = [],
-    connections = false,
+    rebuildGeometry = false,
+    repaintGeometry = false,
   } = {}) {
     renderAllItems ||= allItems;
-    connectionsDirty ||= connections;
+    geometrySceneDirty ||= rebuildGeometry;
+    geometryPaintDirty ||= repaintGeometry || rebuildGeometry;
     items.forEach((itemId) => itemIds.add(itemId));
     if (frameId !== null) return;
     frameId = requestFrame(flush);

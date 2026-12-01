@@ -1,6 +1,5 @@
 import { loadCanvasCamera, saveCanvasCamera } from './canvas/camera-store.js';
 import { buildRenderableConnections } from './canvas/connection-render-state.js';
-import { createConnectionRenderer } from './canvas/connection-renderer.js';
 import { createConnectionUpdateQueue } from './canvas/connection-update-queue.js';
 import {
   getOutgoingTargetIds,
@@ -13,17 +12,21 @@ import {
   canvasCardGeometry,
 } from './canvas/geometry.js';
 import { syncCanvasGrid } from './canvas/grid-projection.js';
+import {
+  createGeometryCanvasRenderer,
+  readGeometryPalette,
+} from './canvas/geometry-canvas-renderer.js';
+import { createGeometryIndex } from './canvas/geometry-index.js';
+import { buildGeometryScene } from './canvas/geometry-scene.js';
+import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
 import { planCanvasInsertion } from './canvas/placement.js';
 import { createCanvasRenderScheduler } from './canvas/render-scheduler.js';
 import {
-  captureSelectionOrigins,
   createCanvasSelection,
   selectCardsInRectangle,
-  selectionRectangle,
   setCanvasSelectionIds,
   toggleCanvasSelectionId,
-  translateSelectionOrigins,
 } from './canvas/selection.js';
 import { createCanvasViewportController } from './canvas/viewport-controller.js';
 import {
@@ -152,8 +155,8 @@ function shellView() {
 
       <section class="canvas" aria-label="Main canvas" data-canvas>
         <div class="board-viewport" data-canvas-viewport>
+          <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
           <div class="canvas-world" data-canvas-world>
-            <svg class="connection-layer" data-connection-layer aria-hidden="true"></svg>
             <div class="canvas-selection-marquee" data-canvas-selection-marquee aria-hidden="true" hidden></div>
             <div class="canvas__items" data-canvas-items></div>
           </div>
@@ -321,7 +324,7 @@ export function mountApp(root, {
     canvas: root.querySelector('[data-canvas]'),
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
     canvasWorld: root.querySelector('[data-canvas-world]'),
-    connectionLayer: root.querySelector('[data-connection-layer]'),
+    geometryCanvas: root.querySelector('[data-geometry-canvas]'),
     canvasSelectionMarquee: root.querySelector('[data-canvas-selection-marquee]'),
     canvasItems: root.querySelector('[data-canvas-items]'),
     navigationHud: root.querySelector('[data-navigation-hud]'),
@@ -414,13 +417,13 @@ export function mountApp(root, {
 
   const cardElements = new Map();
   let viewportController = null;
+  let interactionController = null;
   let searchTimer = null;
   let searchAbortController = null;
   let hydrationGeneration = 0;
   let removalTimer = null;
   let placementFeedbackTimer = null;
   let previousCardClick = null;
-  let canvasSelectionGesture = null;
 
   const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
   const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(platform);
@@ -707,14 +710,14 @@ export function mountApp(root, {
 
   function clearCanvasSelection() {
     state.canvasSelection = createCanvasSelection();
-    canvasSelectionGesture = null;
     renderCanvasSelectionMarquee(null);
     renderCanvasSelectionUi();
   }
 
   function canvasContentBounds() {
-    const items = state.canvas?.items ?? [];
-    if (!items.length) return null;
+    const items = (state.canvas?.items ?? []).filter(
+      ({ kind }) => kind !== CARD_TYPES.VECTOR,
+    );
 
     const boxes = items.map((item) => {
       const card = cardElements.get(item.id)?.querySelector('.canvas-card');
@@ -729,6 +732,16 @@ export function mountApp(root, {
         height: card?.offsetHeight || geometry.height,
       };
     });
+    const vectorBounds = geometryIndex.getBounds();
+    if (vectorBounds) {
+      boxes.push({
+        x: vectorBounds.left,
+        y: vectorBounds.top,
+        width: vectorBounds.right - vectorBounds.left,
+        height: vectorBounds.bottom - vectorBounds.top,
+      });
+    }
+    if (!boxes.length) return null;
     const left = Math.min(...boxes.map(({ x }) => x));
     const top = Math.min(...boxes.map(({ y }) => y));
     const right = Math.max(...boxes.map(({ x, width }) => x + width));
@@ -772,56 +785,111 @@ export function mountApp(root, {
     element.style.zIndex = String(topCardZIndex() + 1);
   }
 
-  const connectionRenderer = createConnectionRenderer({
-    layer: elements.connectionLayer,
-    getCardById(itemId) {
-      const item = itemById(itemId);
-      const card = cardElements.get(itemId)?.querySelector('.canvas-card');
-      if (!item || !card) return null;
-      const geometry = canvasCardGeometry(item.kind);
-      return {
-        x: item.x,
-        y: item.y,
-        width: card.offsetWidth || geometry.width,
-        height: card.offsetHeight || geometry.height,
-      };
-    },
+  function getCardRect(itemId) {
+    const item = itemById(itemId);
+    if (!item || item.kind === CARD_TYPES.VECTOR) return null;
+    const card = cardElements.get(itemId)?.querySelector('.canvas-card');
+    const geometry = canvasCardGeometry(
+      item.kind,
+      itemResource(item).title,
+    );
+    return {
+      id: item.id,
+      x: item.x,
+      y: item.y,
+      width: card?.offsetWidth || geometry.width,
+      height: card?.offsetHeight || geometry.height,
+    };
+  }
+
+  const geometryIndex = createGeometryIndex();
+  const geometryRenderer = createGeometryCanvasRenderer({
+    canvas: elements.geometryCanvas,
+    getPalette: () => readGeometryPalette(elements.canvas),
   });
+  const geometryInteraction = {
+    hoveredVectorId: null,
+    activeVectorId: null,
+    dropTargetVectorId: null,
+  };
+
+  function setGeometryInteraction(patch) {
+    Object.assign(geometryInteraction, patch);
+    geometryRenderer.setInteraction(geometryInteraction);
+    renderScheduler.request({ repaintGeometry: true });
+  }
+
+  function renderableConnections() {
+    const mountedItemIds = new Set((state.canvas?.items ?? []).map(({ id }) => id));
+    return buildRenderableConnections(
+      state.connections,
+      state.connectionEditor,
+    ).filter(({ sourceId, targetId }) => (
+      mountedItemIds.has(sourceId) && mountedItemIds.has(targetId)
+    ));
+  }
+
+  function rebuildGeometryScene() {
+    const scene = buildGeometryScene({
+      items: state.canvas?.items ?? [],
+      connections: renderableConnections(),
+      getCardRect,
+      getVectorTitle: (vectorItem) => itemResource(vectorItem).title,
+      vectorKind: CARD_TYPES.VECTOR,
+    });
+    geometryIndex.setScene(scene);
+    geometryRenderer.setScene(scene);
+  }
 
   const renderScheduler = createCanvasRenderScheduler({
     requestFrame: window.requestAnimationFrame.bind(window),
     cancelFrame: window.cancelAnimationFrame.bind(window),
-    onFlush({ allItems, itemIds, connections }) {
+    onFlush({
+      allItems,
+      itemIds,
+      rebuildGeometry,
+      repaintGeometry,
+    }) {
       if (allItems) {
         (state.canvas?.items ?? []).forEach(({ id }) => renderItemPosition(id));
       } else {
         itemIds.forEach(renderItemPosition);
       }
-      if (connections || allItems || itemIds.size > 0) {
-        connectionRenderer.update();
-      }
+      if (rebuildGeometry) rebuildGeometryScene();
+      if (rebuildGeometry || repaintGeometry) geometryRenderer.render();
     },
   });
 
   viewportController = createCanvasViewportController({
     viewport: elements.canvasViewport,
     world: elements.canvasWorld,
-    shouldStartPan(event) {
-      return event.button === 0 && !event.target.closest(
-        '.canvas-card-position, button, input, textarea, select, a',
-      );
-    },
     onRender(camera) {
       syncCanvasGrid(elements.canvasViewport, camera);
+      geometryRenderer.setCamera(camera);
+      renderScheduler.request({ repaintGeometry: true });
     },
     onCommit(camera) {
       saveCanvasCamera(localStorage, state.user?.id, camera);
     },
   });
 
-  const SELECTION_DRAG_THRESHOLD_PX = 6;
+  function resizeGeometryCanvas() {
+    const bounds = elements.canvasViewport.getBoundingClientRect();
+    geometryRenderer.resize(
+      bounds.width,
+      bounds.height,
+      window.devicePixelRatio || 1,
+    );
+  }
 
-  function selectionInteractionBlocked() {
+  const geometryResizeObserver = new ResizeObserver(resizeGeometryCanvas);
+  geometryResizeObserver.observe(elements.canvasViewport);
+  resizeGeometryCanvas();
+  themeController.subscribe(() => {
+    renderScheduler.request({ repaintGeometry: true });
+  });
+
+  function canvasInteractionBlocked() {
     return Boolean(
       state.saving
       || state.connectionEditor
@@ -831,122 +899,48 @@ export function mountApp(root, {
     );
   }
 
-  function beginCanvasSelection(event) {
-    if (
-      event.button !== 2
-      || event.pointerType !== 'mouse'
-      || selectionInteractionBlocked()
-    ) return;
-    if (
-      event.target instanceof Element
-      && event.target.closest('button, input, textarea, select, a')
-    ) return;
-
-    const cardId = event.target instanceof Element
-      ? event.target.closest('.canvas-card-position')?.dataset.itemId ?? null
-      : null;
-
-    canvasSelectionGesture = {
-      pointerId: event.pointerId,
-      phase: 'pending',
-      cardId,
-      startClient: { x: event.clientX, y: event.clientY },
-      startWorld: viewportController.clientToWorld({
-        x: event.clientX,
-        y: event.clientY,
-      }),
-      additive: event.shiftKey || event.ctrlKey || event.metaKey,
-      previousIds: new Set(state.canvasSelection.selectedIds),
-      baseIds: null,
-    };
-
-    elements.canvasViewport.setPointerCapture(event.pointerId);
-    event.preventDefault();
+  function beginCanvasMarquee({ additive }) {
+    const previousIds = new Set(state.canvasSelection.selectedIds);
+    const baseIds = additive ? new Set(previousIds) : new Set();
+    state.canvasSelection = setCanvasSelectionIds(
+      state.canvasSelection,
+      baseIds,
+    );
+    renderCanvasSelectionUi();
+    return { previousIds, baseIds };
   }
 
-  function moveCanvasSelection(event) {
-    const gesture = canvasSelectionGesture;
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-
-    if (gesture.phase === 'pending') {
-      const distance = Math.hypot(
-        event.clientX - gesture.startClient.x,
-        event.clientY - gesture.startClient.y,
-      );
-      if (distance < SELECTION_DRAG_THRESHOLD_PX) return;
-
-      // A right drag that starts on a card must not become a marquee.
-      if (gesture.cardId) {
-        canvasSelectionGesture = null;
-        return;
-      }
-
-      gesture.phase = 'marquee';
-      gesture.baseIds = gesture.additive
-        ? new Set(gesture.previousIds)
-        : new Set();
-      state.canvasSelection = setCanvasSelectionIds(
-        state.canvasSelection,
-        gesture.baseIds,
-      );
-    }
-
-    const rectangle = selectionRectangle(
-      gesture.startWorld,
-      viewportController.clientToWorld({
-        x: event.clientX,
-        y: event.clientY,
-      }),
-    );
+  function moveCanvasMarquee(rectangle, context) {
     const intersectingIds = selectCardsInRectangle(
       getCanvasSelectionCards(),
       rectangle,
     );
     state.canvasSelection = setCanvasSelectionIds(
       state.canvasSelection,
-      [...gesture.baseIds, ...intersectingIds],
+      [...context.baseIds, ...intersectingIds],
     );
     renderCanvasSelectionMarquee(rectangle);
     renderCanvasSelectionUi();
   }
 
-  function finishCanvasSelection(event, { cancelled = false } = {}) {
-    const gesture = canvasSelectionGesture;
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-
-    canvasSelectionGesture = null;
+  function finishCanvasMarquee(context, { cancelled }) {
     renderCanvasSelectionMarquee(null);
-
     if (cancelled) {
       state.canvasSelection = setCanvasSelectionIds(
         state.canvasSelection,
-        gesture.previousIds,
-      );
-    } else if (gesture.phase === 'pending' && gesture.cardId) {
-      state.canvasSelection = toggleCanvasSelectionId(
-        state.canvasSelection,
-        gesture.cardId,
+        context.previousIds,
       );
     }
-
     renderCanvasSelectionUi();
   }
 
-  elements.canvasViewport.addEventListener('pointerdown', beginCanvasSelection);
-  elements.canvasViewport.addEventListener('pointermove', moveCanvasSelection);
-  elements.canvasViewport.addEventListener('pointerup', (event) => {
-    finishCanvasSelection(event);
-  });
-  elements.canvasViewport.addEventListener('pointercancel', (event) => {
-    finishCanvasSelection(event, { cancelled: true });
-  });
-  elements.canvasViewport.addEventListener('contextmenu', (event) => {
-    if (
-      event.target instanceof Element
-      && event.target.closest('button, input, textarea, select, a')
-    ) return;
-    event.preventDefault();
-  });
+  function toggleCanvasSelection(itemId) {
+    state.canvasSelection = toggleCanvasSelectionId(
+      state.canvasSelection,
+      itemId,
+    );
+    renderCanvasSelectionUi();
+  }
 
   const layoutUpdates = createLayoutUpdateQueue({
     async persist(changes) {
@@ -1035,15 +1029,7 @@ export function mountApp(root, {
   }
 
   function rebuildConnectionLayer() {
-    const mountedItemIds = new Set((state.canvas?.items ?? []).map(({ id }) => id));
-    const renderable = buildRenderableConnections(
-      state.connections,
-      state.connectionEditor,
-    ).filter(({ sourceId, targetId }) => (
-      mountedItemIds.has(sourceId) && mountedItemIds.has(targetId)
-    ));
-    connectionRenderer.setConnections(renderable);
-    connectionRenderer.update();
+    renderScheduler.request({ rebuildGeometry: true });
   }
 
   function renderConnectionUi() {
@@ -1211,138 +1197,163 @@ export function mountApp(root, {
     return isDoubleClick;
   }
 
-  function beginDrag(event, item, position, onDoubleClick = null) {
-    if (
-      event.button !== 0
-      || state.saving
-      || state.connectionEditor
-      || state.connectionSaving
-      || state.resourceEditor.resource
-      || state.resourceDeletion.resource
-    ) return;
-    if (event.target.closest('button, input, textarea, select, a')) return;
+  function findCardDropTarget(item) {
+    const card = cardElements.get(item.id)?.querySelector('.canvas-card');
+    const geometry = canvasCardGeometry(
+      item.kind,
+      itemResource(item).title,
+    );
+    return geometryIndex.hitTestVector(
+      {
+        x: item.x + (card?.offsetWidth || geometry.width) / 2,
+        y: item.y + (card?.offsetHeight || geometry.height) / 2,
+      },
+      { excludeVectorItemId: item.vector_item_id },
+    );
+  }
 
-    event.preventDefault();
-    const pointerStart = { x: event.clientX, y: event.clientY };
-    const pointerStartWorld = viewportController.clientToWorld(pointerStart);
+  function getCardDragDescriptor(itemId) {
+    const item = itemById(itemId);
+    if (!item) return null;
     const selectionIncludesItem = state.canvasSelection.selectedIds.has(item.id);
     const movingItems = selectionIncludesItem
       ? state.canvas.items.filter(({ id }) => (
           state.canvasSelection.selectedIds.has(id)
         ))
       : [item];
-    const movingIds = movingItems.map(({ id }) => id);
-    const origins = captureSelectionOrigins(
-      state.canvas.items,
-      new Set(movingIds),
-    );
-    let dragging = false;
-
-    position.setPointerCapture(event.pointerId);
-
-    function renderDraggingState(active) {
-      movingIds.forEach((itemId) => {
-        cardElements.get(itemId)?.classList.toggle('is-dragging', active);
-      });
-    }
-
-    function onPointerMove(moveEvent) {
-      if (moveEvent.pointerId !== event.pointerId) return;
-      if (!dragging) {
-        const distance = Math.hypot(
-          moveEvent.clientX - pointerStart.x,
-          moveEvent.clientY - pointerStart.y,
-        );
-        if (distance < 6) return;
-        dragging = true;
-        movingIds.forEach((itemId) => {
-          const element = cardElements.get(itemId);
-          if (element) bringCardToFront(element);
-        });
-        renderDraggingState(true);
-      }
-
-      const pointer = viewportController.clientToWorld({
-        x: moveEvent.clientX,
-        y: moveEvent.clientY,
-      });
-      const positions = translateSelectionOrigins(
-        origins,
-        {
-          x: pointer.x - pointerStartWorld.x,
-          y: pointer.y - pointerStartWorld.y,
-        },
-      );
-      positions.forEach(({ id, x, y }) => {
-        const movedItem = itemById(id);
-        if (!movedItem) return;
-        movedItem.x = x;
-        movedItem.y = y;
-      });
-      renderScheduler.request({
-        items: movingIds,
-        connections: true,
-      });
-    }
-
-    function finishDrag(finishEvent) {
-      if (finishEvent.pointerId !== event.pointerId) return;
-      position.removeEventListener('pointermove', onPointerMove);
-      position.removeEventListener('pointerup', finishDrag);
-      position.removeEventListener('pointercancel', cancelDrag);
-      renderDraggingState(false);
-
-      if (!dragging) {
-        if (
-          registerCardClick(item.id, finishEvent.timeStamp)
-          && onDoubleClick
-        ) {
-          onDoubleClick();
-        }
-        return;
-      }
-
-      previousCardClick = null;
-
-      const changes = movingItems.map((movedItem) => {
-        movedItem.x = Math.round(movedItem.x);
-        movedItem.y = Math.round(movedItem.y);
-        return {
-          itemId: movedItem.id,
-          x: movedItem.x,
-          y: movedItem.y,
-        };
-      });
-      renderScheduler.request({
-        items: movingIds,
-        connections: true,
-      });
-      layoutUpdates.enqueueMany(changes);
-    }
-
-    function cancelDrag(cancelEvent) {
-      if (cancelEvent.pointerId !== event.pointerId) return;
-      origins.forEach((origin, itemId) => {
-        const movedItem = itemById(itemId);
-        if (!movedItem) return;
-        movedItem.x = origin.x;
-        movedItem.y = origin.y;
-      });
-      position.removeEventListener('pointermove', onPointerMove);
-      position.removeEventListener('pointerup', finishDrag);
-      position.removeEventListener('pointercancel', cancelDrag);
-      renderDraggingState(false);
-      previousCardClick = null;
-      renderScheduler.request({
-        items: movingIds,
-        connections: true,
-      });
-    }
-
-    position.addEventListener('pointermove', onPointerMove);
-    position.addEventListener('pointerup', finishDrag);
-    position.addEventListener('pointercancel', cancelDrag);
+    return {
+      kind: 'card',
+      primaryItemId: item.id,
+      clickItemId: item.id,
+      movingIds: movingItems.map(({ id }) => id),
+    };
   }
+
+  function getVectorDragDescriptor(hit, event) {
+    const movingIds = hit.isEmpty
+      ? [hit.vectorItemId]
+      : event.shiftKey
+        ? hit.allMemberIds
+        : hit.islandMemberIds;
+    return {
+      kind: 'vector',
+      vectorItemId: hit.vectorItemId,
+      movingIds: movingIds.filter((itemId) => Boolean(itemById(itemId))),
+    };
+  }
+
+  function getCanvasItemPosition(itemId) {
+    const item = itemById(itemId);
+    return item ? { x: item.x, y: item.y } : null;
+  }
+
+  function applyCanvasItemPositions(positions) {
+    positions.forEach(({ itemId, x, y }) => {
+      const item = itemById(itemId);
+      if (!item) return;
+      item.x = x;
+      item.y = y;
+    });
+    renderScheduler.request({
+      items: positions.map(({ itemId }) => itemId),
+      rebuildGeometry: true,
+    });
+  }
+
+  function startCanvasItemsDrag(descriptor) {
+    descriptor.movingIds.forEach((itemId) => {
+      const element = cardElements.get(itemId);
+      if (element) bringCardToFront(element);
+      element?.classList.add('is-dragging');
+    });
+    if (descriptor.kind === 'vector') {
+      setGeometryInteraction({ activeVectorId: descriptor.vectorItemId });
+    }
+  }
+
+  function moveCanvasItemsDrag(descriptor) {
+    if (descriptor.kind !== 'card') return;
+    const item = itemById(descriptor.primaryItemId);
+    const target = item ? findCardDropTarget(item) : null;
+    setGeometryInteraction({
+      dropTargetVectorId: target?.vectorItemId ?? null,
+    });
+  }
+
+  function dropCanvasItems(descriptor, changes) {
+    if (descriptor.kind === 'card') {
+      const primaryItem = itemById(descriptor.primaryItemId);
+      const target = primaryItem ? findCardDropTarget(primaryItem) : null;
+      if (target) {
+        descriptor.movingIds.forEach((itemId) => {
+          const movedItem = itemById(itemId);
+          if (
+            !movedItem
+            || movedItem.kind === CARD_TYPES.VECTOR
+            || movedItem.vector_item_id === target.vectorItemId
+          ) return;
+          movedItem.vector_item_id = target.vectorItemId;
+          const change = changes.find(({ itemId: id }) => id === itemId);
+          if (change) change.vectorItemId = target.vectorItemId;
+        });
+      }
+    }
+    previousCardClick = null;
+    layoutUpdates.enqueueMany(changes);
+  }
+
+  function finishCanvasItemsDrag(descriptor) {
+    descriptor.movingIds.forEach((itemId) => {
+      cardElements.get(itemId)?.classList.remove('is-dragging');
+    });
+    setGeometryInteraction({
+      activeVectorId: null,
+      dropTargetVectorId: null,
+    });
+  }
+
+  function handleCanvasItemClick(itemId, timestamp) {
+    if (!registerCardClick(itemId, timestamp)) return;
+    const item = itemById(itemId);
+    if (!item) return;
+    const resource = getHydratedResource(
+      state.resourceHydration,
+      item.kind,
+      item.resource_id,
+    );
+    if (resource && CARD_TYPE_CONFIG[item.kind]?.editable) openEditor(resource);
+  }
+
+  interactionController = createCanvasInteractionController({
+    viewport: elements.canvasViewport,
+    clientToWorld: (point) => viewportController.clientToWorld(point),
+    hitTestVector: (point) => geometryIndex.hitTestVector(point),
+    isBlocked: canvasInteractionBlocked,
+    getCardDragDescriptor,
+    getVectorDragDescriptor,
+    getItemPosition: getCanvasItemPosition,
+    applyItemPositions: applyCanvasItemPositions,
+    onItemDragStart: startCanvasItemsDrag,
+    onItemDragMove: moveCanvasItemsDrag,
+    onItemDrop: dropCanvasItems,
+    onItemCancel() {
+      previousCardClick = null;
+    },
+    onItemFinish: finishCanvasItemsDrag,
+    onItemClick: handleCanvasItemClick,
+    onPanBy: (dx, dy) => viewportController.panBy(dx, dy),
+    onPanCommit: () => viewportController.commit(),
+    onMarqueeStart: beginCanvasMarquee,
+    onMarqueeMove: moveCanvasMarquee,
+    onMarqueeFinish: finishCanvasMarquee,
+    onSelectionToggle: toggleCanvasSelection,
+    onVectorHover: (vectorItemId) => {
+      setGeometryInteraction({ hoveredVectorId: vectorItemId });
+    },
+    onWheelZoom: (deltaY, point) => {
+      viewportController.zoomByWheel(deltaY, point);
+    },
+  });
 
   function resourceIsOnCanvas(resource) {
     return (state.canvas?.items ?? []).some(
@@ -2105,6 +2116,7 @@ export function mountApp(root, {
     }
 
     for (const item of items) {
+      if (item.kind === CARD_TYPES.VECTOR) continue;
       const isExternalResource = isExternalCardType(item.kind);
       const hydratedResource = getHydratedResource(
         state.resourceHydration,
@@ -2163,14 +2175,6 @@ export function mountApp(root, {
         event.stopPropagation();
         void removeItemFromCanvas(item);
       });
-      position.addEventListener('pointerdown', (event) => {
-        beginDrag(
-          event,
-          item,
-          position,
-          editable ? () => openEditor(hydratedResource) : null,
-        );
-      });
       cardElements.set(item.id, position);
       elements.canvasItems.append(position);
     }
@@ -2178,7 +2182,7 @@ export function mountApp(root, {
     renderCanvasSelectionUi();
     renderScheduler.request({
       allItems: true,
-      connections: true,
+      rebuildGeometry: true,
     });
 
     elements.emptyState.hidden = items.length > 0 && !state.error && !state.loading;
@@ -2211,7 +2215,6 @@ export function mountApp(root, {
     state.connectionEditor = null;
     connectionUpdates.clear();
     state.canvasSelection = createCanvasSelection();
-    canvasSelectionGesture = null;
     renderCanvasSelectionMarquee(null);
     try {
       state.canvas = await api.getCanvas();
@@ -2380,7 +2383,6 @@ export function mountApp(root, {
     state.connections = [];
     state.connectionEditor = null;
     state.canvasSelection = createCanvasSelection();
-    canvasSelectionGesture = null;
     renderCanvasSelectionMarquee(null);
     hydrationGeneration += 1;
     state.resourceHydration = createResourceHydrationState();

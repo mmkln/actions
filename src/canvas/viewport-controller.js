@@ -62,14 +62,12 @@ export function createCanvasViewportController({
   zoomInButton = null,
   minimumScale = MINIMUM_CANVAS_SCALE,
   maximumScale = MAXIMUM_CANVAS_SCALE,
-  shouldStartPan = (event) => event.button === 0,
   onRender = null,
   onCommit = null,
   requestFrame = globalThis.requestAnimationFrame,
   cancelFrame = globalThis.cancelAnimationFrame,
 }) {
   const camera = normalizeCanvasCamera(null, { minimumScale, maximumScale });
-  let pan = null;
   let scaleAnimationId = null;
 
   function snapshot() {
@@ -165,43 +163,22 @@ export function createCanvasViewportController({
     if (persist) commit();
   }
 
-  function handlePointerDown(event) {
-    if (!shouldStartPan(event)) return;
-    pan = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      cameraX: camera.x,
-      cameraY: camera.y,
-    };
-    viewport.setPointerCapture(event.pointerId);
-    viewport.classList.add('is-panning');
-  }
-
-  function handlePointerMove(event) {
-    if (!pan || event.pointerId !== pan.pointerId) return;
-    camera.x = pan.cameraX + event.clientX - pan.startX;
-    camera.y = pan.cameraY + event.clientY - pan.startY;
+  function panBy(dx, dy, { persist = false } = {}) {
+    camera.x += dx;
+    camera.y += dy;
     render();
+    if (persist) commit();
   }
 
-  function finishPan(event) {
-    if (!pan || event.pointerId !== pan.pointerId) return;
-    pan = null;
-    viewport.classList.remove('is-panning');
-    commit();
-  }
-
-  function handleWheel(event) {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
+  function zoomByWheel(deltaY, point, { persist = true } = {}) {
     if (scaleAnimationId !== null) {
       cancelFrame(scaleAnimationId);
       scaleAnimationId = null;
     }
     setScale(
-      camera.scale * Math.exp(-event.deltaY * 0.0015),
-      { x: event.clientX, y: event.clientY },
+      camera.scale * Math.exp(-deltaY * 0.0015),
+      point,
+      { persist },
     );
   }
 
@@ -209,11 +186,6 @@ export function createCanvasViewportController({
   const handleZoomReset = () => animateScale(maximumScale);
   const handleZoomIn = () => animateScale(camera.scale / 0.88);
 
-  viewport.addEventListener('pointerdown', handlePointerDown);
-  viewport.addEventListener('pointermove', handlePointerMove);
-  viewport.addEventListener('pointerup', finishPan);
-  viewport.addEventListener('pointercancel', finishPan);
-  viewport.addEventListener('wheel', handleWheel, { passive: false });
   zoomOutButton?.addEventListener('click', handleZoomOut);
   zoomResetButton?.addEventListener('click', handleZoomReset);
   zoomInButton?.addEventListener('click', handleZoomIn);
@@ -223,18 +195,16 @@ export function createCanvasViewportController({
     animateScale,
     centerAtWorldPoint,
     clientToWorld,
+    commit,
     fitBounds,
     getCamera: snapshot,
+    panBy,
     render,
     reset,
     setScale,
+    zoomByWheel,
     destroy() {
       if (scaleAnimationId !== null) cancelFrame(scaleAnimationId);
-      viewport.removeEventListener('pointerdown', handlePointerDown);
-      viewport.removeEventListener('pointermove', handlePointerMove);
-      viewport.removeEventListener('pointerup', finishPan);
-      viewport.removeEventListener('pointercancel', finishPan);
-      viewport.removeEventListener('wheel', handleWheel);
       zoomOutButton?.removeEventListener('click', handleZoomOut);
       zoomResetButton?.removeEventListener('click', handleZoomReset);
       zoomInButton?.removeEventListener('click', handleZoomIn);

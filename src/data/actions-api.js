@@ -16,10 +16,13 @@ export function createActionsApi({ request }) {
         method: 'PATCH',
         body: JSON.stringify({
           base_revision: baseRevision,
-          changes: changes.map(({ itemId, x, y }) => ({
-            item_id: itemId,
-            x,
-            y,
+          changes: changes.map((change) => ({
+            item_id: change.itemId,
+            x: change.x,
+            y: change.y,
+            ...(Object.hasOwn(change, 'vectorItemId')
+              ? { vector_item_id: change.vectorItemId }
+              : {}),
           })),
         }),
       });

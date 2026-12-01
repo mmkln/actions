@@ -49,12 +49,22 @@ test('maps frontend layout fields to the backend contract', async () => {
 
   await api.updateLayout({
     baseRevision: 2,
-    changes: [{ itemId: 'item-id', x: 120, y: 240 }],
+    changes: [{
+      itemId: 'item-id',
+      x: 120,
+      y: 240,
+      vectorItemId: 'vector-item-id',
+    }],
   });
 
   assert.deepEqual(requestBody, {
     base_revision: 2,
-    changes: [{ item_id: 'item-id', x: 120, y: 240 }],
+    changes: [{
+      item_id: 'item-id',
+      x: 120,
+      y: 240,
+      vector_item_id: 'vector-item-id',
+    }],
   });
 });
 

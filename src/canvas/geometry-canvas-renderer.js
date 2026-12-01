@@ -1,0 +1,237 @@
+function cssVariable(styles, name, fallback) {
+  return styles.getPropertyValue(name).trim() || fallback;
+}
+
+export function readGeometryPalette(element) {
+  const styles = getComputedStyle(element);
+  return {
+    accent: cssVariable(styles, '--accent', '#8661c7'),
+    vectorAccent: cssVariable(styles, '--vector-color', '#8fb9f5'),
+    regionFill: cssVariable(
+      styles,
+      '--vector-region-fill',
+      'rgba(148, 112, 201, 0.055)',
+    ),
+    regionStroke: cssVariable(
+      styles,
+      '--vector-region-stroke',
+      'rgba(171, 137, 220, 0.62)',
+    ),
+    regionLabel: cssVariable(
+      styles,
+      '--vector-region-label',
+      'rgba(245, 239, 250, 0.94)',
+    ),
+    regionHoverFill: cssVariable(
+      styles,
+      '--vector-region-hover-fill',
+      'rgba(143, 185, 245, 0.07)',
+    ),
+    regionActiveFill: cssVariable(
+      styles,
+      '--vector-region-active-fill',
+      'rgba(143, 185, 245, 0.13)',
+    ),
+  };
+}
+
+function renderableScene(scene, createPath) {
+  return {
+    edges: scene?.edges ?? [],
+    regions: (scene?.regions ?? []).map((region) => ({
+      ...region,
+      islands: region.islands.map((island) => ({
+        ...island,
+        renderPath: createPath(island.pathData),
+      })),
+    })),
+  };
+}
+
+function drawArrow(context, geometry, size) {
+  const { end, lastControl } = geometry;
+  const angle = Math.atan2(end.y - lastControl.y, end.x - lastControl.x);
+  context.beginPath();
+  context.moveTo(end.x, end.y);
+  context.lineTo(
+    end.x - Math.cos(angle - Math.PI / 6) * size,
+    end.y - Math.sin(angle - Math.PI / 6) * size,
+  );
+  context.lineTo(
+    end.x - Math.cos(angle + Math.PI / 6) * size,
+    end.y - Math.sin(angle + Math.PI / 6) * size,
+  );
+  context.closePath();
+  context.fill();
+}
+
+function drawConnections(context, edges, palette, scale) {
+  edges.forEach((edge) => {
+    const {
+      start,
+      firstControl,
+      firstMidControl,
+      midpoint,
+      secondMidControl,
+      lastControl,
+      end,
+    } = edge.geometry;
+    const opacity = edge.draft ? 0.9 : 0.46;
+
+    context.save();
+    context.globalAlpha = opacity;
+    context.strokeStyle = palette.accent;
+    context.fillStyle = palette.accent;
+    context.lineWidth = (edge.draft ? 2.2 : 1.6) / scale;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.bezierCurveTo(
+      firstControl.x,
+      firstControl.y,
+      firstMidControl.x,
+      firstMidControl.y,
+      midpoint.x,
+      midpoint.y,
+    );
+    context.bezierCurveTo(
+      secondMidControl.x,
+      secondMidControl.y,
+      lastControl.x,
+      lastControl.y,
+      end.x,
+      end.y,
+    );
+    context.stroke();
+    drawArrow(context, edge.geometry, 8 / scale);
+    context.restore();
+  });
+}
+
+function drawRegionFill(context, region, interaction, palette) {
+  const highlighted = (
+    interaction.activeVectorId === region.vectorItemId
+    || interaction.dropTargetVectorId === region.vectorItemId
+  );
+  const hovered = interaction.hoveredVectorId === region.vectorItemId;
+  context.fillStyle = highlighted
+    ? palette.regionActiveFill
+    : hovered
+      ? palette.regionHoverFill
+      : palette.regionFill;
+  region.islands.forEach(({ renderPath }) => context.fill(renderPath));
+}
+
+function strokeWithLabelGap(context, island) {
+  const labelPadding = 9;
+  const clipPath = new Path2D();
+  clipPath.rect(-1000000, -1000000, 2000000, 2000000);
+  clipPath.rect(
+    island.label.x - labelPadding,
+    island.label.y - island.label.height / 2,
+    island.label.width + labelPadding * 2,
+    island.label.height,
+  );
+  context.save();
+  context.clip(clipPath, 'evenodd');
+  context.stroke(island.renderPath);
+  context.restore();
+}
+
+function drawRegionBorder(context, region, interaction, palette, scale) {
+  const highlighted = (
+    interaction.activeVectorId === region.vectorItemId
+    || interaction.dropTargetVectorId === region.vectorItemId
+  );
+  context.strokeStyle = highlighted
+    ? palette.vectorAccent
+    : palette.regionStroke;
+  context.lineWidth = (highlighted ? 1.9 : 1.2) / scale;
+  region.islands.forEach((island) => strokeWithLabelGap(context, island));
+}
+
+function drawRegionLabels(context, region, palette) {
+  region.islands.forEach(({ label }) => {
+    const dotX = label.x + label.dotRadius;
+    const textX = label.x + label.dotRadius * 2 + 10;
+    context.save();
+    context.fillStyle = palette.vectorAccent;
+    context.beginPath();
+    context.arc(dotX, label.y, label.dotRadius, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = palette.regionLabel;
+    context.font = `600 ${label.fontSize}px Inter, ui-sans-serif, system-ui, sans-serif`;
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.fillText(region.title, textX, label.y);
+    context.restore();
+  });
+}
+
+export function createGeometryCanvasRenderer({
+  canvas,
+  getPalette = () => readGeometryPalette(canvas),
+  createPath = (pathData) => new Path2D(pathData),
+}) {
+  const context = canvas.getContext('2d');
+  let scene = renderableScene(null, createPath);
+  let camera = { x: 0, y: 0, scale: 1 };
+  let interaction = {
+    hoveredVectorId: null,
+    activeVectorId: null,
+    dropTargetVectorId: null,
+  };
+  let cssWidth = 0;
+  let cssHeight = 0;
+  let pixelRatio = 1;
+
+  function render() {
+    if (!cssWidth || !cssHeight) return;
+    const palette = getPalette();
+    const scale = Math.max(0.0001, camera.scale);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(
+      pixelRatio * scale,
+      0,
+      0,
+      pixelRatio * scale,
+      pixelRatio * camera.x,
+      pixelRatio * camera.y,
+    );
+
+    scene.regions.forEach((region) => {
+      drawRegionFill(context, region, interaction, palette);
+    });
+    drawConnections(context, scene.edges, palette, scale);
+    scene.regions.forEach((region) => {
+      drawRegionBorder(context, region, interaction, palette, scale);
+    });
+    scene.regions.forEach((region) => drawRegionLabels(context, region, palette));
+  }
+
+  function resize(width, height, dpr = globalThis.devicePixelRatio || 1) {
+    cssWidth = Math.max(1, Math.round(width));
+    cssHeight = Math.max(1, Math.round(height));
+    pixelRatio = Math.max(1, dpr || 1);
+    canvas.width = Math.round(cssWidth * pixelRatio);
+    canvas.height = Math.round(cssHeight * pixelRatio);
+    canvas.style.width = `${cssWidth}px`;
+    canvas.style.height = `${cssHeight}px`;
+    render();
+  }
+
+  return Object.freeze({
+    setScene(nextScene) {
+      scene = renderableScene(nextScene, createPath);
+    },
+    setCamera(nextCamera) {
+      camera = { ...nextCamera };
+    },
+    setInteraction(nextInteraction) {
+      interaction = { ...interaction, ...nextInteraction };
+    },
+    resize,
+    render,
+  });
+}

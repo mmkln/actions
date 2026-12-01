@@ -1,23 +1,36 @@
+export const DECOMPOSITION_CARD_SIZE = Object.freeze({
+  root: Object.freeze({ width: 500, height: 140 }),
+  step: Object.freeze({ width: 240, height: 114 }),
+  addStep: Object.freeze({ width: 214, height: 114 }),
+});
+
+export const DECOMPOSITION_CARD_CSS_VARIABLES = Object.freeze({
+  '--decomposition-root-width': `${DECOMPOSITION_CARD_SIZE.root.width}px`,
+  '--decomposition-root-height': `${DECOMPOSITION_CARD_SIZE.root.height}px`,
+  '--decomposition-step-width': `${DECOMPOSITION_CARD_SIZE.step.width}px`,
+  '--decomposition-step-height': `${DECOMPOSITION_CARD_SIZE.step.height}px`,
+  '--decomposition-add-step-width': `${DECOMPOSITION_CARD_SIZE.addStep.width}px`,
+  '--decomposition-add-step-height': `${DECOMPOSITION_CARD_SIZE.addStep.height}px`,
+});
+
 export const DECOMPOSITION_LAYOUT = Object.freeze({
-  childGap: 28,
-  levelGap: 150,
-  addStepWidth: 176,
-  addStepHeight: 72,
+  childGap: 18,
+  levelGap: 148,
 });
 
 export function layoutDecomposition({
   root,
   children,
-  getSize,
   includeAddStep = true,
   layout = DECOMPOSITION_LAYOUT,
+  cardSize = DECOMPOSITION_CARD_SIZE,
 }) {
-  const rootSize = getSize(root);
-  const entries = children.map((item) => ({ item, size: getSize(item) }));
+  const rootSize = cardSize.root;
+  const entries = children.map((item) => ({ item, size: cardSize.step }));
   if (includeAddStep) {
     entries.push({
       item: null,
-      size: { width: layout.addStepWidth, height: layout.addStepHeight },
+      size: cardSize.addStep,
     });
   }
   const totalChildrenWidth = entries.reduce(

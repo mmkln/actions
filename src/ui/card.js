@@ -1,23 +1,10 @@
 import { CARD_TYPE_CONFIG, isCardType } from '../domain/card-types.js';
+import {
+  cardLoadingAttributes,
+  cardSkeletonView,
+  escapeHtml,
+} from './card-primitives.js';
 import { icon } from './icons.js';
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-function cardSkeletonView() {
-  return `
-    <span class="card-skeleton" aria-hidden="true">
-      <span class="card-skeleton__line"></span>
-      <span class="card-skeleton__line is-short"></span>
-    </span>
-  `;
-}
 
 function cardTitleView({
   tag = 'p',
@@ -33,10 +20,6 @@ function cardTitleView({
   const text = quoted ? `“${content}”` : content;
 
   return `<${tag}${classAttribute}>${text}</${tag}>`;
-}
-
-function cardLoadingAttributes(loading) {
-  return loading ? ' data-loading="true" aria-busy="true"' : '';
 }
 
 function thoughtArticleView({ title, loading }) {

@@ -19,7 +19,11 @@ import {
 } from './canvas/geometry-canvas-renderer.js';
 import { createGeometryIndex } from './canvas/geometry-index.js';
 import { buildGeometryScene } from './canvas/geometry-scene.js';
-import { layoutDecomposition } from './canvas/decomposition-layout.js';
+import {
+  DECOMPOSITION_CARD_CSS_VARIABLES,
+  DECOMPOSITION_CARD_SIZE,
+  layoutDecomposition,
+} from './canvas/decomposition-layout.js';
 import { projectDecomposition } from './canvas/decomposition-projection.js';
 import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
@@ -101,6 +105,7 @@ import {
   failResourceDeletion,
 } from './domain/resource-delete-state.js';
 import { cardView } from './ui/card.js';
+import { decompositionCardView } from './ui/decomposition-card.js';
 import {
   getConnectionActionState,
   renderConnectionActionButton,
@@ -169,9 +174,8 @@ function shellView() {
       <section class="canvas" aria-label="Main canvas" data-canvas>
         <header class="decomposition-header" data-decomposition-header hidden>
           <button type="button" class="decomposition-header__back" aria-label="Back to board" title="Back to board" data-decomposition-back>
-            ${icon('arrow-left')}
+            ${icon('hierarchy')}
           </button>
-          <span class="decomposition-header__icon" aria-hidden="true">${icon('hierarchy')}</span>
           <h1>Decomposition</h1>
         </header>
         <div class="board-viewport" data-canvas-viewport>
@@ -345,7 +349,10 @@ export function mountApp(root, {
   authSession,
   themeController,
 }) {
-  Object.entries(CANVAS_CARD_CSS_VARIABLES).forEach(([property, value]) => {
+  Object.entries({
+    ...CANVAS_CARD_CSS_VARIABLES,
+    ...DECOMPOSITION_CARD_CSS_VARIABLES,
+  }).forEach(([property, value]) => {
     root.style.setProperty(property, value);
   });
   root.innerHTML = shellView();
@@ -733,10 +740,6 @@ export function mountApp(root, {
     const layout = layoutDecomposition({
       root: projection.root,
       children: projection.children,
-      getSize: (item) => canvasCardGeometry(
-        item.kind,
-        itemResource(item).title,
-      ),
     });
     return {
       mode: WORKSPACE_VIEW_MODES.DECOMPOSITION,
@@ -755,13 +758,23 @@ export function mountApp(root, {
       ?? { x: item.x, y: item.y };
   }
 
+  function presentationCardGeometry(item) {
+    if (canvasPresentation?.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION) {
+      return item.id === canvasPresentation.rootId
+        ? DECOMPOSITION_CARD_SIZE.root
+        : DECOMPOSITION_CARD_SIZE.step;
+    }
+
+    return canvasCardGeometry(
+      item.kind,
+      itemResource(item).title,
+    );
+  }
+
   function getCanvasSelectionCards() {
     return (canvasPresentation?.items ?? state.canvas?.items ?? []).map((item) => {
       const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = canvasCardGeometry(
-        item.kind,
-        itemResource(item).title,
-      );
+      const geometry = presentationCardGeometry(item);
       return {
         id: item.id,
         ...presentationPosition(item),
@@ -822,10 +835,7 @@ export function mountApp(root, {
 
     const boxes = items.map((item) => {
       const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = canvasCardGeometry(
-        item.kind,
-        itemResource(item).title,
-      );
+      const geometry = presentationCardGeometry(item);
       return {
         ...presentationPosition(item),
         width: card?.offsetWidth || geometry.width,
@@ -921,10 +931,7 @@ export function mountApp(root, {
     const item = itemById(itemId);
     if (!item || item.kind === CARD_TYPES.VECTOR) return null;
     const card = cardElements.get(itemId)?.querySelector('.canvas-card');
-    const geometry = canvasCardGeometry(
-      item.kind,
-      itemResource(item).title,
-    );
+    const geometry = presentationCardGeometry(item);
     const position = presentationPosition(item);
     return {
       id: item.id,
@@ -2539,13 +2546,20 @@ export function mountApp(root, {
       position.dataset.cardType = item.kind;
       position.dataset.itemId = item.id;
       position.style.zIndex = '2';
-      position.innerHTML = cardView({
-        type: item.kind,
-        title: resource.title,
-        loading,
-        canOpen: canOpenAction,
-        controls: !decomposition,
-      });
+      position.innerHTML = decomposition
+        ? decompositionCardView({
+            title: resource.title,
+            role: item.id === canvasPresentation.rootId ? 'root' : 'step',
+            loading,
+            canOpen: canOpenAction,
+          })
+        : cardView({
+            type: item.kind,
+            title: resource.title,
+            loading,
+            canOpen: canOpenAction,
+            controls: true,
+          });
       position.classList.toggle(
         'is-decomposition-root',
         decomposition && item.id === canvasPresentation.rootId,

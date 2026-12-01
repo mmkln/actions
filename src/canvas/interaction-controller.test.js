@@ -79,6 +79,7 @@ function createHarness(overrides = {}) {
   ]);
   const calls = {
     applied: [],
+    clicks: [],
     dragStarted: [],
     drops: [],
     pans: [],
@@ -98,6 +99,7 @@ function createHarness(overrides = {}) {
     getVectorDragDescriptor: (hit) => ({
       kind: 'vector',
       vectorItemId: hit.vectorItemId,
+      clickItemId: hit.vectorItemId,
       movingIds: hit.islandMemberIds,
     }),
     getItemPosition: (itemId) => positions.get(itemId),
@@ -109,6 +111,7 @@ function createHarness(overrides = {}) {
     },
     onItemDragStart: (descriptor) => calls.dragStarted.push(descriptor),
     onItemDrop: (descriptor, changes) => calls.drops.push({ descriptor, changes }),
+    onItemClick: (itemId, timestamp) => calls.clicks.push({ itemId, timestamp }),
     onPanBy: (dx, dy) => calls.pans.push({ dx, dy }),
     onPanCommit: () => { calls.panCommits += 1; },
     onMarqueeStart: () => ({}),
@@ -182,6 +185,33 @@ test('routes a vector geometry hit into the same item drag pipeline', () => {
   assert.equal(harness.calls.dragStarted[0].kind, 'vector');
   assert.deepEqual(harness.positions.get('vector-1'), { x: 30, y: 35 });
   assert.equal(harness.calls.drops.length, 1);
+});
+
+test('routes a vector click to the shared item editor flow', () => {
+  const harness = createHarness({
+    hitTestVector: () => ({
+      vectorItemId: 'vector-1',
+      islandMemberIds: ['vector-1'],
+    }),
+  });
+  harness.viewport.emit('pointerdown', pointerEvent({
+    clientX: 30,
+    clientY: 40,
+    target: backgroundTarget(),
+    timeStamp: 100,
+  }));
+  harness.eventTarget.emit('pointerup', pointerEvent({
+    clientX: 30,
+    clientY: 40,
+    target: backgroundTarget(),
+    timeStamp: 140,
+  }));
+
+  assert.deepEqual(harness.calls.clicks, [{
+    itemId: 'vector-1',
+    timestamp: 140,
+  }]);
+  assert.equal(harness.calls.dragStarted.length, 0);
 });
 
 test('routes background dragging to camera pan and commits once', () => {

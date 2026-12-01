@@ -1245,6 +1245,7 @@ export function mountApp(root, {
     return {
       kind: 'vector',
       vectorItemId: hit.vectorItemId,
+      clickItemId: hit.vectorItemId,
       movingIds: movingIds.filter((itemId) => Boolean(itemById(itemId))),
     };
   }

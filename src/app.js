@@ -791,6 +791,9 @@ export function mountApp(root, {
     if (canvasPresentation?.addStep) {
       boxes.push(canvasPresentation.addStep);
     }
+    if (canvasPresentation?.bounds) {
+      boxes.push(canvasPresentation.bounds);
+    }
     const vectorBounds = isStructuredView() ? null : geometryIndex.getBounds();
     if (vectorBounds) {
       boxes.push({

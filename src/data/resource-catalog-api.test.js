@@ -151,6 +151,28 @@ test('updates a resource through its normalized catalog identity', async () => {
   });
 });
 
+test('updates Action completion without resending its title', async () => {
+  let captured;
+  const api = createResourceCatalogApi({
+    request(path, options) {
+      captured = { path, options };
+      return Promise.resolve({ resource: {} });
+    },
+  });
+
+  await api.update({
+    kind: 'action',
+    resourceId: 'action-id',
+    completed: true,
+    version: 4,
+  });
+
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    completed: true,
+    version: 4,
+  });
+});
+
 test('permanently deletes a versioned resource through the BFF', async () => {
   let captured;
   const api = createResourceCatalogApi({

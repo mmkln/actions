@@ -1,7 +1,7 @@
 export const DECOMPOSITION_CARD_SIZE = Object.freeze({
-  root: Object.freeze({ width: 500, height: 140 }),
-  step: Object.freeze({ width: 240, height: 114 }),
-  addStep: Object.freeze({ width: 214, height: 114 }),
+  root: Object.freeze({ width: 420, height: 108 }),
+  step: Object.freeze({ width: 225, height: 92 }),
+  addStep: Object.freeze({ width: 170, height: 92 }),
 });
 
 export const DECOMPOSITION_CARD_CSS_VARIABLES = Object.freeze({
@@ -14,8 +14,8 @@ export const DECOMPOSITION_CARD_CSS_VARIABLES = Object.freeze({
 });
 
 export const DECOMPOSITION_LAYOUT = Object.freeze({
-  childGap: 18,
-  levelGap: 148,
+  childGap: 28,
+  levelGap: 104,
 });
 
 export function layoutDecomposition({

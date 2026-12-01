@@ -1078,9 +1078,9 @@ button:disabled {
   height: var(--decomposition-add-step-height, 114px);
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   border: 1.5px dashed color-mix(in srgb, var(--decomposition-accent) 65%, transparent);
-  border-radius: 18px;
+  border-radius: 16px;
   color: var(--text-secondary);
   cursor: pointer;
   background: color-mix(in srgb, var(--surface-translucent) 72%, transparent);
@@ -1104,17 +1104,22 @@ button:disabled {
   height: 18px;
 }
 
-.decomposition-card {
+.canvas-card.decomposition-card {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
   box-sizing: border-box;
+  align-content: center;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   overflow: hidden;
   border: 1.5px solid var(--action-card-border);
-  border-radius: 18px;
+  border-radius: 16px;
   color: var(--action-card-ink);
   background:
     radial-gradient(
@@ -1128,34 +1133,25 @@ button:disabled {
       var(--action-card-paper)
     );
   box-shadow: var(--action-card-shadow);
+  backdrop-filter: none;
 }
 
-.decomposition-card--root {
-  width: var(--decomposition-root-width, 500px);
-  height: var(--decomposition-root-height, 140px);
-  padding: 24px 26px;
+.canvas-card.decomposition-card--root {
+  width: var(--decomposition-root-width, 420px);
+  height: var(--decomposition-root-height, 108px);
+  padding: 20px 24px;
   border: 2px solid var(--decomposition-accent);
 }
 
-.decomposition-card--step {
-  width: var(--decomposition-step-width, 240px);
-  height: var(--decomposition-step-height, 114px);
-  padding: 18px 20px;
+.canvas-card.decomposition-card--step {
+  width: var(--decomposition-step-width, 225px);
+  height: var(--decomposition-step-height, 92px);
+  padding: 16px 18px;
 }
 
 .decomposition-card__content {
   display: grid;
   min-width: 0;
-  gap: 8px;
-}
-
-.decomposition-card__label {
-  color: color-mix(in srgb, var(--action-card-ink) 68%, #6eb6ff);
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
 }
 
 .decomposition-card__title {
@@ -1165,24 +1161,24 @@ button:disabled {
   overflow-wrap: anywhere;
   color: var(--action-card-ink);
   font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.28;
+  line-height: 1.25;
   letter-spacing: -0.015em;
   text-wrap: pretty;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
 
-.decomposition-card--root .decomposition-card__title {
-  font-size: 22px;
+.canvas-card.decomposition-card--root .decomposition-card__title {
+  font-size: 21px;
   -webkit-line-clamp: 2;
 }
 
 .decomposition-card__open {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1194,8 +1190,8 @@ button:disabled {
 }
 
 .decomposition-card__open .icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   stroke-width: 2.1;
 }
 
@@ -1217,6 +1213,10 @@ button:disabled {
 
 .is-decomposition-view .canvas-card-position {
   cursor: default;
+}
+
+.is-decomposition-view .geometry-canvas {
+  z-index: 3;
 }
 
 .is-decomposition-view .canvas-card-position.is-decomposition-root .decomposition-card {

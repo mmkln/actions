@@ -10,7 +10,8 @@ test('renders a dedicated root action card', () => {
   });
 
   assert.match(markup, /decomposition-card--root/);
-  assert.match(markup, />Action</);
+  assert.doesNotMatch(markup, /decomposition-card__label/);
+  assert.doesNotMatch(markup, />Action</);
   assert.match(markup, /Launch customer onboarding/);
   assert.match(markup, /data-card-open/);
 });

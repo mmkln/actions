@@ -21,10 +21,10 @@ test('centers a root above a stable row of children and the add control', () => 
   );
   assert.ok(one.x < two.x);
   assert.ok(two.x < layout.addStep.x);
-  assert.equal(one.y, 288);
+  assert.equal(one.y, 212);
   assert.deepEqual(layout.addStep, {
-    x: 516,
-    y: 288,
+    x: 506,
+    y: 212,
     ...DECOMPOSITION_CARD_SIZE.addStep,
   });
 });

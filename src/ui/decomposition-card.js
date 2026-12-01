@@ -23,7 +23,6 @@ export function decompositionCardView({
       ${cardLoadingAttributes(loading)}
     >
       <div class="decomposition-card__content">
-        <span class="decomposition-card__label">Action</span>
         <strong class="decomposition-card__title">${content}</strong>
       </div>
       <button

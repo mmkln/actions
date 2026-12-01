@@ -63,12 +63,23 @@ function drawDecompositionTree(context, tree, palette, scale) {
   context.lineWidth = 2 / scale;
   context.lineCap = 'round';
   context.lineJoin = 'round';
-  tree.segments.forEach(({ from, to }) => {
-    context.beginPath();
-    context.moveTo(from.x, from.y);
-    context.lineTo(to.x, to.y);
-    context.stroke();
+  context.beginPath();
+  tree.paths.forEach(({ start, commands }) => {
+    context.moveTo(start.x, start.y);
+    commands.forEach((command) => {
+      if (command.type === 'quadratic') {
+        context.quadraticCurveTo(
+          command.control.x,
+          command.control.y,
+          command.to.x,
+          command.to.y,
+        );
+        return;
+      }
+      context.lineTo(command.to.x, command.to.y);
+    });
   });
+  context.stroke();
   tree.points.forEach(({ x, y }) => {
     context.beginPath();
     context.arc(x, y, 4 / scale, 0, Math.PI * 2);

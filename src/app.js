@@ -58,6 +58,9 @@ import {
   upsertHydratedResource,
 } from './domain/resource-hydration-state.js';
 import { createAccountController } from './features/account/account-controller.js';
+import {
+  createDecompositionStepPicker,
+} from './features/decomposition-step-picker/controller.js';
 import { createResourcePalette } from './features/resource-palette/controller.js';
 import { deriveAppSurface } from './domain/app-surface.js';
 import {
@@ -233,6 +236,7 @@ function shellView() {
       ${resourceDeleteDialogView()}
 
       <div data-resource-palette-host></div>
+      <div data-decomposition-step-picker-host></div>
     </main>
   `;
 }
@@ -286,6 +290,7 @@ export function mountApp(root, {
     connectionRetry: root.querySelector('[data-connection-retry]'),
     connectionDismiss: root.querySelector('[data-connection-dismiss]'),
     resourcePaletteHost: root.querySelector('[data-resource-palette-host]'),
+    decompositionStepPickerHost: root.querySelector('[data-decomposition-step-picker-host]'),
     canvasSelectionToolbar: root.querySelector('[data-canvas-selection-toolbar]'),
     canvasSelectionCount: root.querySelector('[data-canvas-selection-count]'),
     canvasSelectionClear: root.querySelector('[data-canvas-selection-clear]'),
@@ -338,11 +343,15 @@ export function mountApp(root, {
     onSignOut: handleSignOut,
   });
 
+  let decompositionStepPicker = null;
   const resourcePalette = createResourcePalette({
     host: elements.resourcePaletteHost,
     catalogApi,
     getContext: resourcePaletteContext,
-    onOpen: () => account.close(),
+    onOpen() {
+      account.close();
+      decompositionStepPicker?.close({ restoreFocus: false });
+    },
   });
 
   const cardElements = new Map();
@@ -357,6 +366,22 @@ export function mountApp(root, {
   let canvasPresentation = null;
   let decompositionAddStepElement = null;
   let boardCameraBeforeView = null;
+
+  decompositionStepPicker = createDecompositionStepPicker({
+    host: elements.decompositionStepPickerHost,
+    catalogApi,
+    isStep: (parentId, resource) => (
+      resourceIsDecompositionStep(resource, parentId)
+    ),
+    onAddStep: placeDecompositionResource,
+    onOpen() {
+      account.close();
+      resourcePalette.close({ restoreFocus: false });
+    },
+    onClose() {
+      decompositionAddStepElement?.focus();
+    },
+  });
 
   function resourceEditorField(resource = state.resourceEditor.resource) {
     if (!resource) return null;
@@ -1067,6 +1092,9 @@ export function mountApp(root, {
       || isUpstreamView()
     );
     resourcePalette.setDisabled(disabled);
+    decompositionStepPicker?.setDisabled(
+      disabled || !isDecompositionView(),
+    );
   }
 
   function rebuildConnectionLayer() {
@@ -1122,6 +1150,7 @@ export function mountApp(root, {
     clearCanvasSelection();
     account.close();
     resourcePalette.close({ restoreFocus: false });
+    decompositionStepPicker?.close({ restoreFocus: false });
     state.connectionEditor = {
       sourceId: item.id,
       selectedTargetIds: new Set(
@@ -1219,6 +1248,7 @@ export function mountApp(root, {
     elements.upstream.hidden = !upstream;
     elements.navigationHud.hidden = !authenticated || upstream;
     elements.resourcePaletteHost.hidden = !authenticated || upstream;
+    elements.decompositionStepPickerHost.hidden = !authenticated || upstream;
     elements.upstreamComposer.hidden = !upstream;
     elements.workspaceSwitch.hidden = !authenticated;
     elements.workspaceSwitchLabel.textContent = upstream ? 'Canvas' : 'Upstream';
@@ -1542,18 +1572,6 @@ export function mountApp(root, {
   }
 
   function resourcePaletteContext() {
-    if (isDecompositionView()) {
-      const parentId = state.workspaceView.rootItemId;
-      return {
-        key: `decomposition:${parentId}`,
-        allowedKinds: [CARD_TYPES.ACTION],
-        showFilters: false,
-        addedLabel: 'Step',
-        isAdded: (resource) => resourceIsDecompositionStep(resource, parentId),
-        placeLabel: (resource) => `Add ${resource.title} as a step`,
-        place: (resource) => placeDecompositionResource(parentId, resource),
-      };
-    }
     return {
       key: 'board',
       addedLabel: 'Added',
@@ -1658,11 +1676,6 @@ export function mountApp(root, {
     if (!item) throw new Error('Couldn’t place this Action on the canvas.');
     await attachDecompositionChild(parentId, item);
     return item;
-  }
-
-  function openDecompositionStepPicker() {
-    if (!isDecompositionView()) return;
-    resourcePalette.open();
   }
 
   function hideCanvasActionToast() {
@@ -1831,6 +1844,7 @@ export function mountApp(root, {
     state.connectionEditor = null;
     clearCanvasSelection();
     resourcePalette.close({ restoreFocus: false });
+    decompositionStepPicker?.close({ restoreFocus: false });
     const url = workspaceViewUrl(window.location, view);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', url);
     renderWorkspace();
@@ -1879,6 +1893,7 @@ export function mountApp(root, {
       canvasPresentation = null;
       elements.emptyState.hidden = true;
       resourcePalette.refresh();
+      decompositionStepPicker?.refresh();
       return;
     }
 
@@ -1984,7 +1999,9 @@ export function mountApp(root, {
         `translate3d(${canvasPresentation.addStep.x}px, ${canvasPresentation.addStep.y}px, 0)`
       );
       decompositionAddStepElement.addEventListener('click', () => {
-        openDecompositionStepPicker();
+        decompositionStepPicker?.open({
+          parentId: state.workspaceView.rootItemId,
+        });
       });
       elements.canvasItems.append(decompositionAddStepElement);
     }
@@ -2013,6 +2030,7 @@ export function mountApp(root, {
       elements.emptyAction.textContent = 'Search resources';
     }
     resourcePalette.refresh();
+    decompositionStepPicker?.refresh();
   }
 
   async function loadCanvas() {
@@ -2131,6 +2149,7 @@ export function mountApp(root, {
   async function handleSignOut() {
     await authSession.signOut();
     resourcePalette.reset();
+    decompositionStepPicker?.reset();
     state.canvas = null;
     state.upstream = createUpstreamState();
     state.connections = [];
@@ -2199,8 +2218,12 @@ export function mountApp(root, {
     }
     const typing = event.target instanceof Element
       && Boolean(event.target.closest('input, textarea, [contenteditable="true"]'));
+    const resourceDialogOpen = (
+      resourcePalette.isOpen()
+      || decompositionStepPicker?.isOpen()
+    );
     if (
-      !resourcePalette.isOpen()
+      !resourceDialogOpen
       && state.canvasSelection.selectedIds.size > 0
       && !typing
       && (event.metaKey || event.ctrlKey)
@@ -2216,7 +2239,7 @@ export function mountApp(root, {
       return;
     }
     if (
-      !resourcePalette.isOpen()
+      !resourceDialogOpen
       && state.canvasSelection.selectedIds.size > 0
       && !typing
       && event.key === 'Escape'
@@ -2226,7 +2249,7 @@ export function mountApp(root, {
       return;
     }
     if (event.key === 'Escape') {
-      if (resourcePalette.isOpen()) return;
+      if (resourceDialogOpen) return;
       if (isDecompositionView()) {
         event.preventDefault();
         closeDecomposition();
@@ -2253,6 +2276,7 @@ export function mountApp(root, {
     state.workspaceView = parseWorkspaceView(window.location);
     clearCanvasSelection();
     resourcePalette.close({ restoreFocus: false });
+    decompositionStepPicker?.close({ restoreFocus: false });
     renderWorkspace();
     if (
       isUpstreamView()

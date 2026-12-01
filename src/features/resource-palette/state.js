@@ -1,3 +1,11 @@
+import {
+  createResourceSearchState,
+  failResourceSearch as failSearch,
+  finishResourceSearch as finishSearch,
+  refreshResourceSearch as refreshSearch,
+  startResourceSearch as startSearch,
+} from '../resource-search/state.js';
+
 export const RESOURCE_PALETTE_SCREENS = Object.freeze({
   SEARCH: 'search',
   CHOOSE_TYPE: 'choose-type',
@@ -8,18 +16,6 @@ export const RESOURCE_PLACEMENT_INTENTS = Object.freeze({
   CREATED: 'created',
 });
 
-function emptySearchState(requestId = 0, status = 'idle') {
-  return {
-    requestId,
-    status,
-    results: [],
-    unavailableSources: [],
-    error: null,
-    completedAt: null,
-    refreshing: false,
-  };
-}
-
 export function createResourcePaletteState() {
   return {
     open: false,
@@ -29,7 +25,7 @@ export function createResourcePaletteState() {
     activeFilter: 'all',
     selectedCommandKey: null,
     scrollTop: 0,
-    search: emptySearchState(),
+    search: createResourceSearchState(),
     creation: {
       selectedKind: null,
       status: 'idle',
@@ -78,7 +74,7 @@ export function changeResourceQuery(state, query) {
     query,
     selectedCommandKey: null,
     scrollTop: 0,
-    search: emptySearchState(state.search.requestId + 1, 'debouncing'),
+    search: createResourceSearchState(state.search.requestId + 1, 'debouncing'),
     creation: {
       selectedKind: null,
       status: 'idle',
@@ -94,7 +90,7 @@ export function changeResourceFilter(state, activeFilter) {
     activeFilter,
     selectedCommandKey: null,
     scrollTop: 0,
-    search: emptySearchState(state.search.requestId + 1, 'debouncing'),
+    search: createResourceSearchState(state.search.requestId + 1, 'debouncing'),
     actionError: null,
   };
 }
@@ -110,14 +106,8 @@ export function selectResourceCommand(state, selectedCommandKey) {
 }
 
 export function startResourceSearch(state, requestId) {
-  if (state.search.requestId !== requestId) return state;
-  return {
-    ...state,
-    search: {
-      ...state.search,
-      status: 'loading',
-    },
-  };
+  const search = startSearch(state.search, requestId);
+  return search === state.search ? state : { ...state, search };
 }
 
 export function finishResourceSearch(
@@ -126,55 +116,24 @@ export function finishResourceSearch(
   payload,
   completedAt = Date.now(),
 ) {
-  if (state.search.requestId !== requestId) return state;
-  return {
-    ...state,
-    search: {
-      ...state.search,
-      status: 'success',
-      results: payload.results ?? [],
-      unavailableSources: payload.unavailable_sources ?? [],
-      error: null,
-      completedAt,
-      refreshing: false,
-    },
-  };
+  const search = finishSearch(
+    state.search,
+    requestId,
+    payload,
+    completedAt,
+  );
+  return search === state.search ? state : { ...state, search };
 }
 
 export function failResourceSearch(state, requestId, error) {
-  if (state.search.requestId !== requestId) return state;
-  if (state.search.refreshing && state.search.results.length) {
-    return {
-      ...state,
-      search: {
-        ...state.search,
-        status: 'success',
-        refreshing: false,
-      },
-    };
-  }
-  return {
-    ...state,
-    search: {
-      ...state.search,
-      status: 'error',
-      results: [],
-      unavailableSources: error.payload?.unavailable_sources ?? [],
-      error,
-      refreshing: false,
-    },
-  };
+  const search = failSearch(state.search, requestId, error);
+  return search === state.search ? state : { ...state, search };
 }
 
 export function refreshResourceSearch(state) {
   return {
     ...state,
-    search: {
-      ...state.search,
-      requestId: state.search.requestId + 1,
-      refreshing: true,
-      error: null,
-    },
+    search: refreshSearch(state.search),
   };
 }
 
@@ -265,7 +224,7 @@ export function completeResourcePalettePlacement(state, intent, key) {
     ...completedState,
     query: '',
     scrollTop: 0,
-    search: emptySearchState(state.search.requestId + 1, 'debouncing'),
+    search: createResourceSearchState(state.search.requestId + 1, 'debouncing'),
   };
 }
 

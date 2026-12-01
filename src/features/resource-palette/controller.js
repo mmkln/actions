@@ -23,18 +23,14 @@ import {
   completeResourcePalettePlacement,
   createResourcePaletteState,
   failResourceAction,
-  failResourceSearch,
-  finishResourceSearch,
   openResourcePalette,
-  refreshResourceSearch,
   returnFromResourceCreation,
   selectResourceCommand,
   setResourcePaletteScroll,
-  startResourceSearch,
 } from './state.js';
 import { createResourcePaletteView } from './view.js';
+import { createResourceSearchSession } from '../resource-search/session.js';
 
-const SEARCH_TTL_MS = 60_000;
 const SEARCH_DEBOUNCE_MS = 180;
 const RECENT_PLACEMENT_MS = 1_200;
 
@@ -54,9 +50,17 @@ export function createResourcePalette({
   let state = createResourcePaletteState();
   let context = null;
   let disabled = true;
-  let searchTimer = null;
-  let searchController = null;
   let recentTimer = null;
+
+  const search = createResourceSearchSession({
+    catalogApi,
+    now,
+    debounceMs,
+    onChange(nextSearch) {
+      state = { ...state, search: nextSearch };
+      render();
+    },
+  });
 
   const view = createView(host, {
     onOpen: open,
@@ -156,51 +160,18 @@ export function createResourcePalette({
     });
   }
 
-  function abortSearch() {
-    window.clearTimeout(searchTimer);
-    searchTimer = null;
-    searchController?.abort();
-    searchController = null;
-  }
-
-  async function runSearch({ requestId, query, kinds, background = false }) {
-    if (state.search.requestId !== requestId) return;
-    if (!background) {
-      state = startResourceSearch(state, requestId);
-      render();
-    }
-    const controller = new AbortController();
-    searchController = controller;
-    try {
-      const payload = await catalogApi.search({
-        query,
-        kinds,
-        signal: controller.signal,
-      });
-      state = finishResourceSearch(state, requestId, payload, now());
-    } catch (error) {
-      if (controller.signal.aborted || error.name === 'AbortError') return;
-      state = failResourceSearch(state, requestId, error);
-    } finally {
-      if (searchController === controller) searchController = null;
-    }
-    render();
-  }
-
   function queueSearch({ immediate = false, background = false } = {}) {
-    abortSearch();
-    const requestId = state.search.requestId;
-    const query = state.query.trim();
-    const kinds = activeKinds();
-    const execute = () => void runSearch({ requestId, query, kinds, background });
-    render();
-    if (immediate) execute();
-    else searchTimer = window.setTimeout(execute, debounceMs);
-  }
-
-  function revalidateSearch() {
-    state = refreshResourceSearch(state);
-    queueSearch({ immediate: true, background: true });
+    search.setCriteria(
+      {
+        query: state.query,
+        kinds: activeKinds(),
+      },
+      {
+        immediate,
+        background,
+        force: true,
+      },
+    );
   }
 
   function open() {
@@ -214,16 +185,10 @@ export function createResourcePalette({
     onOpen();
     render();
 
-    const neverLoaded = ['idle', 'debouncing', 'loading'].includes(state.search.status);
-    const failedWithoutResults = state.search.status === 'error'
-      && !state.search.results.length;
-    const stale = state.search.completedAt !== null
-      && now() - state.search.completedAt > SEARCH_TTL_MS;
-    if (contextChanged || neverLoaded || failedWithoutResults) {
-      queueSearch({ immediate: true });
-    } else if (stale && !state.search.refreshing) {
-      revalidateSearch();
-    }
+    search.ensureFresh({
+      query: state.query,
+      kinds: activeKinds(),
+    });
     view.focusSearch();
   }
 
@@ -231,7 +196,7 @@ export function createResourcePalette({
     if (!state.open) return;
     state = setResourcePaletteScroll(state, view.readScrollTop());
     state = closeResourcePalette(state);
-    abortSearch();
+    search.cancel();
     render();
     if (restoreFocus) view.focusLauncher();
   }
@@ -255,7 +220,7 @@ export function createResourcePalette({
 
   function clearLauncherQuery() {
     if (!state.query) return;
-    abortSearch();
+    search.cancel();
     state = changeResourceQuery(state, '');
     render();
     view.focusLauncher();
@@ -362,7 +327,8 @@ export function createResourcePalette({
           )
         : error;
       state = failResourceAction(state, message, { resource });
-      render();
+      if (resource) search.upsert(resource);
+      else render();
       if (state.screen === RESOURCE_PALETTE_SCREENS.SEARCH) view.focusSearch();
     }
   }
@@ -374,16 +340,16 @@ export function createResourcePalette({
   }
 
   function reset() {
-    abortSearch();
+    search.cancel();
     window.clearTimeout(recentTimer);
     recentTimer = null;
     state = createResourcePaletteState();
     context = null;
-    render();
+    search.reset();
   }
 
   function destroy() {
-    abortSearch();
+    search.destroy();
     window.clearTimeout(recentTimer);
     view.destroy();
   }

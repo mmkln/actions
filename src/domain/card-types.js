@@ -22,6 +22,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: null,
     maximumTitleLength: 500,
+    paletteDescription: 'Capture now · structure later',
+    paletteGroup: 'quick',
   }),
   [CARD_TYPES.TASK]: Object.freeze({
     label: 'Task',
@@ -35,6 +37,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: null,
     maximumTitleLength: 200,
+    paletteDescription: 'A standalone action in Majom',
+    paletteGroup: 'quick',
   }),
   [CARD_TYPES.THOUGHT]: Object.freeze({
     label: 'Thought',
@@ -48,6 +52,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: true,
     parentKind: null,
     maximumTitleLength: 2000,
+    paletteDescription: 'A standalone insight in Flying Thoughts',
+    paletteGroup: 'quick',
   }),
   [CARD_TYPES.VECTOR]: Object.freeze({
     label: 'Vector',
@@ -61,6 +67,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: null,
     maximumTitleLength: 500,
+    paletteDescription: 'A direction to pursue',
+    paletteGroup: 'strategic',
   }),
   [CARD_TYPES.ACHIEVEMENT]: Object.freeze({
     label: 'Achievement',
@@ -74,6 +82,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: null,
     maximumTitleLength: 255,
+    paletteDescription: 'An outcome to reach',
+    paletteGroup: 'strategic',
   }),
   [CARD_TYPES.REQUIREMENT]: Object.freeze({
     label: 'Requirement',
@@ -87,6 +97,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: CARD_TYPES.ACHIEVEMENT,
     maximumTitleLength: 255,
+    paletteDescription: 'A condition or need',
+    paletteGroup: 'strategic',
   }),
   [CARD_TYPES.GAP]: Object.freeze({
     label: 'Gap',
@@ -100,6 +112,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: CARD_TYPES.REQUIREMENT,
     maximumTitleLength: 255,
+    paletteDescription: 'Something currently missing',
+    paletteGroup: 'strategic',
   }),
   [CARD_TYPES.GOAL]: Object.freeze({
     label: 'Goal',
@@ -112,6 +126,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     editable: false,
     multiline: false,
     parentKind: null,
+    paletteDescription: null,
+    paletteGroup: null,
   }),
 });
 

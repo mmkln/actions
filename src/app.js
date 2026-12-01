@@ -44,12 +44,8 @@ import {
 import {
   CARD_TYPES,
   CARD_TYPE_CONFIG,
-  SEARCHABLE_CARD_TYPES,
   isExternalCardType,
 } from './domain/card-types.js';
-import {
-  getResourceCreationOptions,
-} from './domain/resource-creation.js';
 import {
   beginResourceHydration,
   completeResourceHydration,
@@ -61,33 +57,9 @@ import {
   resourceKey,
   upsertHydratedResource,
 } from './domain/resource-hydration-state.js';
-import {
-  RESOURCE_PALETTE_SCREENS,
-  beginResourceCreation,
-  changeResourceFilter,
-  changeResourceQuery,
-  chooseResourceKind,
-  resetResourcePaletteAfterPlacement,
-  createResourcePaletteState,
-  failResourceSearch,
-  finishResourceSearch,
-  refreshResourceSearch,
-  returnFromResourceCreation,
-  startResourceSearch,
-} from './domain/resource-palette-state.js';
-import {
-  RESOURCE_SEARCH_FILTERS,
-  resourceSearchFilter,
-} from './domain/resource-search-filters.js';
 import { createAccountController } from './features/account/account-controller.js';
+import { createResourcePalette } from './features/resource-palette/controller.js';
 import { deriveAppSurface } from './domain/app-surface.js';
-import {
-  beginResourcePlacement,
-  cancelResourcePlacement,
-  clearRecentPlacement,
-  completeResourcePlacement,
-  createResourcePlacementState,
-} from './domain/resource-placement-state.js';
 import {
   beginResourceEditorSave,
   canSaveResourceEditor,
@@ -115,7 +87,6 @@ import { icon } from './ui/icons.js';
 import { guestLandingView } from './ui/guest-landing.js';
 import { resourceEditorView } from './ui/resource-editor.js';
 import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
-import { findSpatialNeighbor } from './ui/spatial-focus.js';
 import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
@@ -135,7 +106,6 @@ import {
 } from './domain/upstream-state.js';
 import { mountUpstreamBoard } from './ui/upstream-board.js';
 
-const RESOURCE_SEARCH_TTL_MS = 60_000;
 const CARD_DOUBLE_CLICK_WINDOW_MS = 400;
 const MINIMAP_COLLAPSED_STORAGE_KEY = 'actions:minimap-collapsed';
 
@@ -262,110 +232,7 @@ function shellView() {
       ${resourceEditorView()}
       ${resourceDeleteDialogView()}
 
-      <div class="resource-palette-backdrop" data-resource-palette-backdrop hidden></div>
-      <div class="composer" role="search" aria-label="Search and add resources" data-composer data-screen="search">
-        <section class="resource-search-popover" role="dialog" aria-modal="true" aria-label="Find or create a resource" data-resource-search-popover hidden>
-          <div class="resource-palette__screen" data-resource-search-screen>
-            <nav class="resource-search-filters" aria-label="Filter resources" data-resource-search-filters>
-              ${RESOURCE_SEARCH_FILTERS.map((filter) => `
-                <button class="resource-search-filter" type="button" data-resource-search-filter="${filter.id}" aria-pressed="${filter.id === 'all'}">${filter.label}</button>
-              `).join('')}
-            </nav>
-            <p class="resource-search-popover__status" data-resource-search-status></p>
-            <div class="resource-search-popover__results" id="resource-search-results" role="listbox" aria-label="Resources" data-resource-results></div>
-            <button class="resource-palette__create-entry" type="button" data-resource-create-start hidden>
-              <span class="resource-palette__create-entry-icon" aria-hidden="true">${icon('plus')}</span>
-              <span>
-                <strong data-resource-create-start-title></strong>
-                <small>Enter creates an Action · click for other types</small>
-              </span>
-              <span class="resource-palette__chevron" aria-hidden="true">›</span>
-            </button>
-            <div class="resource-placement-summary" role="status" aria-live="polite" data-resource-placement-summary hidden>
-              ${icon('checkmark')}
-              <span data-resource-placement-summary-label></span>
-            </div>
-            <footer class="resource-search-shortcuts" aria-hidden="true" data-resource-search-shortcuts>
-              <span>
-                <span class="resource-search-shortcuts__keys"><kbd>↑</kbd><kbd>↓</kbd></span>
-                Navigate
-              </span>
-              <span>
-                <kbd data-resource-place-key>Enter</kbd>
-                <span data-resource-primary-action-label>Place</span>
-              </span>
-            </footer>
-          </div>
-
-          <div class="resource-palette__screen" data-resource-type-screen hidden>
-            <header class="resource-palette__header">
-              <button type="button" aria-label="Back to search" data-resource-create-back>${icon('arrow-left')}</button>
-              <div>
-                <h2 data-resource-create-heading></h2>
-                <p>Choose what this will become</p>
-              </div>
-              <kbd>Esc</kbd>
-            </header>
-            <div class="resource-kind-picker" data-resource-create-kinds>
-              <section class="resource-kind-section" aria-labelledby="resource-kind-quick-heading">
-                <h3 id="resource-kind-quick-heading">QUICK ITEMS</h3>
-                <div class="resource-kind-grid is-quick">
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="action">
-                    <span class="resource-search-popover__result-icon is-action">${icon('action')}</span>
-                    <span><strong>Action</strong><small>Capture now · structure later</small></span><b>›</b>
-                  </button>
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="task">
-                    <span class="resource-search-popover__result-icon is-task">${icon('check')}</span>
-                    <span><strong>Task</strong><small>A standalone action in Majom</small></span><b>›</b>
-                  </button>
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="thought">
-                    <span class="resource-search-popover__result-icon is-thought">${icon('spark')}</span>
-                    <span><strong>Thought</strong><small>A standalone insight in Flying Thoughts</small></span><b>›</b>
-                  </button>
-                </div>
-              </section>
-              <section class="resource-kind-section" aria-labelledby="resource-kind-strategic-heading">
-                <header class="resource-kind-section__heading">
-                  <h3 id="resource-kind-strategic-heading">STRATEGIC ITEMS</h3>
-                </header>
-                <div class="resource-kind-grid is-strategic">
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="vector">
-                    <span class="resource-search-popover__result-icon is-vector">${icon('vector')}</span>
-                    <span><strong>Vector</strong><small>A direction to pursue</small></span><b>›</b>
-                  </button>
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="achievement">
-                    <span class="resource-search-popover__result-icon is-achievement">${icon('achievement')}</span>
-                    <span><strong>Achievement</strong><small>An outcome to reach</small></span><b>›</b>
-                  </button>
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="requirement">
-                    <span class="resource-search-popover__result-icon is-requirement">${icon('requirement')}</span>
-                    <span><strong>Requirement</strong><small>A condition or need</small></span><b>›</b>
-                  </button>
-                  <button class="resource-kind-card" type="button" data-resource-create-kind="gap">
-                    <span class="resource-search-popover__result-icon is-gap">${icon('gap')}</span>
-                    <span><strong>Gap</strong><small>Something currently missing</small></span><b>›</b>
-                  </button>
-                </div>
-              </section>
-            </div>
-            <p class="resource-kind-picker__error" data-resource-create-note hidden></p>
-            <footer class="resource-kind-shortcuts" aria-hidden="true">
-              <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Navigate</span>
-              <span><kbd data-resource-confirm-key>Return</kbd> Select</span>
-              <span><kbd>Esc</kbd> Back</span>
-            </footer>
-          </div>
-        </section>
-        <div class="composer__bar">
-          <div class="composer__search-icon" aria-hidden="true">${icon('search')}</div>
-          <input class="composer__search" type="search" placeholder="Search resources…" autocomplete="off" aria-label="Search resources" aria-keyshortcuts="Control+K Meta+K" aria-controls="resource-search-results" aria-expanded="false" data-resource-search disabled>
-          <kbd class="composer__shortcut" aria-hidden="true" data-resource-search-shortcut>
-            <span data-resource-search-shortcut-modifier></span>
-            <span>K</span>
-          </kbd>
-          <button class="composer__clear" type="button" aria-label="Clear resource search" data-resource-search-clear hidden>${icon('close')}</button>
-        </div>
-      </div>
+      <div data-resource-palette-host></div>
     </main>
   `;
 }
@@ -418,34 +285,7 @@ export function mountApp(root, {
     connectionStatus: root.querySelector('[data-connection-status]'),
     connectionRetry: root.querySelector('[data-connection-retry]'),
     connectionDismiss: root.querySelector('[data-connection-dismiss]'),
-    composer: root.querySelector('[data-composer]'),
-    resourcePaletteBackdrop: root.querySelector('[data-resource-palette-backdrop]'),
-    resourceSearchPopover: root.querySelector('[data-resource-search-popover]'),
-    resourceSearchScreen: root.querySelector('[data-resource-search-screen]'),
-    resourceSearchFilters: root.querySelector('[data-resource-search-filters]'),
-    resourceSearchFilterButtons: [
-      ...root.querySelectorAll('[data-resource-search-filter]'),
-    ],
-    resourceSearchShortcuts: root.querySelector('[data-resource-search-shortcuts]'),
-    resourcePlaceKey: root.querySelector('[data-resource-place-key]'),
-    resourcePrimaryActionLabel: root.querySelector('[data-resource-primary-action-label]'),
-    resourceTypeScreen: root.querySelector('[data-resource-type-screen]'),
-    resourceSearch: root.querySelector('[data-resource-search]'),
-    resourceSearchShortcut: root.querySelector('[data-resource-search-shortcut]'),
-    resourceSearchShortcutModifier: root.querySelector('[data-resource-search-shortcut-modifier]'),
-    resourceSearchClear: root.querySelector('[data-resource-search-clear]'),
-    resourceSearchStatus: root.querySelector('[data-resource-search-status]'),
-    resourceResults: root.querySelector('[data-resource-results]'),
-    resourcePlacementSummary: root.querySelector('[data-resource-placement-summary]'),
-    resourcePlacementSummaryLabel: root.querySelector('[data-resource-placement-summary-label]'),
-    resourceCreateStart: root.querySelector('[data-resource-create-start]'),
-    resourceCreateStartTitle: root.querySelector('[data-resource-create-start-title]'),
-    resourceCreateHeading: root.querySelector('[data-resource-create-heading]'),
-    resourceCreateBack: root.querySelector('[data-resource-create-back]'),
-    resourceCreateKinds: root.querySelector('[data-resource-create-kinds]'),
-    resourceCreateKindButtons: [...root.querySelectorAll('[data-resource-create-kind]')],
-    resourceConfirmKey: root.querySelector('[data-resource-confirm-key]'),
-    resourceCreateNote: root.querySelector('[data-resource-create-note]'),
+    resourcePaletteHost: root.querySelector('[data-resource-palette-host]'),
     canvasSelectionToolbar: root.querySelector('[data-canvas-selection-toolbar]'),
     canvasSelectionCount: root.querySelector('[data-canvas-selection-count]'),
     canvasSelectionClear: root.querySelector('[data-canvas-selection-clear]'),
@@ -478,11 +318,6 @@ export function mountApp(root, {
     sessionStatus: 'checking',
     user: null,
     resourceHydration: createResourceHydrationState(),
-    selectedSearchCommandKey: null,
-    searchOpen: false,
-    resourcePalette: createResourcePaletteState(),
-    resourcePlacement: createResourcePlacementState(),
-    resourceAction: null,
     connections: [],
     connectionEditor: null,
     connectionSaving: false,
@@ -492,8 +327,6 @@ export function mountApp(root, {
     resourceDeletion: createResourceDeleteState(),
     workspaceView: parseWorkspaceView(window.location),
     upstream: createUpstreamState(),
-    decompositionAddParentId: null,
-    decompositionPreviousFilter: null,
   };
 
   const account = createAccountController({
@@ -505,29 +338,25 @@ export function mountApp(root, {
     onSignOut: handleSignOut,
   });
 
+  const resourcePalette = createResourcePalette({
+    host: elements.resourcePaletteHost,
+    catalogApi,
+    getContext: resourcePaletteContext,
+    onOpen: () => account.close(),
+  });
+
   const cardElements = new Map();
   const upstreamBoard = mountUpstreamBoard(elements.upstreamBoard, {
     onMove: moveUpstreamAction,
   });
   let viewportController = null;
   let interactionController = null;
-  let searchTimer = null;
-  let searchAbortController = null;
   let hydrationGeneration = 0;
   let removalTimer = null;
-  let placementFeedbackTimer = null;
   let previousCardClick = null;
   let canvasPresentation = null;
   let decompositionAddStepElement = null;
   let boardCameraBeforeView = null;
-
-  const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
-  const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(platform);
-  elements.resourceSearchShortcutModifier.textContent = (
-    isApplePlatform ? '⌘' : 'Ctrl'
-  );
-  elements.resourceConfirmKey.textContent = isApplePlatform ? 'Return' : 'Enter';
-  elements.resourcePlaceKey.textContent = isApplePlatform ? 'Return' : 'Enter';
 
   function resourceEditorField(resource = state.resourceEditor.resource) {
     if (!resource) return null;
@@ -1237,15 +1066,7 @@ export function mountApp(root, {
       || layoutUpdates.isBusy()
       || isUpstreamView()
     );
-    const query = state.resourcePalette.draft.title;
-
-    if (elements.resourceSearch.value !== query) {
-      elements.resourceSearch.value = query;
-    }
-
-    elements.resourceSearch.disabled = disabled;
-    elements.resourceSearchClear.hidden = !query;
-    elements.resourceSearchShortcut.hidden = Boolean(query);
+    resourcePalette.setDisabled(disabled);
   }
 
   function rebuildConnectionLayer() {
@@ -1300,7 +1121,7 @@ export function mountApp(root, {
 
     clearCanvasSelection();
     account.close();
-    closeResourceSearch();
+    resourcePalette.close({ restoreFocus: false });
     state.connectionEditor = {
       sourceId: item.id,
       selectedTargetIds: new Set(
@@ -1395,9 +1216,9 @@ export function mountApp(root, {
     const authenticated = state.sessionStatus === 'authenticated';
     const upstream = authenticated && isUpstreamView();
     elements.canvas.hidden = !authenticated || upstream;
-    elements.composer.hidden = !authenticated || upstream;
     elements.upstream.hidden = !upstream;
     elements.navigationHud.hidden = !authenticated || upstream;
+    elements.resourcePaletteHost.hidden = !authenticated || upstream;
     elements.upstreamComposer.hidden = !upstream;
     elements.workspaceSwitch.hidden = !authenticated;
     elements.workspaceSwitchLabel.textContent = upstream ? 'Canvas' : 'Upstream';
@@ -1433,7 +1254,10 @@ export function mountApp(root, {
     renderWorkspace();
     try {
       const payload = await upstreamApi.list();
-      state.upstream = completeUpstreamLoad(state.upstream, payload.results);
+      state.upstream = completeUpstreamLoad(
+        state.upstream,
+        payload.results,
+      );
     } catch (error) {
       state.upstream = failUpstreamLoad(state.upstream, error);
     } finally {
@@ -1480,7 +1304,10 @@ export function mountApp(root, {
         position,
         baseRevision: action.revision,
       });
-      state.upstream = completeUpstreamLoad(state.upstream, payload.results);
+      state.upstream = completeUpstreamLoad(
+        state.upstream,
+        payload.results,
+      );
     } catch (error) {
       if (error.status === 409) {
         await loadUpstream();
@@ -1692,7 +1519,14 @@ export function mountApp(root, {
     );
   }
 
-  function decompositionTargetIds(parentId = state.decompositionAddParentId) {
+  function canvasItemForResource(resource) {
+    return (state.canvas?.items ?? []).find((item) => (
+      item.kind === resource.kind
+      && item.resource_id === resource.resource_id
+    )) ?? null;
+  }
+
+  function decompositionTargetIds(parentId) {
     if (!parentId) return [];
     return getOutgoingTargetIds(
       state.connections,
@@ -1701,556 +1535,44 @@ export function mountApp(root, {
     );
   }
 
-  function resourceIsDecompositionStep(resource) {
-    if (!state.decompositionAddParentId || resource.kind !== CARD_TYPES.ACTION) {
-      return false;
-    }
-    const item = (state.canvas?.items ?? []).find((candidate) => (
-      candidate.kind === resource.kind
-      && candidate.resource_id === resource.resource_id
-    ));
-    return Boolean(item && (
-      item.id === state.decompositionAddParentId
-      || decompositionTargetIds().includes(item.id)
-    ));
+  function resourceIsDecompositionStep(resource, parentId) {
+    if (!parentId || resource.kind !== CARD_TYPES.ACTION) return false;
+    const item = canvasItemForResource(resource);
+    return Boolean(item && decompositionTargetIds(parentId).includes(item.id));
   }
 
-  const CREATE_SEARCH_COMMAND_KEY = 'create';
-
-  function canCreateCurrentSearchQuery() {
-    if (!state.resourcePalette.draft.title.trim()) return false;
-    return resourceCreationOptions().some(({ canCreate }) => canCreate);
-  }
-
-  function resourceSearchCommands() {
-    const commands = state.resourcePalette.search.results
-      .filter((resource) => (
-        state.decompositionAddParentId
-          ? resource.kind === CARD_TYPES.ACTION
-            && !resourceIsDecompositionStep(resource)
-          : !resourceIsOnCanvas(resource)
-      ))
-      .map((resource) => ({
-        key: resourceKey(resource.kind, resource.resource_id),
-        type: 'resource',
-        resource,
-      }));
-
-    if (canCreateCurrentSearchQuery()) {
-      commands.push({
-        key: CREATE_SEARCH_COMMAND_KEY,
-        type: 'create',
-        resource: null,
-      });
-    }
-
-    return commands;
-  }
-
-  function selectFirstAvailableSearchCommand() {
-    const commands = resourceSearchCommands();
-    const selectionExists = commands.some(
-      ({ key }) => key === state.selectedSearchCommandKey,
-    );
-    if (!selectionExists) {
-      state.selectedSearchCommandKey = commands[0]?.key ?? null;
-    }
-  }
-
-  function renderPlacementSummary() {
-    const count = state.resourcePlacement.sessionKeys.length;
-    elements.resourcePlacementSummary.hidden = count === 0;
-    elements.resourcePlacementSummaryLabel.textContent = (
-      `${count} ${count === 1 ? 'item' : 'items'} added`
-    );
-  }
-
-  function showCompletedPlacement(key) {
-    window.clearTimeout(placementFeedbackTimer);
-    state.resourcePlacement = completeResourcePlacement(
-      state.resourcePlacement,
-      key,
-    );
-    placementFeedbackTimer = window.setTimeout(() => {
-      state.resourcePlacement = clearRecentPlacement(
-        state.resourcePlacement,
-        key,
-      );
-      renderResourceSearch();
-    }, 1_200);
-  }
-
-  function createResourceResult(resource) {
-    const key = resourceKey(resource.kind, resource.resource_id);
-    const added = state.decompositionAddParentId
-      ? resourceIsDecompositionStep(resource)
-      : resourceIsOnCanvas(resource);
-    const selected = key === state.selectedSearchCommandKey;
-    const pending = state.resourcePlacement.pendingKey === key;
-    const recent = state.resourcePlacement.recentKey === key;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'resource-search-popover__result';
-    button.setAttribute('role', 'option');
-    button.setAttribute('aria-selected', String(selected));
-    button.setAttribute(
-      'aria-label',
-      added
-        ? `${resource.title}, already added`
-        : state.decompositionAddParentId
-          ? `Add ${resource.title} as a step`
-          : `Add ${resource.title} to canvas`,
-    );
-    button.classList.toggle('is-selected', selected);
-    button.classList.toggle('is-added', added);
-    button.classList.toggle('is-pending', pending);
-    button.classList.toggle('is-recent', recent);
-    button.disabled = added || state.saving;
-    button.setAttribute('aria-busy', String(pending));
-
-    const resourceIcon = document.createElement('span');
-    resourceIcon.className = `resource-search-popover__result-icon is-${resource.kind}`;
-    resourceIcon.innerHTML = icon(CARD_TYPE_CONFIG[resource.kind].icon);
-
-    const copy = document.createElement('span');
-    copy.className = 'resource-search-popover__result-copy';
-    const title = document.createElement('strong');
-    title.textContent = resource.title;
-    const meta = document.createElement('small');
-    meta.textContent = resource.detail;
-    copy.append(title, meta);
-
-    const action = document.createElement('span');
-    action.className = 'resource-search-popover__result-action';
-    action.classList.toggle('is-added', added);
-    action.setAttribute('aria-hidden', 'true');
-    if (added) {
-      action.innerHTML = `${icon('checkmark')}<span>${state.decompositionAddParentId ? 'Step' : 'Added'}</span>`;
-    } else if (pending) {
-      action.innerHTML = '<span class="resource-placement-spinner"></span>';
-    } else {
-      action.innerHTML = icon('plus');
-    }
-
-    button.append(resourceIcon, copy, action);
-    button.addEventListener('pointermove', () => {
-      if (added || state.selectedSearchCommandKey === key) return;
-      state.selectedSearchCommandKey = key;
-      renderResourceSearch();
-    });
-    button.addEventListener('click', () => {
-      state.selectedSearchCommandKey = key;
-      void addResource(resource);
-    });
-    return button;
-  }
-
-  function resourceCreationOptions() {
-    const options = getResourceCreationOptions({
-      title: state.resourcePalette.draft.title,
-    });
-    return state.decompositionAddParentId
-      ? options.map((option) => ({
-          ...option,
-          canCreate: option.canCreate && option.kind === CARD_TYPES.ACTION,
-        }))
-      : options;
-  }
-
-  function renderResourceCreation() {
-    const palette = state.resourcePalette;
-    const options = resourceCreationOptions();
-    const query = palette.draft.title.trim();
-    const hasCreatableType = options.some(({ canCreate }) => canCreate);
-
-    elements.composer.dataset.screen = palette.screen;
-    elements.resourceSearchScreen.hidden = (
-      palette.screen !== RESOURCE_PALETTE_SCREENS.SEARCH
-    );
-    elements.resourceTypeScreen.hidden = (
-      palette.screen !== RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE
-    );
-
-    elements.resourceCreateStart.hidden = !(
-      palette.screen === RESOURCE_PALETTE_SCREENS.SEARCH
-      && query
-      && hasCreatableType
-    );
-    const createSelected = (
-      state.selectedSearchCommandKey === CREATE_SEARCH_COMMAND_KEY
-    );
-    elements.resourceCreateStart.classList.toggle('is-selected', createSelected);
-    elements.resourceCreateStart.setAttribute(
-      'aria-selected',
-      String(createSelected),
-    );
-    elements.resourceCreateStartTitle.textContent = `Create “${query}”…`;
-    elements.resourceCreateHeading.textContent = `Create “${query}”`;
-
-    elements.resourceCreateKindButtons.forEach((button) => {
-      const option = options.find(({ kind }) => kind === button.dataset.resourceCreateKind);
-      const selected = (
-        palette.draft.selectedKind === button.dataset.resourceCreateKind
-      );
-      button.classList.toggle('is-selected', selected);
-      button.setAttribute('aria-busy', String(selected && state.saving));
-      button.disabled = state.saving || !option || !option.canCreate;
-      button.title = option?.tooLong
-        ? `Maximum ${option.maximumLength} characters.`
-        : '';
-    });
-
-    const note = palette.actionError?.message ?? '';
-    elements.resourceCreateNote.textContent = note;
-    elements.resourceCreateNote.hidden = !note;
-  }
-
-  function renderResourceSearchFilters() {
-    elements.resourceSearchFilters.hidden = Boolean(
-      state.decompositionAddParentId,
-    );
-    elements.resourceSearchFilterButtons.forEach((button) => {
-      const active = (
-        button.dataset.resourceSearchFilter
-        === state.resourcePalette.activeFilter
-      );
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-  }
-
-  function selectedSearchCommand() {
-    return resourceSearchCommands().find(
-      ({ key }) => key === state.selectedSearchCommandKey,
-    ) ?? null;
-  }
-
-  function renderResourceSearchShortcuts() {
-    const command = selectedSearchCommand();
-    elements.resourcePrimaryActionLabel.textContent = (
-      command?.type === 'create' ? 'Create' : 'Place'
-    );
-    elements.resourceSearchShortcuts.classList.toggle(
-      'is-disabled',
-      !command,
-    );
-  }
-
-  function renderResourceSearch() {
-    if (
-      state.searchOpen
-      && state.resourcePalette.screen === RESOURCE_PALETTE_SCREENS.SEARCH
-      && elements.resourceResults.childElementCount > 0
-    ) {
-      state.resourcePalette = {
-        ...state.resourcePalette,
-        scrollTop: elements.resourceResults.scrollTop,
-      };
-    }
-    elements.resourceResults.replaceChildren();
-    elements.resourceSearchPopover.hidden = !state.searchOpen;
-    elements.resourcePaletteBackdrop.hidden = !state.searchOpen;
-    elements.composer.classList.toggle('is-open', state.searchOpen);
-    elements.resourceSearch.setAttribute(
-      'aria-expanded',
-      String(state.searchOpen),
-    );
-    syncResourceControls();
-    renderPlacementSummary();
-
-    if (!state.searchOpen) {
-      elements.composer.dataset.screen = RESOURCE_PALETTE_SCREENS.SEARCH;
-      return;
-    }
-
-    selectFirstAvailableSearchCommand();
-    renderResourceSearchFilters();
-    renderResourceCreation();
-    renderResourceSearchShortcuts();
-    if (state.resourcePalette.screen !== RESOURCE_PALETTE_SCREENS.SEARCH) {
-      syncResourceControls();
-      return;
-    }
-
-    const search = state.resourcePalette.search;
-    if (state.resourcePalette.actionError) {
-      elements.resourceSearchStatus.textContent = state.resourcePalette.actionError.message;
-    } else if (search.status === 'debouncing' || search.status === 'loading') {
-      elements.resourceSearchStatus.textContent = 'Searching…';
-    } else if (search.status === 'error') {
-      elements.resourceSearchStatus.textContent = search.error.message;
-    } else {
-      selectFirstAvailableSearchCommand();
-      elements.resourceSearchStatus.textContent = search.unavailableSources.length
-        ? 'Some sources are temporarily unavailable.'
-        : !search.results.length
-          ? 'No matching resources.'
-          : '';
-    }
-
-    if (search.status === 'success') {
-      const fragment = document.createDocumentFragment();
-      SEARCHABLE_CARD_TYPES.forEach((kind) => {
-        const config = CARD_TYPE_CONFIG[kind];
-        const resources = search.results.filter((resource) => (
-          resource.kind === kind
-          && (!state.decompositionAddParentId || kind === CARD_TYPES.ACTION)
-        ));
-        if (!resources.length) return;
-        const group = document.createElement('section');
-        group.className = 'resource-search-popover__group';
-        group.setAttribute('role', 'group');
-        group.setAttribute('aria-label', config.pluralLabel);
-        const heading = document.createElement('h3');
-        heading.textContent = config.pluralLabel;
-        group.append(heading, ...resources.map(createResourceResult));
-        fragment.append(group);
-      });
-      elements.resourceResults.append(fragment);
-      elements.resourceResults.scrollTop = state.resourcePalette.scrollTop;
-    }
-    syncResourceControls();
-  }
-
-  async function searchResources({
-    requestId,
-    query,
-    kinds,
-    signal,
-    background = false,
-  }) {
-    if (state.resourcePalette.search.requestId !== requestId) return;
-    if (!background) {
-      state.resourcePalette = startResourceSearch(
-        state.resourcePalette,
-        requestId,
-      );
-      renderResourceSearch();
-    }
-    try {
-      const payload = await catalogApi.search({
-        query,
-        kinds,
-        signal,
-      });
-      if (state.resourcePalette.search.requestId !== requestId) return;
-      state.resourcePalette = finishResourceSearch(
-        state.resourcePalette,
-        requestId,
-        payload,
-        Date.now(),
-      );
-      selectFirstAvailableSearchCommand();
-    } catch (error) {
-      if (signal.aborted || error.name === 'AbortError') return;
-      if (state.resourcePalette.search.requestId !== requestId) return;
-      state.resourcePalette = failResourceSearch(
-        state.resourcePalette,
-        requestId,
-        error,
-      );
-    }
-    renderResourceSearch();
-  }
-
-  function activeResourceSearchKinds() {
-    if (state.decompositionAddParentId) return [CARD_TYPES.ACTION];
-    return resourceSearchFilter(
-      state.resourcePalette.activeFilter,
-    ).kinds;
-  }
-
-  function revalidateResourceSearch() {
-    window.clearTimeout(searchTimer);
-    searchAbortController?.abort();
-    state.resourcePalette = refreshResourceSearch(state.resourcePalette);
-    const requestId = state.resourcePalette.search.requestId;
-    const query = state.resourcePalette.draft.title.trim();
-    const controller = new AbortController();
-    searchAbortController = controller;
-    renderResourceSearch();
-    void searchResources({
-      requestId,
-      query,
-      kinds: activeResourceSearchKinds(),
-      signal: controller.signal,
-      background: true,
-    });
-  }
-
-  function queueCurrentResourceSearch({ immediate = false } = {}) {
-    window.clearTimeout(searchTimer);
-    searchAbortController?.abort();
-    const requestId = state.resourcePalette.search.requestId;
-    const query = state.resourcePalette.draft.title.trim();
-    const controller = new AbortController();
-    searchAbortController = controller;
-    renderResourceSearch();
-    const run = () => searchResources({
-      requestId,
-      query,
-      kinds: activeResourceSearchKinds(),
-      signal: controller.signal,
-    });
-    if (immediate) {
-      void run();
-      return;
-    }
-    searchTimer = window.setTimeout(() => void run(), 180);
-  }
-
-  function scheduleResourceSearch({ immediate = false } = {}) {
-    state.searchOpen = true;
-    state.selectedSearchCommandKey = null;
-    state.resourcePalette = changeResourceQuery(
-      state.resourcePalette,
-      elements.resourceSearch.value,
-    );
-    queueCurrentResourceSearch({ immediate });
-  }
-
-  function openResourceSearch() {
-    if (state.sessionStatus !== 'authenticated') return;
+  function resourcePaletteContext() {
     if (isDecompositionView()) {
-      if (state.decompositionPreviousFilter === null) {
-        state.decompositionPreviousFilter = state.resourcePalette.activeFilter;
-      }
-      state.decompositionAddParentId = state.workspaceView.rootItemId;
-      state.resourcePalette = changeResourceFilter(
-        state.resourcePalette,
-        'actions',
-      );
-    }
-    account.close();
-    state.searchOpen = true;
-    elements.resourceSearch.value = state.resourcePalette.draft.title;
-    renderResourceSearch();
-
-    const search = state.resourcePalette.search;
-    const neverLoaded = (
-      search.status === 'idle'
-      || search.status === 'debouncing'
-    );
-    const failedWithoutResults = search.status === 'error' && !search.results.length;
-    const stale = (
-      search.completedAt !== null
-      && Date.now() - search.completedAt > RESOURCE_SEARCH_TTL_MS
-    );
-
-    if (neverLoaded || failedWithoutResults) {
-      scheduleResourceSearch({ immediate: true });
-    } else if (stale && !search.refreshing) {
-      revalidateResourceSearch();
-    }
-
-    window.requestAnimationFrame(() => {
-      elements.resourceResults.scrollTop = state.resourcePalette.scrollTop;
-      elements.resourceSearch.focus();
-    });
-  }
-
-  function closeResourceSearch() {
-    if (!state.searchOpen) return;
-    if (
-      state.resourcePalette.screen === RESOURCE_PALETTE_SCREENS.SEARCH
-      && elements.resourceResults.childElementCount > 0
-    ) {
-      state.resourcePalette = {
-        ...state.resourcePalette,
-        scrollTop: elements.resourceResults.scrollTop,
+      const parentId = state.workspaceView.rootItemId;
+      return {
+        key: `decomposition:${parentId}`,
+        allowedKinds: [CARD_TYPES.ACTION],
+        showFilters: false,
+        addedLabel: 'Step',
+        isAdded: (resource) => resourceIsDecompositionStep(resource, parentId),
+        placeLabel: (resource) => `Add ${resource.title} as a step`,
+        place: (resource) => placeDecompositionResource(parentId, resource),
       };
     }
-    state.searchOpen = false;
-    if (state.decompositionPreviousFilter !== null) {
-      state.resourcePalette = changeResourceFilter(
-        state.resourcePalette,
-        state.decompositionPreviousFilter,
-      );
-      state.decompositionPreviousFilter = null;
-    }
-    state.decompositionAddParentId = null;
-    renderResourceSearch();
+    return {
+      key: 'board',
+      addedLabel: 'Added',
+      isAdded: resourceIsOnCanvas,
+      placeLabel: (resource) => `Add ${resource.title} to canvas`,
+      place: placeCanvasResource,
+    };
   }
 
-  function moveResourceSelection(direction) {
-    const commands = resourceSearchCommands();
-    if (!commands.length) return;
-    const currentIndex = commands.findIndex(
-      ({ key }) => key === state.selectedSearchCommandKey,
-    );
-    const nextIndex = currentIndex < 0
-      ? 0
-      : (currentIndex + direction + commands.length) % commands.length;
-    state.selectedSearchCommandKey = commands[nextIndex].key;
-    renderResourceSearch();
-    window.requestAnimationFrame(() => {
-      elements.resourceSearchScreen
-        .querySelector('.is-selected')
-        ?.scrollIntoView({ block: 'nearest' });
-    });
-  }
-
-  function activateSelectedSearchCommand() {
-    const command = selectedSearchCommand();
-    if (!command) return;
-
-    if (command.type === 'resource') {
-      void addResource(command.resource);
-      return;
-    }
-
-    if (state.decompositionAddParentId) {
-      void createResourceAndPlace(CARD_TYPES.ACTION);
-      return;
-    }
-    state.resourcePalette = beginResourceCreation(state.resourcePalette);
-    renderResourceSearch();
-    window.requestAnimationFrame(() => {
-      elements.resourceCreateKindButtons
-        .find((button) => !button.disabled)
-        ?.focus();
-    });
-  }
-
-  function returnToPreviousResourceScreen() {
-    state.resourcePalette = returnFromResourceCreation(state.resourcePalette);
-    renderResourceSearch();
-    window.requestAnimationFrame(() => {
-      if (state.resourcePalette.screen === RESOURCE_PALETTE_SCREENS.SEARCH) {
-        elements.resourceSearch.focus();
-      } else {
-        elements.resourceCreateKindButtons.find((button) => !button.disabled)?.focus();
-      }
-    });
-  }
-
-  async function placeResource(
-    resolveNextResource,
-    operation,
-    initialKey = null,
-  ) {
-    if (state.saving) return;
+  async function placeCanvasResource(resource) {
+    if (!resource) return null;
+    const existing = canvasItemForResource(resource);
+    if (existing) return existing;
+    if (state.saving) throw new Error('The canvas is busy. Try again.');
 
     state.saving = true;
-    state.resourceAction = operation;
-    state.resourcePlacement = beginResourcePlacement(
-      state.resourcePlacement,
-      initialKey,
-    );
-    state.resourcePalette = {
-      ...state.resourcePalette,
-      actionError: null,
-    };
     root.dataset.saving = 'true';
     syncResourceControls();
-    renderResourceSearch();
-    let resource = null;
-    let placementCompleted = false;
-    let shouldRefreshSearch = false;
-    let placedItem = null;
     try {
-      resource = await resolveNextResource();
-      if (!resource || resourceIsOnCanvas(resource)) return;
       const insertion = planResourceInsertion(resource);
       if (insertion.movedExisting.length > 0) {
         const layoutResult = await api.updateLayout({
@@ -2272,75 +1594,20 @@ export function mountApp(root, {
       });
       state.canvas.revision = result.revision;
       state.canvas.items.push(result.item);
-      placedItem = result.item;
       state.resourceHydration = upsertHydratedResource(
         state.resourceHydration,
         resource,
       );
-      const placedKey = resourceKey(resource.kind, resource.resource_id);
-      showCompletedPlacement(placedKey);
-      placementCompleted = true;
-      state.resourcePalette = resetResourcePaletteAfterPlacement(
-        state.resourcePalette,
-      );
-      state.selectedSearchCommandKey = null;
-      shouldRefreshSearch = true;
       renderCanvas();
-      selectFirstAvailableSearchCommand();
-    } catch (error) {
-      if (resource && operation === 'create') {
-        const key = resourceKey(resource.kind, resource.resource_id);
-        state.resourcePalette = {
-          ...state.resourcePalette,
-          screen: RESOURCE_PALETTE_SCREENS.SEARCH,
-          draft: {
-            ...state.resourcePalette.draft,
-            selectedKind: null,
-          },
-          search: {
-            ...state.resourcePalette.search,
-            status: 'success',
-            results: [
-              resource,
-              ...state.resourcePalette.search.results.filter((item) => (
-                resourceKey(item.kind, item.resource_id) !== key
-              )),
-            ],
-            error: null,
-          },
-          actionError: new Error(
-            `Created in ${CARD_TYPE_CONFIG[resource.kind].sourceLabel}, but couldn’t place it on the canvas. Try again.`,
-          ),
-        };
-        state.selectedSearchCommandKey = key;
-      } else {
-        state.resourcePalette = {
-          ...state.resourcePalette,
-          actionError: error,
-        };
-      }
+      return result.item;
     } finally {
-      if (!placementCompleted) {
-        state.resourcePlacement = cancelResourcePlacement(
-          state.resourcePlacement,
-        );
-      }
       state.saving = false;
-      state.resourceAction = null;
       delete root.dataset.saving;
       syncResourceControls();
-      if (shouldRefreshSearch) {
-        queueCurrentResourceSearch({ immediate: true });
-      } else {
-        renderResourceSearch();
-      }
     }
-    return placedItem;
   }
 
-  async function attachDecompositionChild(item) {
-    const parentId = state.decompositionAddParentId
-      ?? (isDecompositionView() ? state.workspaceView.rootItemId : null);
+  async function attachDecompositionChild(parentId, item) {
     if (
       !state.canvas
       || !parentId
@@ -2350,7 +1617,7 @@ export function mountApp(root, {
     ) return;
 
     await layoutUpdates.whenIdle();
-    if (state.saving) return;
+    if (state.saving) throw new Error('The canvas is busy. Try again.');
     state.saving = true;
     root.dataset.saving = 'true';
     syncResourceControls();
@@ -2369,17 +1636,12 @@ export function mountApp(root, {
         )),
         ...(result.connections ?? []).map(normalizeConnection),
       ];
-      state.selectedSearchCommandKey = null;
       renderCanvas();
       window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
     } catch (error) {
       if (error.status === 409) await loadCanvas();
-      state.resourcePalette = {
-        ...state.resourcePalette,
-        actionError: error,
-      };
-      renderResourceSearch();
       showCanvasActionToast(error.message || 'Couldn’t add this step.');
+      throw error;
     } finally {
       state.saving = false;
       delete root.dataset.saving;
@@ -2387,53 +1649,20 @@ export function mountApp(root, {
     }
   }
 
-  async function addResource(resource) {
-    if (state.decompositionAddParentId) {
-      if (resource.kind !== CARD_TYPES.ACTION) return;
-      let item = (state.canvas?.items ?? []).find((candidate) => (
-        candidate.kind === resource.kind
-        && candidate.resource_id === resource.resource_id
-      ));
-      if (!item) {
-        item = await placeResource(
-          () => Promise.resolve(resource),
-          'add',
-          resourceKey(resource.kind, resource.resource_id),
-        );
-      }
-      if (item) await attachDecompositionChild(item);
-      return;
+  async function placeDecompositionResource(parentId, resource) {
+    if (resource.kind !== CARD_TYPES.ACTION) {
+      throw new Error('Only Actions can be added as decomposition steps.');
     }
-    if (resourceIsOnCanvas(resource)) return;
-    await placeResource(
-      () => Promise.resolve(resource),
-      'add',
-      resourceKey(resource.kind, resource.resource_id),
-    );
-  }
-
-  async function createResourceAndPlace(kind) {
-    const proposal = resourceCreationOptions().find(
-      (option) => option.kind === kind,
-    );
-    if (!proposal?.canCreate) return;
-
-    const item = await placeResource(async () => {
-      const payload = await catalogApi.create({
-        kind: proposal.kind,
-        title: proposal.title,
-        parent: null,
-      });
-      return payload.resource;
-    }, 'create');
-    if (item && state.decompositionAddParentId) {
-      await attachDecompositionChild(item);
-    }
+    const item = canvasItemForResource(resource)
+      ?? await placeCanvasResource(resource);
+    if (!item) throw new Error('Couldn’t place this Action on the canvas.');
+    await attachDecompositionChild(parentId, item);
+    return item;
   }
 
   function openDecompositionStepPicker() {
     if (!isDecompositionView()) return;
-    openResourceSearch();
+    resourcePalette.open();
   }
 
   function hideCanvasActionToast() {
@@ -2599,10 +1828,9 @@ export function mountApp(root, {
       boardCameraBeforeView = viewportController.getCamera();
     }
     state.workspaceView = view;
-    state.decompositionAddParentId = null;
     state.connectionEditor = null;
     clearCanvasSelection();
-    closeResourceSearch();
+    resourcePalette.close({ restoreFocus: false });
     const url = workspaceViewUrl(window.location, view);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', url);
     renderWorkspace();
@@ -2650,6 +1878,7 @@ export function mountApp(root, {
     if (!authenticated) {
       canvasPresentation = null;
       elements.emptyState.hidden = true;
+      resourcePalette.refresh();
       return;
     }
 
@@ -2783,6 +2012,7 @@ export function mountApp(root, {
       elements.emptyCopy.textContent = 'Search for a resource to begin.';
       elements.emptyAction.textContent = 'Search resources';
     }
+    resourcePalette.refresh();
   }
 
   async function loadCanvas() {
@@ -2812,100 +2042,8 @@ export function mountApp(root, {
     }
   }
 
-  elements.resourceSearch.addEventListener('focus', () => {
-    if (!state.searchOpen) openResourceSearch();
-  });
-  elements.resourceSearch.addEventListener('input', scheduleResourceSearch);
-  elements.resourceSearchClear.addEventListener('click', () => {
-    elements.resourceSearch.value = '';
-    syncResourceControls();
-    scheduleResourceSearch();
-    elements.resourceSearch.focus();
-  });
-  elements.resourceSearchFilters.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('[data-resource-search-filter]')) {
-      event.preventDefault();
-    }
-  });
-  elements.resourceSearchFilters.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-resource-search-filter]');
-    if (!button) return;
-
-    const nextPalette = changeResourceFilter(
-      state.resourcePalette,
-      button.dataset.resourceSearchFilter,
-    );
-    if (nextPalette === state.resourcePalette) return;
-
-    state.resourcePalette = nextPalette;
-    state.selectedSearchCommandKey = null;
-    queueCurrentResourceSearch({ immediate: true });
-  });
-  elements.resourceCreateStart.addEventListener('pointermove', () => {
-    if (state.selectedSearchCommandKey === CREATE_SEARCH_COMMAND_KEY) return;
-    state.selectedSearchCommandKey = CREATE_SEARCH_COMMAND_KEY;
-    renderResourceSearch();
-  });
-  elements.resourceCreateStart.addEventListener('click', () => {
-    state.selectedSearchCommandKey = CREATE_SEARCH_COMMAND_KEY;
-    if (state.decompositionAddParentId) {
-      void createResourceAndPlace(CARD_TYPES.ACTION);
-      return;
-    }
-    state.resourcePalette = beginResourceCreation(state.resourcePalette);
-    renderResourceSearch();
-    window.requestAnimationFrame(() => {
-      elements.resourceCreateKindButtons.find((button) => !button.disabled)?.focus();
-    });
-  });
-  elements.resourceCreateBack.addEventListener('click', returnToPreviousResourceScreen);
-  elements.resourceCreateKinds.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-resource-create-kind]');
-    if (!button || button.disabled || state.saving) return;
-    const kind = button.dataset.resourceCreateKind;
-    state.resourcePalette = chooseResourceKind(
-      state.resourcePalette,
-      kind,
-    );
-    renderResourceSearch();
-    void createResourceAndPlace(kind).then(() => {
-      if (state.resourcePalette.screen === RESOURCE_PALETTE_SCREENS.SEARCH) {
-        window.requestAnimationFrame(() => elements.resourceSearch.focus());
-      }
-    });
-  });
-  elements.resourceCreateKinds.addEventListener('keydown', (event) => {
-    const next = findSpatialNeighbor(
-      elements.resourceCreateKindButtons,
-      document.activeElement,
-      event.key,
-    );
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
-  });
-  elements.resourceSearch.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      moveResourceSelection(event.key === 'ArrowDown' ? 1 : -1);
-      return;
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      activateSelectedSearchCommand();
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closeResourceSearch();
-    }
-  });
   elements.upstreamSearch.addEventListener('input', () => {
-    state.upstream = changeUpstreamQuery(
-      state.upstream,
-      elements.upstreamSearch.value,
-    );
+    state.upstream = changeUpstreamQuery(state.upstream, elements.upstreamSearch.value);
     renderUpstream();
     elements.upstreamSearchClear.hidden = !state.upstream.query;
   });
@@ -2933,7 +2071,7 @@ export function mountApp(root, {
         : openUpstreamView(),
     );
   });
-  elements.emptyAction.addEventListener('click', openResourceSearch);
+  elements.emptyAction.addEventListener('click', () => resourcePalette.open());
   elements.decompositionBack.addEventListener('click', () => {
     closeDecomposition();
   });
@@ -2992,17 +2130,7 @@ export function mountApp(root, {
 
   async function handleSignOut() {
     await authSession.signOut();
-    closeResourceSearch();
-    window.clearTimeout(searchTimer);
-    window.clearTimeout(placementFeedbackTimer);
-    placementFeedbackTimer = null;
-    searchAbortController?.abort();
-    searchAbortController = null;
-    state.resourcePalette = createResourcePaletteState();
-    state.resourcePlacement = createResourcePlacementState();
-    state.selectedSearchCommandKey = null;
-    elements.resourceSearch.value = '';
-    renderResourceSearch();
+    resourcePalette.reset();
     state.canvas = null;
     state.upstream = createUpstreamState();
     state.connections = [];
@@ -3028,9 +2156,6 @@ export function mountApp(root, {
   }
 
   document.addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('.composer')) {
-      closeResourceSearch();
-    }
     if (
       state.connectionEditor
       && event.button === 0
@@ -3065,16 +2190,6 @@ export function mountApp(root, {
       return;
     }
     if (
-      (event.metaKey || event.ctrlKey)
-      && !event.altKey
-      && event.code === 'KeyK'
-      && !elements.resourceSearch.disabled
-    ) {
-      event.preventDefault();
-      elements.resourceSearch.focus();
-      return;
-    }
-    if (
       state.connectionEditor
       && (event.key === 'Enter' || event.key === 'Escape')
     ) {
@@ -3085,7 +2200,7 @@ export function mountApp(root, {
     const typing = event.target instanceof Element
       && Boolean(event.target.closest('input, textarea, [contenteditable="true"]'));
     if (
-      !state.searchOpen
+      !resourcePalette.isOpen()
       && state.canvasSelection.selectedIds.size > 0
       && !typing
       && (event.metaKey || event.ctrlKey)
@@ -3101,7 +2216,7 @@ export function mountApp(root, {
       return;
     }
     if (
-      !state.searchOpen
+      !resourcePalette.isOpen()
       && state.canvasSelection.selectedIds.size > 0
       && !typing
       && event.key === 'Escape'
@@ -3111,14 +2226,7 @@ export function mountApp(root, {
       return;
     }
     if (event.key === 'Escape') {
-      if (state.searchOpen) {
-        if (state.resourcePalette.screen === RESOURCE_PALETTE_SCREENS.SEARCH) {
-          closeResourceSearch();
-        } else {
-          returnToPreviousResourceScreen();
-        }
-        return;
-      }
+      if (resourcePalette.isOpen()) return;
       if (isDecompositionView()) {
         event.preventDefault();
         closeDecomposition();
@@ -3143,9 +2251,8 @@ export function mountApp(root, {
   window.addEventListener('popstate', () => {
     const previousMode = state.workspaceView.mode;
     state.workspaceView = parseWorkspaceView(window.location);
-    state.decompositionAddParentId = null;
     clearCanvasSelection();
-    closeResourceSearch();
+    resourcePalette.close({ restoreFocus: false });
     renderWorkspace();
     if (
       isUpstreamView()

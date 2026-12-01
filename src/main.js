@@ -1,4 +1,5 @@
 import './styles.css';
+import './features/resource-palette/resource-palette.css';
 
 import { mountApp } from './app.js';
 import { resolveActionsApiUrl } from './config.js';

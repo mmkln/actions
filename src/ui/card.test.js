@@ -136,8 +136,8 @@ test('renders an action as a directional editorial card', () => {
 
   assert.match(markup, /canvas-card--action/);
   assert.match(markup, /action-card__content/);
-  assert.match(markup, /action-card__label/);
-  assert.match(markup, />Action</);
+  assert.doesNotMatch(markup, /action-card__label/);
+  assert.doesNotMatch(markup, />Action</);
   assert.match(markup, /action-card__title/);
   assert.match(markup, /Improve customer activation/);
   assert.match(markup, /data-card-open/);

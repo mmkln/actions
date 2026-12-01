@@ -111,7 +111,6 @@
   --action-card-border: #1e40af;
   --action-card-border-hover: #172f87;
   --action-card-ink: #ffffff;
-  --action-card-label: #dbeafe;
   --action-card-highlight: rgba(255, 255, 255, 0.2);
   --action-card-control-surface: rgba(255, 255, 255, 0.18);
   --action-card-control-hover: rgba(255, 255, 255, 0.3);
@@ -300,7 +299,6 @@
   --action-card-border: rgba(77, 137, 221, 0.72);
   --action-card-border-hover: #6aa7ff;
   --action-card-ink: #f6f9ff;
-  --action-card-label: #8fb9f5;
   --action-card-highlight: rgba(132, 177, 240, 0.065);
   --action-card-control-surface: rgba(65, 126, 214, 0.16);
   --action-card-control-hover: rgba(80, 148, 242, 0.26);
@@ -1937,22 +1935,9 @@ button:disabled {
 }
 
 .action-card__content {
-  display: grid;
+  display: flex;
   min-width: 0;
-  gap: var(--action-card-content-gap, 7px);
-}
-
-.action-card__label {
-  overflow: hidden;
-  color: var(--action-card-label);
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+  align-items: center;
 }
 
 .thought-card__label {

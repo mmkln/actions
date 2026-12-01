@@ -17,6 +17,8 @@ test('exposes one editorial layout contract to geometry and CSS', () => {
   assert.equal(EDITORIAL_CARD_CSS_VARIABLES['--editorial-card-max-width'], '400px');
   assert.equal(EDITORIAL_CARD_CSS_VARIABLES['--editorial-card-content-width'], '350px');
   assert.equal(ACTION_CARD_LAYOUT.maxWidth, 340);
+  assert.equal(ACTION_CARD_LAYOUT.headerHeight, 0);
+  assert.equal(ACTION_CARD_LAYOUT.contentGap, 0);
   assert.equal(EDITORIAL_CARD_CSS_VARIABLES['--action-card-max-width'], '340px');
   assert.equal(EDITORIAL_CARD_CSS_VARIABLES['--action-card-content-width'], '250px');
   assert.equal(GAP_CARD_LAYOUT.maxWidth, 320);

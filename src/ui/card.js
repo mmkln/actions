@@ -121,11 +121,10 @@ function gapArticleView({ title, config, loading }) {
   `;
 }
 
-function actionArticleView({ title, config, loading, canOpen }) {
+function actionArticleView({ title, loading, canOpen }) {
   return `
     <article class="canvas-card canvas-card--action" data-card-type="action"${cardLoadingAttributes(loading)}>
       <div class="action-card__content">
-        <span class="action-card__label">${escapeHtml(config.label)}</span>
         ${cardTitleView({
           className: 'action-card__title',
           title,

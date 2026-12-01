@@ -21,13 +21,20 @@ export function createResourceCatalogApi({ request }) {
       });
     },
 
-    update({ kind, resourceId, title, version = null }) {
+    update({
+      kind,
+      resourceId,
+      title = null,
+      completed = null,
+      version = null,
+    }) {
       return request(
         `/catalog/resources/${encodeURIComponent(kind)}/${encodeURIComponent(resourceId)}/`,
         {
           method: 'PATCH',
           body: JSON.stringify({
-            title,
+            ...(title != null ? { title } : {}),
+            ...(completed != null ? { completed } : {}),
             ...(version != null ? { version } : {}),
           }),
         },

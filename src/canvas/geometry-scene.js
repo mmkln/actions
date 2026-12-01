@@ -4,6 +4,7 @@ import {
   buildVectorRegion,
 } from './vector-region-geometry.js';
 import { buildDecompositionTreeGeometry } from './decomposition-geometry.js';
+import { buildSequenceGeometry } from './sequence-geometry.js';
 
 const EMPTY_VECTOR_WIDTH = 176;
 const EMPTY_VECTOR_HEIGHT = 54;
@@ -24,6 +25,7 @@ export function buildGeometryScene({
   getVectorTitle,
   vectorKind = 'vector',
   decomposition = null,
+  sequence = null,
 }) {
   const safeItems = items ?? [];
   const cards = safeItems
@@ -93,5 +95,12 @@ export function buildGeometryScene({
     decompositionTree = buildDecompositionTreeGeometry({ root, children });
   }
 
-  return { cards, regions, edges, decompositionTree };
+  const sequencePath = sequence
+    ? buildSequenceGeometry({
+        steps: sequence.steps,
+        getCardRect,
+      })
+    : null;
+
+  return { cards, regions, edges, decompositionTree, sequencePath };
 }

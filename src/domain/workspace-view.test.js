@@ -5,6 +5,7 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDecompositionView,
+  openSequenceView,
   openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
@@ -25,6 +26,22 @@ test('opens and parses a decomposition route', () => {
     view,
   );
   assert.deepEqual(parseWorkspaceView({ search: '' }), createWorkspaceView());
+});
+
+test('opens and parses a sequence route', () => {
+  const view = openSequenceView('root-id');
+  assert.equal(view.mode, WORKSPACE_VIEW_MODES.SEQUENCE);
+  assert.equal(
+    workspaceViewUrl(
+      { href: 'https://actions.test/?foo=bar' },
+      view,
+    ),
+    '/?foo=bar&view=sequence&item=root-id',
+  );
+  assert.deepEqual(
+    parseWorkspaceView({ search: '?view=sequence&item=root-id' }),
+    view,
+  );
 });
 
 test('opens and parses an upstream route', () => {

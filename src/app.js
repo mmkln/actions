@@ -22,9 +22,10 @@ import { buildGeometryScene } from './canvas/geometry-scene.js';
 import {
   DECOMPOSITION_CARD_CSS_VARIABLES,
   DECOMPOSITION_CARD_SIZE,
-  layoutDecomposition,
 } from './canvas/decomposition-layout.js';
-import { projectDecomposition } from './canvas/decomposition-projection.js';
+import {
+  SEQUENCE_CARD_CSS_VARIABLES,
+} from './canvas/sequence-layout.js';
 import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
 import { createCanvasMinimap } from './canvas/minimap.js';
@@ -58,11 +59,22 @@ import {
   upsertHydratedResource,
 } from './domain/resource-hydration-state.js';
 import { createAccountController } from './features/account/account-controller.js';
+import { createBoardWorkspace } from './features/board/controller.js';
 import {
-  createDecompositionStepPicker,
-} from './features/decomposition-step-picker/controller.js';
-import { createResourcePalette } from './features/resource-palette/controller.js';
+  createDecompositionWorkspace,
+} from './features/decomposition/controller.js';
+import {
+  buildDecompositionPresentation,
+} from './features/decomposition/presentation.js';
+import {
+  createDecompositionUseCases,
+} from './features/decomposition/use-cases.js';
+import {
+  buildSequencePresentation,
+} from './features/sequence/presentation.js';
+import { createWorkspaceController } from './features/workspace/controller.js';
 import { deriveAppSurface } from './domain/app-surface.js';
+import { deriveWorkspaceSurface } from './domain/workspace-surface.js';
 import {
   beginResourceEditorSave,
   canSaveResourceEditor,
@@ -81,6 +93,7 @@ import {
 } from './domain/resource-delete-state.js';
 import { cardView } from './ui/card.js';
 import { decompositionCardView } from './ui/decomposition-card.js';
+import { sequenceCardView } from './ui/sequence-card.js';
 import {
   getConnectionActionState,
   renderConnectionActionButton,
@@ -94,6 +107,7 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDecompositionView,
+  openSequenceView,
   openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
@@ -156,9 +170,9 @@ function shellView() {
       <section class="canvas" aria-label="Main canvas" data-canvas>
         <header class="decomposition-header" data-decomposition-header hidden>
           <button type="button" class="decomposition-header__back" aria-label="Back to board" title="Back to board" data-decomposition-back>
-            ${icon('hierarchy')}
+            <span data-structured-view-icon>${icon('hierarchy')}</span>
           </button>
-          <h1>Decomposition</h1>
+          <h1 data-structured-view-title>Decomposition</h1>
         </header>
         <div class="board-viewport" data-canvas-viewport>
           <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
@@ -216,6 +230,17 @@ function shellView() {
         <span>Upstream</span>
       </button>
 
+      <nav class="structured-view-nav" aria-label="Action views" data-structured-view-nav hidden>
+        <button type="button" data-open-decomposition>
+          ${icon('hierarchy')}
+          <span>Decomposition</span>
+        </button>
+        <button type="button" data-open-sequence>
+          ${icon('sequence')}
+          <span>Sequence</span>
+        </button>
+      </nav>
+
       <div class="connection-toolbar canvas-selection-toolbar" role="toolbar" aria-label="Selected canvas items" data-canvas-selection-toolbar hidden>
         <button class="connection-toolbar__cancel" type="button" data-canvas-selection-clear>Clear</button>
         <span class="connection-toolbar__count" data-canvas-selection-count>0 selected</span>
@@ -246,6 +271,7 @@ export function mountApp(root, {
   Object.entries({
     ...CANVAS_CARD_CSS_VARIABLES,
     ...DECOMPOSITION_CARD_CSS_VARIABLES,
+    ...SEQUENCE_CARD_CSS_VARIABLES,
   }).forEach(([property, value]) => {
     root.style.setProperty(property, value);
   });
@@ -264,6 +290,11 @@ export function mountApp(root, {
     workspaceSwitch: root.querySelector('[data-workspace-switch]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
+    structuredViewIcon: root.querySelector('[data-structured-view-icon]'),
+    structuredViewTitle: root.querySelector('[data-structured-view-title]'),
+    structuredViewNav: root.querySelector('[data-structured-view-nav]'),
+    openDecomposition: root.querySelector('[data-open-decomposition]'),
+    openSequence: root.querySelector('[data-open-sequence]'),
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
     canvasWorld: root.querySelector('[data-canvas-world]'),
     geometryCanvas: root.querySelector('[data-geometry-canvas]'),
@@ -335,14 +366,15 @@ export function mountApp(root, {
     onSignOut: handleSignOut,
   });
 
-  let decompositionStepPicker = null;
-  const resourcePalette = createResourcePalette({
+  let decompositionUseCases = null;
+  let decompositionWorkspace = null;
+  const boardWorkspace = createBoardWorkspace({
     host: elements.resourcePaletteHost,
     catalogApi,
     getContext: resourcePaletteContext,
     onOpen() {
       account.close();
-      decompositionStepPicker?.close({ restoreFocus: false });
+      decompositionWorkspace?.closeStepPicker({ restoreFocus: false });
     },
   });
 
@@ -359,19 +391,40 @@ export function mountApp(root, {
   let decompositionAddStepElement = null;
   let boardCameraBeforeView = null;
 
-  decompositionStepPicker = createDecompositionStepPicker({
+  decompositionWorkspace = createDecompositionWorkspace({
     host: elements.decompositionStepPickerHost,
     catalogApi,
     isStep: (parentId, resource) => (
-      resourceIsDecompositionStep(resource, parentId)
+      decompositionUseCases?.isStep(parentId, resource) === true
     ),
-    onAddStep: placeDecompositionResource,
+    onAddStep: (parentId, resource) => (
+      decompositionUseCases.addStep(parentId, resource)
+    ),
     onOpen() {
       account.close();
-      resourcePalette.close({ restoreFocus: false });
+      boardWorkspace.closePalette({ restoreFocus: false });
     },
-    onClose() {
+    onRestoreFocus() {
       decompositionAddStepElement?.focus();
+    },
+    onExit: closeDecomposition,
+  });
+
+  const upstreamWorkspace = Object.freeze({
+    activate() {},
+    deactivate() {},
+    destroy() {},
+    handleKeyDown() { return false; },
+    isOverlayOpen() { return false; },
+    render: renderUpstream,
+    update() {},
+  });
+  const workspaceController = createWorkspaceController({
+    workspaces: {
+      [WORKSPACE_VIEW_MODES.BOARD]: boardWorkspace,
+      [WORKSPACE_VIEW_MODES.DECOMPOSITION]: decompositionWorkspace,
+      [WORKSPACE_VIEW_MODES.SEQUENCE]: decompositionWorkspace,
+      [WORKSPACE_VIEW_MODES.UPSTREAM]: upstreamWorkspace,
     },
   });
 
@@ -599,6 +652,14 @@ export function mountApp(root, {
     return state.workspaceView.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION;
   }
 
+  function isSequenceView() {
+    return state.workspaceView.mode === WORKSPACE_VIEW_MODES.SEQUENCE;
+  }
+
+  function isStructuredView() {
+    return isDecompositionView() || isSequenceView();
+  }
+
   function isUpstreamView() {
     return state.workspaceView.mode === WORKSPACE_VIEW_MODES.UPSTREAM;
   }
@@ -617,29 +678,22 @@ export function mountApp(root, {
       rootId: null,
       childIds: [],
     };
-    if (!isDecompositionView()) return boardPresentation;
-
-    const projection = projectDecomposition({
-      items,
-      connections: state.connections,
-      rootItemId: state.workspaceView.rootItemId,
-    });
-    if (!projection) return boardPresentation;
-
-    const layout = layoutDecomposition({
-      root: projection.root,
-      children: projection.children,
-    });
-    return {
-      mode: WORKSPACE_VIEW_MODES.DECOMPOSITION,
-      items: projection.items,
-      positions: layout.positions,
-      connections: [],
-      relations: projection.relations,
-      addStep: layout.addStep,
-      rootId: projection.root.id,
-      childIds: projection.children.map(({ id }) => id),
-    };
+    if (isDecompositionView()) {
+      return buildDecompositionPresentation({
+        items,
+        connections: state.connections,
+        rootItemId: state.workspaceView.rootItemId,
+      }) ?? boardPresentation;
+    }
+    if (isSequenceView()) {
+      return buildSequencePresentation({
+        items,
+        connections: state.connections,
+        rootItemId: state.workspaceView.rootItemId,
+        getResource: itemResource,
+      }) ?? boardPresentation;
+    }
+    return boardPresentation;
   }
 
   function presentationPosition(item) {
@@ -652,6 +706,9 @@ export function mountApp(root, {
       return item.id === canvasPresentation.rootId
         ? DECOMPOSITION_CARD_SIZE.root
         : DECOMPOSITION_CARD_SIZE.step;
+    }
+    if (canvasPresentation?.mode === WORKSPACE_VIEW_MODES.SEQUENCE) {
+      return canvasPresentation.sizes.get(item.id);
     }
 
     return canvasCardGeometry(
@@ -734,7 +791,7 @@ export function mountApp(root, {
     if (canvasPresentation?.addStep) {
       boxes.push(canvasPresentation.addStep);
     }
-    const vectorBounds = isDecompositionView() ? null : geometryIndex.getBounds();
+    const vectorBounds = isStructuredView() ? null : geometryIndex.getBounds();
     if (vectorBounds) {
       boxes.push({
         x: vectorBounds.left,
@@ -757,7 +814,7 @@ export function mountApp(root, {
     };
   }
 
-  function fitCanvasContent({ persist = !isDecompositionView() } = {}) {
+  function fitCanvasContent({ persist = !isStructuredView() } = {}) {
     const bounds = canvasContentBounds();
     if (bounds) {
       viewportController.fitBounds(bounds, { persist });
@@ -879,6 +936,9 @@ export function mountApp(root, {
             addStepRect: presentation.addStep,
           }
         : null,
+      sequence: presentation.mode === WORKSPACE_VIEW_MODES.SEQUENCE
+        ? { steps: presentation.steps }
+        : null,
     });
     geometryIndex.setScene(scene);
     geometryRenderer.setScene(scene);
@@ -920,7 +980,7 @@ export function mountApp(root, {
       renderScheduler.request({ repaintGeometry: true });
     },
     onCommit(camera) {
-      if (!isDecompositionView()) {
+      if (!isStructuredView()) {
         saveCanvasCamera(localStorage, state.user?.id, camera);
       }
     },
@@ -954,7 +1014,7 @@ export function mountApp(root, {
   }
 
   function beginCanvasMarquee({ additive }) {
-    if (isDecompositionView()) {
+    if (isStructuredView()) {
       return { previousIds: new Set(), baseIds: new Set(), disabled: true };
     }
     const previousIds = new Set(state.canvasSelection.selectedIds);
@@ -994,7 +1054,7 @@ export function mountApp(root, {
   }
 
   function toggleCanvasSelection(itemId) {
-    if (isDecompositionView()) return;
+    if (isStructuredView()) return;
     state.canvasSelection = toggleCanvasSelectionId(
       state.canvasSelection,
       itemId,
@@ -1073,7 +1133,52 @@ export function mountApp(root, {
     },
   });
 
-  function syncResourceControls() {
+  function setCanvasSaving(saving) {
+    state.saving = Boolean(saving);
+    if (state.saving) root.dataset.saving = 'true';
+    else delete root.dataset.saving;
+    syncResourceControls();
+  }
+
+  decompositionUseCases = createDecompositionUseCases({
+    getSnapshot: () => ({
+      canvas: state.canvas,
+      connections: state.connections,
+    }),
+    findItem: canvasItemForResource,
+    placeResource: placeCanvasResource,
+    replaceRelations: (payload) => api.replaceRelations(payload),
+    commitRelations({ parentId, result }) {
+      state.canvas.revision = result.revision;
+      state.connections = [
+        ...state.connections.filter((connection) => !(
+          connection.sourceId === parentId
+          && connection.kind === ConnectionKind.DECOMPOSES
+        )),
+        ...(result.connections ?? []).map(normalizeConnection),
+      ];
+    },
+    waitForIdle: () => layoutUpdates.whenIdle(),
+    isBusy: () => state.saving,
+    setBusy: setCanvasSaving,
+    onChanged() {
+      renderCanvas();
+      window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
+    },
+    onConflict: () => loadCanvas(),
+    onError(error) {
+      showCanvasActionToast(error.message || 'Couldn’t add this step.');
+    },
+  });
+
+  function currentWorkspaceSurface() {
+    return deriveWorkspaceSurface({
+      authenticated: state.sessionStatus === 'authenticated',
+      mode: state.workspaceView.mode,
+    });
+  }
+
+  function syncResourceControls(surface = currentWorkspaceSurface()) {
     const disabled = (
       state.sessionStatus !== 'authenticated'
       || state.loading
@@ -1081,12 +1186,9 @@ export function mountApp(root, {
       || state.connectionSaving
       || Boolean(state.connectionEditor)
       || layoutUpdates.isBusy()
-      || isUpstreamView()
     );
-    resourcePalette.setDisabled(disabled);
-    decompositionStepPicker?.setDisabled(
-      disabled || !isDecompositionView(),
-    );
+    boardWorkspace.setDisabled(disabled || !surface.showResourcePalette);
+    decompositionWorkspace.setDisabled(disabled || !surface.showStepPicker);
   }
 
   function rebuildConnectionLayer() {
@@ -1141,8 +1243,7 @@ export function mountApp(root, {
 
     clearCanvasSelection();
     account.close();
-    resourcePalette.close({ restoreFocus: false });
-    decompositionStepPicker?.close({ restoreFocus: false });
+    workspaceController.closeOverlay({ restoreFocus: false });
     state.connectionEditor = {
       sourceId: item.id,
       selectedTargetIds: new Set(
@@ -1233,16 +1334,25 @@ export function mountApp(root, {
     };
   }
 
-  function syncWorkspaceChrome() {
-    const authenticated = state.sessionStatus === 'authenticated';
-    const upstream = authenticated && isUpstreamView();
-    elements.canvas.hidden = !authenticated || upstream;
-    elements.upstream.hidden = !upstream;
-    elements.navigationHud.hidden = !authenticated || upstream;
-    elements.resourcePaletteHost.hidden = !authenticated || upstream;
-    elements.decompositionStepPickerHost.hidden = !authenticated || upstream;
-    elements.workspaceSwitch.hidden = !authenticated || upstream;
-    syncResourceControls();
+  function syncWorkspaceChrome(surface = currentWorkspaceSurface()) {
+    elements.canvas.hidden = !surface.showCanvas;
+    elements.upstream.hidden = !surface.showUpstream;
+    elements.navigationHud.hidden = !surface.showCanvas;
+    elements.resourcePaletteHost.hidden = !surface.showResourcePalette;
+    elements.decompositionStepPickerHost.hidden = !surface.showStepPicker;
+    elements.workspaceSwitch.hidden = !surface.showBoardTools;
+    elements.structuredViewNav.hidden = !(
+      surface.showDecompositionTools || surface.showSequenceTools
+    );
+    elements.openDecomposition.toggleAttribute(
+      'aria-current',
+      surface.showDecompositionTools,
+    );
+    elements.openSequence.toggleAttribute(
+      'aria-current',
+      surface.showSequenceTools,
+    );
+    syncResourceControls(surface);
   }
 
   function renderUpstream() {
@@ -1253,9 +1363,11 @@ export function mountApp(root, {
   }
 
   function renderWorkspace() {
-    syncWorkspaceChrome();
-    if (state.sessionStatus === 'authenticated' && isUpstreamView()) {
-      renderUpstream();
+    workspaceController.activate(state.workspaceView);
+    const surface = currentWorkspaceSurface();
+    syncWorkspaceChrome(surface);
+    if (surface.showUpstream) {
+      workspaceController.render();
       return;
     }
     renderCanvas();
@@ -1360,7 +1472,7 @@ export function mountApp(root, {
   }
 
   function getCardDragDescriptor(itemId) {
-    if (isDecompositionView()) return null;
+    if (isStructuredView()) return null;
     const item = itemById(itemId);
     if (!item) return null;
     const selectionIncludesItem = state.canvasSelection.selectedIds.has(item.id);
@@ -1520,21 +1632,6 @@ export function mountApp(root, {
     )) ?? null;
   }
 
-  function decompositionTargetIds(parentId) {
-    if (!parentId) return [];
-    return getOutgoingTargetIds(
-      state.connections,
-      parentId,
-      ConnectionKind.DECOMPOSES,
-    );
-  }
-
-  function resourceIsDecompositionStep(resource, parentId) {
-    if (!parentId || resource.kind !== CARD_TYPES.ACTION) return false;
-    const item = canvasItemForResource(resource);
-    return Boolean(item && decompositionTargetIds(parentId).includes(item.id));
-  }
-
   function resourcePaletteContext() {
     return {
       key: 'board',
@@ -1551,9 +1648,7 @@ export function mountApp(root, {
     if (existing) return existing;
     if (state.saving) throw new Error('The canvas is busy. Try again.');
 
-    state.saving = true;
-    root.dataset.saving = 'true';
-    syncResourceControls();
+    setCanvasSaving(true);
     try {
       const insertion = planResourceInsertion(resource);
       if (insertion.movedExisting.length > 0) {
@@ -1583,63 +1678,8 @@ export function mountApp(root, {
       renderCanvas();
       return result.item;
     } finally {
-      state.saving = false;
-      delete root.dataset.saving;
-      syncResourceControls();
+      setCanvasSaving(false);
     }
-  }
-
-  async function attachDecompositionChild(parentId, item) {
-    if (
-      !state.canvas
-      || !parentId
-      || item?.kind !== CARD_TYPES.ACTION
-      || item.id === parentId
-      || decompositionTargetIds(parentId).includes(item.id)
-    ) return;
-
-    await layoutUpdates.whenIdle();
-    if (state.saving) throw new Error('The canvas is busy. Try again.');
-    state.saving = true;
-    root.dataset.saving = 'true';
-    syncResourceControls();
-    try {
-      const result = await api.replaceRelations({
-        sourceItemId: parentId,
-        kind: ConnectionKind.DECOMPOSES,
-        baseRevision: state.canvas.revision,
-        targetItemIds: [...decompositionTargetIds(parentId), item.id],
-      });
-      state.canvas.revision = result.revision;
-      state.connections = [
-        ...state.connections.filter((connection) => !(
-          connection.sourceId === parentId
-          && connection.kind === ConnectionKind.DECOMPOSES
-        )),
-        ...(result.connections ?? []).map(normalizeConnection),
-      ];
-      renderCanvas();
-      window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
-    } catch (error) {
-      if (error.status === 409) await loadCanvas();
-      showCanvasActionToast(error.message || 'Couldn’t add this step.');
-      throw error;
-    } finally {
-      state.saving = false;
-      delete root.dataset.saving;
-      syncResourceControls();
-    }
-  }
-
-  async function placeDecompositionResource(parentId, resource) {
-    if (resource.kind !== CARD_TYPES.ACTION) {
-      throw new Error('Only Actions can be added as decomposition steps.');
-    }
-    const item = canvasItemForResource(resource)
-      ?? await placeCanvasResource(resource);
-    if (!item) throw new Error('Couldn’t place this Action on the canvas.');
-    await attachDecompositionChild(parentId, item);
-    return item;
   }
 
   function hideCanvasActionToast() {
@@ -1797,18 +1837,18 @@ export function mountApp(root, {
   }
 
   function setWorkspaceView(view, { replace = false, fit = true } = {}) {
-    const enteringDecomposition = (
-      view.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION
-      && !isDecompositionView()
+    const enteringStructuredView = (
+      [WORKSPACE_VIEW_MODES.DECOMPOSITION, WORKSPACE_VIEW_MODES.SEQUENCE]
+        .includes(view.mode)
+      && !isStructuredView()
     );
-    if (enteringDecomposition) {
+    if (enteringStructuredView) {
       boardCameraBeforeView = viewportController.getCamera();
     }
     state.workspaceView = view;
     state.connectionEditor = null;
     clearCanvasSelection();
-    resourcePalette.close({ restoreFocus: false });
-    decompositionStepPicker?.close({ restoreFocus: false });
+    workspaceController.closeOverlay({ restoreFocus: false });
     const url = workspaceViewUrl(window.location, view);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', url);
     renderWorkspace();
@@ -1825,7 +1865,11 @@ export function mountApp(root, {
     ) {
       void loadCanvas();
     }
-    if (view.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION && fit) {
+    if (
+      [WORKSPACE_VIEW_MODES.DECOMPOSITION, WORKSPACE_VIEW_MODES.SEQUENCE]
+        .includes(view.mode)
+      && fit
+    ) {
       window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
     } else if (view.mode === WORKSPACE_VIEW_MODES.BOARD) {
       viewportController.reset(
@@ -1842,6 +1886,37 @@ export function mountApp(root, {
     setWorkspaceView(openDecompositionView(itemId), options);
   }
 
+  function openSequence(itemId, options = {}) {
+    const item = itemById(itemId);
+    if (item?.kind !== CARD_TYPES.ACTION) return;
+    setWorkspaceView(openSequenceView(itemId), options);
+  }
+
+  async function toggleSequenceCompletion(item) {
+    const resource = itemResource(item);
+    if (!resource || state.saving) return;
+    setCanvasSaving(true);
+    try {
+      const payload = await catalogApi.update({
+        kind: CARD_TYPES.ACTION,
+        resourceId: resource.resource_id,
+        completed: resource.completed !== true,
+        version: resource.version,
+      });
+      state.resourceHydration = upsertHydratedResource(
+        state.resourceHydration,
+        payload.resource,
+      );
+      renderCanvas();
+      window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
+    } catch (error) {
+      if (error.status === 409) void loadResources();
+      showCanvasActionToast(error.message || 'Couldn’t update this step.');
+    } finally {
+      setCanvasSaving(false);
+    }
+  }
+
   function closeDecomposition(options = {}) {
     setWorkspaceView(createWorkspaceView(), options);
   }
@@ -1856,15 +1931,14 @@ export function mountApp(root, {
     if (!authenticated) {
       canvasPresentation = null;
       elements.emptyState.hidden = true;
-      resourcePalette.refresh();
-      decompositionStepPicker?.refresh();
+      workspaceController.render();
       return;
     }
 
     canvasPresentation = buildCanvasPresentation();
     if (
-      isDecompositionView()
-      && canvasPresentation.mode !== WORKSPACE_VIEW_MODES.DECOMPOSITION
+      isStructuredView()
+      && canvasPresentation.mode !== state.workspaceView.mode
     ) {
       state.workspaceView = createWorkspaceView();
       window.history.replaceState(
@@ -1878,8 +1952,12 @@ export function mountApp(root, {
     const decomposition = (
       canvasPresentation.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION
     );
+    const sequence = canvasPresentation.mode === WORKSPACE_VIEW_MODES.SEQUENCE;
     root.classList.toggle('is-decomposition-view', decomposition);
-    elements.decompositionHeader.hidden = !decomposition;
+    root.classList.toggle('is-sequence-view', sequence);
+    elements.decompositionHeader.hidden = !(decomposition || sequence);
+    elements.structuredViewTitle.textContent = sequence ? 'Sequence' : 'Decomposition';
+    elements.structuredViewIcon.innerHTML = icon(sequence ? 'sequence' : 'hierarchy');
 
     for (const item of items) {
       if (item.kind === CARD_TYPES.VECTOR) continue;
@@ -1913,20 +1991,31 @@ export function mountApp(root, {
       position.dataset.cardType = item.kind;
       position.dataset.itemId = item.id;
       position.style.zIndex = '2';
-      position.innerHTML = decomposition
-        ? decompositionCardView({
+      if (sequence) {
+        const step = canvasPresentation.stepById.get(item.id);
+        position.innerHTML = sequenceCardView({
+          title: resource.title,
+          step: step.number,
+          total: canvasPresentation.steps.length,
+          state: step.state,
+          busy: state.saving || resource.version == null,
+        });
+      } else if (decomposition) {
+        position.innerHTML = decompositionCardView({
             title: resource.title,
             role: item.id === canvasPresentation.rootId ? 'root' : 'step',
             loading,
             canOpen: canOpenAction,
-          })
-        : cardView({
+          });
+      } else {
+        position.innerHTML = cardView({
             type: item.kind,
             title: resource.title,
             loading,
             canOpen: canOpenAction,
             controls: true,
           });
+      }
       position.classList.toggle(
         'is-decomposition-root',
         decomposition && item.id === canvasPresentation.rootId,
@@ -1934,12 +2023,20 @@ export function mountApp(root, {
       const connectionButton = position.querySelector('.connection-button');
       const removeButton = position.querySelector('.canvas-card-remove');
       const openButton = position.querySelector('[data-card-open]');
+      const completionButton = position.querySelector('[data-sequence-completion]');
       if (openButton && canOpenAction) {
         openButton.addEventListener('click', (event) => {
           event.stopPropagation();
           openDecomposition(item.id);
         });
       }
+      completionButton?.addEventListener('pointerdown', (event) => {
+        event.stopPropagation();
+      });
+      completionButton?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        void toggleSequenceCompletion(item);
+      });
       connectionButton?.addEventListener('click', (event) => {
         event.stopPropagation();
         handleConnectionButton(item);
@@ -1954,18 +2051,36 @@ export function mountApp(root, {
       cardElements.set(item.id, position);
       elements.canvasItems.append(position);
     }
-    if (decomposition && canvasPresentation.addStep) {
+    if (sequence && canvasPresentation.context) {
+      const contextElement = document.createElement('button');
+      contextElement.type = 'button';
+      contextElement.className = 'sequence-context';
+      contextElement.innerHTML = `${icon('hierarchy')}<span></span>`;
+      contextElement.querySelector('span').textContent = (
+        itemResource(canvasPresentation.root).title
+      );
+      contextElement.style.transform = (
+        `translate3d(${canvasPresentation.context.x}px, ${canvasPresentation.context.y}px, 0)`
+      );
+      contextElement.addEventListener('click', () => {
+        openDecomposition(canvasPresentation.rootId);
+      });
+      elements.canvasItems.append(contextElement);
+    }
+    if ((decomposition || sequence) && canvasPresentation.addStep) {
       decompositionAddStepElement = document.createElement('button');
       decompositionAddStepElement.type = 'button';
-      decompositionAddStepElement.className = 'decomposition-add-step';
-      decompositionAddStepElement.innerHTML = `${icon('plus')}<span>Add step</span>`;
+      decompositionAddStepElement.className = sequence
+        ? 'decomposition-add-step sequence-add-step'
+        : 'decomposition-add-step';
+      decompositionAddStepElement.innerHTML = sequence
+        ? `${icon('plus')}<span>Add next step</span>`
+        : `${icon('plus')}<span>Add step</span>`;
       decompositionAddStepElement.style.transform = (
         `translate3d(${canvasPresentation.addStep.x}px, ${canvasPresentation.addStep.y}px, 0)`
       );
       decompositionAddStepElement.addEventListener('click', () => {
-        decompositionStepPicker?.open({
-          parentId: state.workspaceView.rootItemId,
-        });
+        decompositionWorkspace.openStepPicker();
       });
       elements.canvasItems.append(decompositionAddStepElement);
     }
@@ -1981,6 +2096,7 @@ export function mountApp(root, {
       !state.loading
       && !state.error
       && items.length === 0
+      && !isStructuredView()
     );
 
     elements.emptyState.hidden = !(showLoading || showEmpty);
@@ -1993,8 +2109,7 @@ export function mountApp(root, {
       elements.emptyCopy.textContent = 'Search for a resource to begin.';
       elements.emptyAction.textContent = 'Search resources';
     }
-    resourcePalette.refresh();
-    decompositionStepPicker?.refresh();
+    workspaceController.render();
   }
 
   async function loadCanvas() {
@@ -2018,7 +2133,7 @@ export function mountApp(root, {
     } finally {
       state.loading = false;
       renderCanvas();
-      if (isDecompositionView() && state.canvas) {
+      if (isStructuredView() && state.canvas) {
         window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
       }
     }
@@ -2030,9 +2145,15 @@ export function mountApp(root, {
   elements.upstreamBack.addEventListener('click', () => {
     setWorkspaceView(createWorkspaceView());
   });
-  elements.emptyAction.addEventListener('click', () => resourcePalette.open());
+  elements.emptyAction.addEventListener('click', () => boardWorkspace.openPalette());
   elements.decompositionBack.addEventListener('click', () => {
     closeDecomposition();
+  });
+  elements.openDecomposition.addEventListener('click', () => {
+    openDecomposition(state.workspaceView.rootItemId);
+  });
+  elements.openSequence.addEventListener('click', () => {
+    openSequence(state.workspaceView.rootItemId);
   });
   elements.connectionRetry.addEventListener('click', () => {
     void (isUpstreamView() ? loadUpstream() : loadCanvas());
@@ -2089,8 +2210,8 @@ export function mountApp(root, {
 
   async function handleSignOut() {
     await authSession.signOut();
-    resourcePalette.reset();
-    decompositionStepPicker?.reset();
+    boardWorkspace.reset();
+    decompositionWorkspace.reset();
     state.canvas = null;
     state.upstream = createUpstreamState();
     state.connections = [];
@@ -2112,7 +2233,7 @@ export function mountApp(root, {
     state.loading = false;
     viewportController.reset();
     renderSession();
-    renderCanvas();
+    renderWorkspace();
   }
 
   document.addEventListener('pointerdown', (event) => {
@@ -2148,10 +2269,7 @@ export function mountApp(root, {
     }
     const typing = event.target instanceof Element
       && Boolean(event.target.closest('input, textarea, [contenteditable="true"]'));
-    const resourceDialogOpen = (
-      resourcePalette.isOpen()
-      || decompositionStepPicker?.isOpen()
-    );
+    const resourceDialogOpen = workspaceController.isOverlayOpen();
     if (
       !resourceDialogOpen
       && state.canvasSelection.selectedIds.size > 0
@@ -2178,13 +2296,9 @@ export function mountApp(root, {
       clearCanvasSelection();
       return;
     }
+    if (!typing && workspaceController.handleKeyDown(event)) return;
     if (event.key === 'Escape') {
       if (resourceDialogOpen) return;
-      if (isDecompositionView()) {
-        event.preventDefault();
-        closeDecomposition();
-        return;
-      }
       account.close();
       account.focusTrigger();
     }
@@ -2205,8 +2319,7 @@ export function mountApp(root, {
     const previousMode = state.workspaceView.mode;
     state.workspaceView = parseWorkspaceView(window.location);
     clearCanvasSelection();
-    resourcePalette.close({ restoreFocus: false });
-    decompositionStepPicker?.close({ restoreFocus: false });
+    workspaceController.closeOverlay({ restoreFocus: false });
     renderWorkspace();
     if (
       isUpstreamView()
@@ -2221,7 +2334,7 @@ export function mountApp(root, {
     ) {
       void loadCanvas();
     }
-    if (isDecompositionView()) {
+    if (isStructuredView()) {
       if (previousMode === WORKSPACE_VIEW_MODES.BOARD) {
         boardCameraBeforeView = viewportController.getCamera();
       }

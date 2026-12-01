@@ -12,6 +12,11 @@ export function readGeometryPalette(element) {
       '--decomposition-accent',
       '#c986f4',
     ),
+    sequenceAccent: cssVariable(
+      styles,
+      '--sequence-accent',
+      '#b978ef',
+    ),
     regionFill: cssVariable(
       styles,
       '--vector-region-fill',
@@ -44,6 +49,7 @@ function renderableScene(scene, createPath) {
   return {
     edges: scene?.edges ?? [],
     decompositionTree: scene?.decompositionTree ?? null,
+    sequencePath: scene?.sequencePath ?? null,
     regions: (scene?.regions ?? []).map((region) => ({
       ...region,
       islands: region.islands.map((island) => ({
@@ -52,6 +58,43 @@ function renderableScene(scene, createPath) {
       })),
     })),
   };
+}
+
+function drawSequencePath(context, path, palette, scale) {
+  if (!path) return;
+  context.save();
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.lineWidth = 2 / scale;
+  path.segments.forEach((segment) => {
+    context.beginPath();
+    context.moveTo(segment.start.x, segment.start.y);
+    context.bezierCurveTo(
+      segment.control1.x,
+      segment.control1.y,
+      segment.control2.x,
+      segment.control2.y,
+      segment.end.x,
+      segment.end.y,
+    );
+    context.strokeStyle = palette.sequenceAccent;
+    context.globalAlpha = segment.state === 'done' ? 0.88 : 0.5;
+    context.stroke();
+  });
+  path.nodes.forEach((node) => {
+    context.beginPath();
+    context.arc(node.x, node.y, 6 / scale, 0, Math.PI * 2);
+    context.fillStyle = palette.sequenceAccent;
+    context.globalAlpha = node.state === 'current' ? 1 : 0.72;
+    context.fill();
+    if (node.state === 'current') {
+      context.lineWidth = 5 / scale;
+      context.strokeStyle = palette.sequenceAccent;
+      context.globalAlpha = 0.2;
+      context.stroke();
+    }
+  });
+  context.restore();
 }
 
 function drawDecompositionTree(context, tree, palette, scale) {
@@ -249,6 +292,7 @@ export function createGeometryCanvasRenderer({
       palette,
       scale,
     );
+    drawSequencePath(context, scene.sequencePath, palette, scale);
     drawConnections(context, scene.edges, palette, scale);
     scene.regions.forEach((region) => {
       drawRegionBorder(context, region, interaction, palette, scale);

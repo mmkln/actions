@@ -21,6 +21,10 @@ test('builds regions and connection geometry from one canvas snapshot', () => {
   });
 
   assert.equal(scene.regions.length, 1);
+  assert.deepEqual(scene.cards, [
+    { ...cards.get('member'), kind: 'action' },
+    { ...cards.get('target'), kind: 'thought' },
+  ]);
   assert.equal(scene.regions[0].title, 'Product');
   assert.equal(scene.regions[0].isEmpty, false);
   assert.deepEqual(scene.regions[0].allMemberIds, ['vector', 'member']);
@@ -37,6 +41,7 @@ test('represents an empty vector through its own stable anchor', () => {
   });
 
   assert.equal(scene.regions[0].isEmpty, true);
+  assert.deepEqual(scene.cards, []);
   assert.deepEqual(scene.regions[0].allMemberIds, ['vector']);
   assert.deepEqual(scene.regions[0].islands[0].memberIds, ['vector']);
 });

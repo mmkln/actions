@@ -20,6 +20,7 @@ import { createGeometryIndex } from './canvas/geometry-index.js';
 import { buildGeometryScene } from './canvas/geometry-scene.js';
 import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
+import { createCanvasMinimap } from './canvas/minimap.js';
 import { planCanvasInsertion } from './canvas/placement.js';
 import { createCanvasRenderScheduler } from './canvas/render-scheduler.js';
 import {
@@ -110,6 +111,7 @@ import { findSpatialNeighbor } from './ui/spatial-focus.js';
 
 const RESOURCE_SEARCH_TTL_MS = 60_000;
 const CARD_DOUBLE_CLICK_WINDOW_MS = 400;
+const MINIMAP_COLLAPSED_STORAGE_KEY = 'actions:minimap-collapsed';
 
 function shellView() {
   return `
@@ -179,10 +181,23 @@ function shellView() {
       ${connectionStatusView()}
 
       <aside class="navigation-hud" aria-label="Canvas navigation" data-navigation-hud hidden>
-        <button class="canvas-fit-button" type="button" aria-label="Fit canvas content" title="Fit canvas content" data-fit-canvas>
-          ${icon('fit')}
-          <span>Fit</span>
-        </button>
+        <canvas
+          class="canvas-minimap"
+          role="img"
+          aria-label="Canvas overview. Drag to navigate."
+          tabindex="0"
+          data-canvas-minimap
+        ></canvas>
+        <div class="navigation-hud__footer">
+          <button class="canvas-fit-button" type="button" aria-label="Fit canvas content" title="Fit canvas content" data-fit-canvas>
+            ${icon('fit')}
+            <span>Fit</span>
+          </button>
+          <output class="canvas-zoom-label" aria-label="Canvas zoom" data-canvas-zoom>100%</output>
+          <button class="canvas-minimap-toggle" type="button" aria-label="Collapse minimap" aria-expanded="true" title="Collapse minimap" data-toggle-minimap>
+            ${icon('chevronDown')}
+          </button>
+        </div>
       </aside>
 
       <div class="connection-toolbar canvas-selection-toolbar" role="toolbar" aria-label="Selected canvas items" data-canvas-selection-toolbar hidden>
@@ -331,6 +346,9 @@ export function mountApp(root, {
     canvasSelectionMarquee: root.querySelector('[data-canvas-selection-marquee]'),
     canvasItems: root.querySelector('[data-canvas-items]'),
     navigationHud: root.querySelector('[data-navigation-hud]'),
+    canvasMinimap: root.querySelector('[data-canvas-minimap]'),
+    canvasZoom: root.querySelector('[data-canvas-zoom]'),
+    toggleMinimap: root.querySelector('[data-toggle-minimap]'),
     fitCanvas: root.querySelector('[data-fit-canvas]'),
     emptyState: root.querySelector('[data-empty-state]'),
     emptyTitle: root.querySelector('[data-empty-title]'),
@@ -771,6 +789,34 @@ export function mountApp(root, {
     }
   }
 
+  function initialMinimapCollapsed() {
+    try {
+      const stored = localStorage.getItem(MINIMAP_COLLAPSED_STORAGE_KEY);
+      if (stored !== null) return stored === 'true';
+    } catch {
+      // Storage can be unavailable in private or embedded browser contexts.
+    }
+    return window.matchMedia('(max-width: 760px)').matches;
+  }
+
+  function setMinimapCollapsed(collapsed, { persist = true } = {}) {
+    elements.navigationHud.dataset.collapsed = String(collapsed);
+    elements.toggleMinimap.setAttribute('aria-expanded', String(!collapsed));
+    elements.toggleMinimap.setAttribute(
+      'aria-label',
+      collapsed ? 'Expand minimap' : 'Collapse minimap',
+    );
+    elements.toggleMinimap.title = collapsed ? 'Expand minimap' : 'Collapse minimap';
+    if (persist) {
+      try {
+        localStorage.setItem(MINIMAP_COLLAPSED_STORAGE_KEY, String(collapsed));
+      } catch {
+        // The visual state still works when storage is unavailable.
+      }
+    }
+    if (!collapsed) canvasMinimap.render();
+  }
+
   function renderItemPosition(itemId) {
     const item = itemById(itemId);
     const element = cardElements.get(itemId);
@@ -814,6 +860,12 @@ export function mountApp(root, {
     canvas: elements.geometryCanvas,
     getPalette: () => readGeometryPalette(elements.canvas),
   });
+  const canvasMinimap = createCanvasMinimap({
+    canvas: elements.canvasMinimap,
+    onNavigate(point) {
+      viewportController?.centerAtWorldPoint(point);
+    },
+  });
   const geometryInteraction = {
     hoveredVectorId: null,
     activeVectorId: null,
@@ -846,6 +898,7 @@ export function mountApp(root, {
     });
     geometryIndex.setScene(scene);
     geometryRenderer.setScene(scene);
+    canvasMinimap.setScene(scene);
   }
 
   const renderScheduler = createCanvasRenderScheduler({
@@ -873,6 +926,12 @@ export function mountApp(root, {
     onRender(camera) {
       syncCanvasGrid(elements.canvasViewport, camera);
       geometryRenderer.setCamera(camera);
+      const bounds = elements.canvasViewport.getBoundingClientRect();
+      canvasMinimap.setView({
+        camera,
+        viewport: { width: bounds.width, height: bounds.height },
+      });
+      elements.canvasZoom.textContent = `${Math.round(camera.scale * 100)}%`;
       renderScheduler.request({ repaintGeometry: true });
     },
     onCommit(camera) {
@@ -894,6 +953,7 @@ export function mountApp(root, {
   resizeGeometryCanvas();
   themeController.subscribe(() => {
     renderScheduler.request({ repaintGeometry: true });
+    canvasMinimap.render();
   });
 
   function canvasInteractionBlocked() {
@@ -2518,6 +2578,10 @@ export function mountApp(root, {
     void undoItemRemoval();
   });
   elements.fitCanvas.addEventListener('click', fitCanvasContent);
+  elements.toggleMinimap.addEventListener('click', () => {
+    setMinimapCollapsed(elements.navigationHud.dataset.collapsed !== 'true');
+  });
+  setMinimapCollapsed(initialMinimapCollapsed(), { persist: false });
 
   async function initialize() {
     renderSession();

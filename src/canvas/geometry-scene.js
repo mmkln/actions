@@ -24,6 +24,15 @@ export function buildGeometryScene({
   vectorKind = 'vector',
 }) {
   const safeItems = items ?? [];
+  const cards = safeItems
+    .filter(({ kind }) => kind !== vectorKind)
+    .map((item) => {
+      const rectangle = getCardRect(item.id);
+      return rectangle
+        ? { ...rectangle, kind: item.kind }
+        : null;
+    })
+    .filter(Boolean);
   const regions = safeItems
     .filter(({ kind }) => kind === vectorKind)
     .map((vectorItem) => {
@@ -72,5 +81,5 @@ export function buildGeometryScene({
     })
     .filter(Boolean);
 
-  return { regions, edges };
+  return { cards, regions, edges };
 }

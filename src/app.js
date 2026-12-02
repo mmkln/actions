@@ -30,6 +30,10 @@ import { createCanvasInteractionController } from './canvas/interaction-controll
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
 import { createCanvasMinimap } from './canvas/minimap.js';
 import { planCanvasInsertion } from './canvas/placement.js';
+import {
+  createBoardPresentation,
+  resolvePresentationPosition,
+} from './canvas/presentation.js';
 import { createCanvasRenderScheduler } from './canvas/render-scheduler.js';
 import {
   createCanvasSelection,
@@ -688,18 +692,10 @@ export function mountApp(root, {
 
   function buildCanvasPresentation() {
     const items = state.canvas?.items ?? [];
-    const boardPresentation = {
-      mode: WORKSPACE_VIEW_MODES.BOARD,
+    const boardPresentation = createBoardPresentation({
       items,
-      positions: new Map(items.map((item) => [
-        item.id,
-        { x: item.x, y: item.y },
-      ])),
       connections: renderableConnections(),
-      addStep: null,
-      rootId: null,
-      childIds: [],
-    };
+    });
     if (isDecompositionView()) {
       return buildDecompositionPresentation({
         items,
@@ -719,8 +715,7 @@ export function mountApp(root, {
   }
 
   function presentationPosition(item) {
-    return canvasPresentation?.positions.get(item.id)
-      ?? { x: item.x, y: item.y };
+    return resolvePresentationPosition(canvasPresentation, item);
   }
 
   function presentationCardGeometry(item) {

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  changeUpstreamQuery,
   completeUpstreamLoad,
   createUpstreamState,
+  matchesUpstreamQuery,
   moveUpstreamItem,
 } from './upstream-state.js';
 
@@ -66,4 +68,18 @@ test('reorders an action inside one upstream stage', () => {
       { id: 'one', upstream_rank: 1 },
     ],
   );
+});
+
+test('stores the upstream search query without replacing loaded items', () => {
+  const state = completeUpstreamLoad(createUpstreamState(), items);
+  const changed = changeUpstreamQuery(state, 'second');
+
+  assert.equal(changed.query, 'second');
+  assert.deepEqual(changed.items, items);
+});
+
+test('matches upstream actions by title case-insensitively', () => {
+  assert.equal(matchesUpstreamQuery(items[1], 'SECOND'), true);
+  assert.equal(matchesUpstreamQuery(items[1], 'missing'), false);
+  assert.equal(matchesUpstreamQuery(items[1], '  '), true);
 });

@@ -1,4 +1,7 @@
-import { UPSTREAM_STAGES } from '../domain/upstream-state.js';
+import {
+  UPSTREAM_STAGES,
+  matchesUpstreamQuery,
+} from '../domain/upstream-state.js';
 
 function upstreamCard(action, { draggable }) {
   const card = document.createElement('article');
@@ -52,10 +55,36 @@ function showDropIndicator(container, position, draggedActionId) {
   }
 }
 
+export function upstreamDropPosition(
+  actions,
+  visibleActions,
+  visiblePosition,
+  draggedActionId,
+) {
+  const remainingActions = actions.filter(({ id }) => id !== draggedActionId);
+  const remainingVisibleActions = visibleActions.filter(
+    ({ id }) => id !== draggedActionId,
+  );
+  const nextVisibleAction = remainingVisibleActions[visiblePosition];
+
+  if (nextVisibleAction) {
+    return remainingActions.findIndex(({ id }) => id === nextVisibleAction.id);
+  }
+
+  const previousVisibleAction = remainingVisibleActions[visiblePosition - 1];
+  if (!previousVisibleAction) return remainingActions.length;
+
+  return (
+    remainingActions.findIndex(({ id }) => id === previousVisibleAction.id) + 1
+  );
+}
+
 export function mountUpstreamBoard(root, { onMove }) {
   let draggedActionId = null;
   let dropTarget = null;
   const scrollTopByStage = new Map();
+  const actionsByStage = new Map();
+  const visibleActionsByStage = new Map();
 
   function rememberScrollPositions() {
     for (const list of root.querySelectorAll('[data-upstream-stage-items]')) {
@@ -111,23 +140,36 @@ export function mountUpstreamBoard(root, { onMove }) {
     event.preventDefault();
     const actionId = draggedActionId;
     const target = dropTarget;
+    const position = upstreamDropPosition(
+      actionsByStage.get(target.stage) ?? [],
+      visibleActionsByStage.get(target.stage) ?? [],
+      target.position,
+      actionId,
+    );
     clearDragUi();
-    onMove({ actionId, ...target });
+    onMove({ actionId, stage: target.stage, position });
   });
 
   root.addEventListener('dragend', clearDragUi);
 
   return Object.freeze({
-    render({ items, loading, saving, error }) {
+    render({ items, query = '', loading, saving, error }) {
       rememberScrollPositions();
       clearDragUi();
       root.replaceChildren();
+      actionsByStage.clear();
+      visibleActionsByStage.clear();
       const draggable = !loading && !saving;
 
       for (const stage of UPSTREAM_STAGES) {
         const actions = items
           .filter(({ upstream_stage: itemStage }) => itemStage === stage.id)
           .sort((left, right) => left.upstream_rank - right.upstream_rank);
+        const visibleActions = actions.filter((action) => (
+          matchesUpstreamQuery(action, query)
+        ));
+        actionsByStage.set(stage.id, actions);
+        visibleActionsByStage.set(stage.id, visibleActions);
 
         const column = document.createElement('section');
         column.className = 'upstream-column';
@@ -152,7 +194,7 @@ export function mountUpstreamBoard(root, { onMove }) {
         stageItems.setAttribute('role', 'list');
         stageItems.setAttribute('aria-label', `${stage.label} actions`);
         stageItems.append(
-          ...actions.map((item) => upstreamCard(item, { draggable })),
+          ...visibleActions.map((item) => upstreamCard(item, { draggable })),
         );
         column.append(header, stageItems);
         root.append(column);

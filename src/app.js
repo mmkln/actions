@@ -114,6 +114,7 @@ import {
 } from './domain/workspace-view.js';
 import {
   beginUpstreamLoad,
+  changeUpstreamQuery,
   completeUpstreamLoad,
   createUpstreamState,
   failUpstreamLoad,
@@ -196,10 +197,29 @@ function shellView() {
       </section>
 
       <section class="upstream" aria-label="Upstream actions" data-upstream hidden>
-        <button class="upstream__back" type="button" aria-label="Back to canvas" data-upstream-back>
-          ${icon('arrow-left')}
-          <span>Back</span>
-        </button>
+        <header class="upstream__toolbar">
+          <button class="upstream__back" type="button" aria-label="Back to canvas" data-upstream-back>
+            ${icon('arrow-left')}
+            <span>Back</span>
+          </button>
+          <div class="upstream-search" role="search">
+            <span class="upstream-search__icon" aria-hidden="true">${icon('search')}</span>
+            <input
+              type="search"
+              placeholder="Search actions"
+              autocomplete="off"
+              aria-label="Search actions"
+              data-upstream-search
+            />
+            <button
+              class="upstream-search__clear"
+              type="button"
+              aria-label="Clear search"
+              data-upstream-search-clear
+              hidden
+            >${icon('close')}</button>
+          </div>
+        </header>
         <div class="upstream__columns" data-upstream-board></div>
       </section>
 
@@ -287,6 +307,8 @@ export function mountApp(root, {
     upstream: root.querySelector('[data-upstream]'),
     upstreamBoard: root.querySelector('[data-upstream-board]'),
     upstreamBack: root.querySelector('[data-upstream-back]'),
+    upstreamSearch: root.querySelector('[data-upstream-search]'),
+    upstreamSearchClear: root.querySelector('[data-upstream-search-clear]'),
     workspaceSwitch: root.querySelector('[data-workspace-switch]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
@@ -1359,6 +1381,10 @@ export function mountApp(root, {
   }
 
   function renderUpstream() {
+    if (elements.upstreamSearch.value !== state.upstream.query) {
+      elements.upstreamSearch.value = state.upstream.query;
+    }
+    elements.upstreamSearchClear.hidden = !state.upstream.query;
     upstreamBoard.render({
       ...state.upstream,
       saving: state.saving,
@@ -2147,6 +2173,19 @@ export function mountApp(root, {
   });
   elements.upstreamBack.addEventListener('click', () => {
     setWorkspaceView(createWorkspaceView());
+  });
+
+  function setUpstreamSearchQuery(query) {
+    state.upstream = changeUpstreamQuery(state.upstream, query);
+    renderUpstream();
+  }
+
+  elements.upstreamSearch.addEventListener('input', () => {
+    setUpstreamSearchQuery(elements.upstreamSearch.value);
+  });
+  elements.upstreamSearchClear.addEventListener('click', () => {
+    setUpstreamSearchQuery('');
+    elements.upstreamSearch.focus();
   });
   elements.emptyAction.addEventListener('click', () => boardWorkspace.openPalette());
   elements.decompositionBack.addEventListener('click', () => {

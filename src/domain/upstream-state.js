@@ -8,10 +8,26 @@ export const UPSTREAM_STAGES = Object.freeze([
 export function createUpstreamState() {
   return {
     items: [],
+    query: '',
     loaded: false,
     loading: false,
     error: null,
   };
+}
+
+export function changeUpstreamQuery(state, query) {
+  return {
+    ...state,
+    query,
+  };
+}
+
+export function matchesUpstreamQuery(action, query) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  return (
+    normalizedQuery === ''
+    || action.title.toLocaleLowerCase().includes(normalizedQuery)
+  );
 }
 
 export function beginUpstreamLoad(state) {

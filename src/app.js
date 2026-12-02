@@ -33,6 +33,7 @@ import { createCanvasMinimap } from './canvas/minimap.js';
 import { planCanvasInsertion } from './canvas/placement.js';
 import {
   createBoardPresentation,
+  resolvePresentationConnections,
   resolvePresentationPosition,
 } from './canvas/presentation.js';
 import { createCanvasRenderScheduler } from './canvas/render-scheduler.js';
@@ -693,7 +694,6 @@ export function mountApp(root, {
     const items = state.canvas?.items ?? [];
     const boardPresentation = createBoardPresentation({
       items,
-      connections: renderableConnections(),
     });
     if (isDecompositionView()) {
       return buildDecompositionPresentation({
@@ -942,9 +942,13 @@ export function mountApp(root, {
 
   function rebuildGeometryScene() {
     const presentation = canvasPresentation ?? buildCanvasPresentation();
+    const connections = resolvePresentationConnections(
+      presentation,
+      renderableConnections(),
+    );
     const scene = buildGeometryScene({
       items: presentation.items,
-      connections: presentation.connections,
+      connections,
       getCardRect,
       getVectorTitle: (vectorItem) => itemResource(vectorItem).title,
       vectorKind: CARD_TYPES.VECTOR,

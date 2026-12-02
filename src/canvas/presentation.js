@@ -1,10 +1,9 @@
 import { WORKSPACE_VIEW_MODES } from '../domain/workspace-view.js';
 
-export function createBoardPresentation({ items, connections }) {
+export function createBoardPresentation({ items }) {
   return Object.freeze({
     mode: WORKSPACE_VIEW_MODES.BOARD,
     items,
-    connections,
     addStep: null,
     rootId: null,
     childIds: Object.freeze([]),
@@ -26,4 +25,24 @@ export function resolvePresentationPosition(presentation, item) {
     );
   }
   return position;
+}
+
+export function resolvePresentationConnections(
+  presentation,
+  boardConnections,
+) {
+  if (
+    !presentation
+    || presentation.mode === WORKSPACE_VIEW_MODES.BOARD
+  ) {
+    return boardConnections;
+  }
+
+  if (!presentation.connections) {
+    throw new Error(
+      `Missing ${presentation.mode} connections`,
+    );
+  }
+
+  return presentation.connections;
 }

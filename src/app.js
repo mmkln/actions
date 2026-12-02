@@ -1,6 +1,7 @@
 import { loadCanvasCamera, saveCanvasCamera } from './canvas/camera-store.js';
 import { buildRenderableConnections } from './canvas/connection-render-state.js';
 import { createConnectionUpdateQueue } from './canvas/connection-update-queue.js';
+import { shouldShowCanvasEmptyState } from './canvas/content-state.js';
 import {
   ConnectionKind,
   getOutgoingTargetIds,
@@ -191,10 +192,10 @@ function shellView() {
           <span class="canvas__empty-orbit canvas__empty-orbit--one" aria-hidden="true"></span>
           <span class="canvas__empty-orbit canvas__empty-orbit--two" aria-hidden="true"></span>
           <div class="canvas__empty-icon">${icon('spark')}</div>
-          <h2 data-empty-title>Your Actions canvas is empty</h2>
-          <p data-empty-copy>Add the local sample references to verify backend persistence.</p>
+          <h2>Your Actions canvas is empty</h2>
+          <p>Search for a resource to begin.</p>
           <button type="button" class="canvas__empty-action" data-empty-action>
-            Add sample cards
+            Search resources
           </button>
         </div>
 
@@ -332,8 +333,6 @@ export function mountApp(root, {
     toggleMinimap: root.querySelector('[data-toggle-minimap]'),
     fitCanvas: root.querySelector('[data-fit-canvas]'),
     emptyState: root.querySelector('[data-empty-state]'),
-    emptyTitle: root.querySelector('[data-empty-title]'),
-    emptyCopy: root.querySelector('[data-empty-copy]'),
     emptyAction: root.querySelector('[data-empty-action]'),
     connectionStatus: root.querySelector('[data-connection-status]'),
     connectionRetry: root.querySelector('[data-connection-retry]'),
@@ -365,7 +364,7 @@ export function mountApp(root, {
 
   const state = {
     canvas: null,
-    loading: true,
+    canvasLoading: false,
     saving: false,
     error: null,
     connectionStatusDismissed: false,
@@ -1201,7 +1200,7 @@ export function mountApp(root, {
   function syncResourceControls(surface = currentWorkspaceSurface()) {
     const disabled = (
       state.sessionStatus !== 'authenticated'
-      || state.loading
+      || state.canvasLoading
       || state.saving
       || state.connectionSaving
       || Boolean(state.connectionEditor)
@@ -1399,7 +1398,6 @@ export function mountApp(root, {
 
   async function loadUpstream() {
     if (state.sessionStatus !== 'authenticated') return;
-    state.loading = true;
     state.upstream = beginUpstreamLoad(state.upstream);
     renderWorkspace();
     try {
@@ -1411,7 +1409,6 @@ export function mountApp(root, {
     } catch (error) {
       state.upstream = failUpstreamLoad(state.upstream, error);
     } finally {
-      state.loading = false;
       renderWorkspace();
     }
   }
@@ -1854,8 +1851,8 @@ export function mountApp(root, {
     );
 
     elements.connectionStatus.hidden = !visible;
-    elements.connectionRetry.disabled = state.loading;
-    elements.connectionRetry.textContent = state.loading
+    elements.connectionRetry.disabled = state.canvasLoading;
+    elements.connectionRetry.textContent = state.canvasLoading
       ? 'Trying…'
       : 'Try again';
   }
@@ -2115,24 +2112,13 @@ export function mountApp(root, {
       rebuildGeometry: true,
     });
 
-    const showLoading = state.loading && !state.canvas;
-    const showEmpty = (
-      !state.loading
-      && !state.error
-      && items.length === 0
-      && !isStructuredView()
-    );
+    const showEmpty = shouldShowCanvasEmptyState({
+      canvas: state.canvas,
+      error: state.error,
+      structured: isStructuredView(),
+    });
 
-    elements.emptyState.hidden = !(showLoading || showEmpty);
-    elements.emptyAction.hidden = !showEmpty;
-    if (showLoading) {
-      elements.emptyTitle.textContent = 'Opening your Actions canvas';
-      elements.emptyCopy.textContent = 'Loading your canvas…';
-    } else if (showEmpty) {
-      elements.emptyTitle.textContent = 'Your Actions canvas is empty';
-      elements.emptyCopy.textContent = 'Search for a resource to begin.';
-      elements.emptyAction.textContent = 'Search resources';
-    }
+    elements.emptyState.hidden = !showEmpty;
     workspaceController.render();
   }
 
@@ -2140,12 +2126,12 @@ export function mountApp(root, {
     if (state.sessionStatus !== 'authenticated') {
       return;
     }
-    state.loading = true;
+    state.canvasLoading = true;
     state.connectionEditor = null;
     connectionUpdates.clear();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
-    renderConnectionStatus();
+    renderCanvas();
     try {
       state.canvas = await api.getCanvas();
       state.connections = (state.canvas.connections ?? []).map(normalizeConnection);
@@ -2155,7 +2141,7 @@ export function mountApp(root, {
       state.error = error;
       state.connectionStatusDismissed = false;
     } finally {
-      state.loading = false;
+      state.canvasLoading = false;
       renderCanvas();
       if (isStructuredView() && state.canvas) {
         window.requestAnimationFrame(() => fitCanvasContent({ persist: false }));
@@ -2267,7 +2253,7 @@ export function mountApp(root, {
     state.error = null;
     state.user = null;
     state.sessionStatus = 'guest';
-    state.loading = false;
+    state.canvasLoading = false;
     viewportController.reset();
     renderSession();
     renderWorkspace();
@@ -2392,7 +2378,6 @@ export function mountApp(root, {
     state.sessionStatus = session.status;
     state.user = session.user;
     state.error = session.error ?? null;
-    state.loading = session.status === 'authenticated';
     viewportController.reset(
       session.status === 'authenticated'
         ? loadCanvasCamera(localStorage, session.user.id)

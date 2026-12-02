@@ -2871,11 +2871,6 @@ button.sequence-card__status:focus-visible {
   font-weight: 700;
 }
 
-.canvas__empty-action:disabled {
-  cursor: wait;
-  opacity: 0.62;
-}
-
 .composer {
   position: fixed;
   z-index: 10;

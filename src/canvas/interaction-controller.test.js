@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createCanvasInteractionController } from './interaction-controller.js';
+import { createCanvasSelection, selectCardsInRectangle } from './selection.js';
 
 function createEventSurface() {
   const listeners = new Map();
   const classes = new Set();
+  const captures = new Set();
   return {
+    setPointerCapture(id) { captures.add(id); },
+    hasPointerCapture(id) { return captures.has(id); },
+    releasePointerCapture(id) { captures.delete(id); },
     classList: {
       add(name) { classes.add(name); },
       remove(name) { classes.delete(name); },
@@ -75,6 +80,7 @@ function createHarness(overrides = {}) {
   const eventTarget = createEventSurface();
   const positions = new Map([
     ['card-1', { x: 100, y: 200 }],
+    ['card-2', { x: 300, y: 200 }],
     ['vector-1', { x: 20, y: 30 }],
   ]);
   const calls = {
@@ -84,23 +90,34 @@ function createHarness(overrides = {}) {
     drops: [],
     pans: [],
     panCommits: 0,
+    panCancels: [],
+    finishes: [],
+    resets: 0,
+    marquees: [],
+    zooms: [],
   };
+  let selection = createCanvasSelection();
+  let camera = { x: 0, y: 0, scale: 1 };
+  const select = (next) => { selection = next; };
   const options = {
     viewport,
     eventTarget,
     clientToWorld: ({ x, y }) => ({ x, y }),
-    hitTestVector: () => null,
+    hitTestVectorHandle: () => null,
+    getSelection: () => selection,
+    onSelectionChange: select,
+    getSelectableIds: () => ['card-1', 'card-2'],
     getCardDragDescriptor: (itemId) => ({
       kind: 'card',
       primaryItemId: itemId,
       clickItemId: itemId,
-      movingIds: [itemId],
+      movingIds: [...selection.selectedIds],
     }),
-    getVectorDragDescriptor: (hit) => ({
+    getVectorDragDescriptor: (hit, { shiftKey }) => ({
       kind: 'vector',
       vectorItemId: hit.vectorItemId,
       clickItemId: hit.vectorItemId,
-      movingIds: hit.islandMemberIds,
+      movingIds: shiftKey ? hit.allMemberIds : hit.islandMemberIds,
     }),
     getItemPosition: (itemId) => positions.get(itemId),
     applyItemPositions(nextPositions) {
@@ -112,17 +129,45 @@ function createHarness(overrides = {}) {
     onItemDragStart: (descriptor) => calls.dragStarted.push(descriptor),
     onItemDrop: (descriptor, changes) => calls.drops.push({ descriptor, changes }),
     onItemClick: (itemId, timestamp) => calls.clicks.push({ itemId, timestamp }),
-    onPanBy: (dx, dy) => calls.pans.push({ dx, dy }),
+    onItemFinish: (descriptor, result) => calls.finishes.push({ descriptor, ...result }),
+    onInteractionReset: () => { calls.resets += 1; },
+    getCamera: () => ({ ...camera }),
+    onPanBy(dx, dy) {
+      calls.pans.push({ dx, dy });
+      camera.x += dx;
+      camera.y += dy;
+    },
     onPanCommit: () => { calls.panCommits += 1; },
-    onMarqueeStart: () => ({}),
-    onMarqueeMove: () => {},
-    onMarqueeFinish: () => {},
-    onSelectionToggle: () => {},
-    onWheelZoom: () => {},
+    onPanCancel(previous) {
+      calls.panCancels.push(previous);
+      camera = previous;
+    },
+    onMarqueeStart({ additive }) {
+      const previous = selection;
+      const base = additive ? [...selection.selectedIds] : [];
+      select(createCanvasSelection(base));
+      return { previous, base };
+    },
+    onMarqueeMove(rectangle, { base }) {
+      calls.marquees.push(rectangle);
+      const cards = ['card-1', 'card-2'].map((id) => ({
+        id, ...positions.get(id), width: 80, height: 40,
+      }));
+      select(createCanvasSelection([...base, ...selectCardsInRectangle(cards, rectangle)]));
+    },
+    onMarqueeFinish({ previous }, { cancelled }) {
+      if (cancelled) select(previous);
+    },
+    onWheelZoom: (...args) => calls.zooms.push(args),
     ...overrides,
   };
   const controller = createCanvasInteractionController(options);
-  return { viewport, eventTarget, positions, calls, controller };
+  return {
+    viewport, eventTarget, positions, calls, controller,
+    selected: () => [...selection.selectedIds],
+    select: (ids) => select(createCanvasSelection(ids)),
+    camera: () => camera,
+  };
 }
 
 test('routes card dragging through one six-pixel interaction threshold', () => {
@@ -161,7 +206,7 @@ test('routes card dragging through one six-pixel interaction threshold', () => {
 
 test('routes a vector geometry hit into the same item drag pipeline', () => {
   const harness = createHarness({
-    hitTestVector: () => ({
+    hitTestVectorHandle: () => ({
       vectorItemId: 'vector-1',
       islandMemberIds: ['vector-1'],
     }),
@@ -189,7 +234,7 @@ test('routes a vector geometry hit into the same item drag pipeline', () => {
 
 test('routes a vector click to the shared item editor flow', () => {
   const harness = createHarness({
-    hitTestVector: () => ({
+    hitTestVectorHandle: () => ({
       vectorItemId: 'vector-1',
       islandMemberIds: ['vector-1'],
     }),
@@ -215,7 +260,7 @@ test('routes a vector click to the shared item editor flow', () => {
 });
 
 test('routes background dragging to camera pan and commits once', () => {
-  const harness = createHarness();
+  const harness = createHarness({ canSelect: () => false });
   harness.viewport.emit('pointerdown', pointerEvent({
     clientX: 10,
     clientY: 20,
@@ -237,4 +282,258 @@ test('routes background dragging to camera pan and commits once', () => {
   assert.deepEqual(harness.calls.pans, [{ dx: 6, dy: 9 }]);
   assert.equal(harness.calls.panCommits, 1);
   assert.equal(harness.viewport.classList.contains('is-panning'), false);
+});
+
+function pointer(h, type, options = {}) {
+  const event = pointerEvent({ target: backgroundTarget(), ...options });
+  (type === 'pointerdown' ? h.viewport : h.eventTarget).emit(type, event);
+  return event;
+}
+
+function click(h, id, options = {}) {
+  const target = id ? cardTarget(id) : backgroundTarget();
+  pointer(h, 'pointerdown', { target, ...options });
+  pointer(h, 'pointerup', { target, ...options });
+}
+
+function key(h, code, options = {}) {
+  const event = {
+    ...pointerEvent(), code, key: code === 'Space' ? ' ' : code, ...options,
+  };
+  h.controller.handleKeyDown(event);
+  return event;
+}
+
+test('left click replaces selection; Shift click toggles without opening an editor', () => {
+  const h = createHarness();
+  click(h, 'card-1');
+  assert.deepEqual(h.selected(), ['card-1']);
+  click(h, 'card-2', { shiftKey: true });
+  assert.deepEqual(h.selected(), ['card-1', 'card-2']);
+  click(h, 'card-1', { shiftKey: true });
+  assert.deepEqual(h.selected(), ['card-2']);
+  assert.equal(h.calls.clicks.length, 1);
+  assert.equal(h.calls.resets, 2);
+  click(h, 'card-1');
+  assert.deepEqual(h.selected(), ['card-1']);
+});
+
+test('click on selected card collapses the group only on release', () => {
+  const h = createHarness();
+  h.select(['card-1', 'card-2']);
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  assert.deepEqual(h.selected(), ['card-1', 'card-2']);
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.selected(), ['card-1']);
+});
+
+test('dragging a selected card preserves and translates the group', () => {
+  const h = createHarness();
+  h.select(['card-1', 'card-2']);
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  pointer(h, 'pointermove', { clientX: 20, clientY: 10 });
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.selected(), ['card-1', 'card-2']);
+  assert.deepEqual(h.calls.drops[0].changes, [
+    { itemId: 'card-1', x: 120, y: 210 },
+    { itemId: 'card-2', x: 320, y: 210 },
+  ]);
+  assert.equal(h.calls.clicks.length, 0);
+});
+
+for (const additive of [false, true]) {
+  test(`unselected card drag resolves group after selection (Shift: ${additive})`, () => {
+    const h = createHarness();
+    h.select(['card-2']);
+    pointer(h, 'pointerdown', { target: cardTarget('card-1'), shiftKey: additive });
+    pointer(h, 'pointermove', { clientX: 10 });
+    assert.deepEqual(h.selected(), additive ? ['card-2', 'card-1'] : ['card-1']);
+    assert.deepEqual(h.positions.get('card-2'), { x: additive ? 310 : 300, y: 200 });
+  });
+}
+
+test('background click clears selection, Shift click preserves it, right button does nothing', () => {
+  const h = createHarness();
+  h.select(['card-1']);
+  click(h, null, { shiftKey: true });
+  click(h, 'card-2', { button: 2 });
+  pointer(h, 'pointerdown', { button: 2 });
+  pointer(h, 'pointermove', { clientX: 200, clientY: 300 });
+  pointer(h, 'pointerup', { button: 2 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.marquees.length, 0);
+  click(h);
+  assert.deepEqual(h.selected(), []);
+});
+
+test('marquee starts at six screen pixels and selects intersecting cards, not the camera', () => {
+  const h = createHarness();
+  pointer(h, 'pointerdown');
+  pointer(h, 'pointermove', { clientX: 5 });
+  assert.equal(h.calls.marquees.length, 0);
+  pointer(h, 'pointermove', { clientX: 6 });
+  assert.equal(h.calls.marquees.length, 1);
+  pointer(h, 'pointermove', { clientX: 150, clientY: 220 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.pans.length, 0);
+});
+
+test('Shift marquee unions initial selection with current hits, not all previous hits', () => {
+  const h = createHarness();
+  h.select(['card-2']);
+  pointer(h, 'pointerdown', { shiftKey: true });
+  pointer(h, 'pointermove', { clientX: 150, clientY: 220 });
+  assert.deepEqual(h.selected(), ['card-2', 'card-1']);
+  pointer(h, 'pointermove', { clientX: 50, clientY: 50 });
+  assert.deepEqual(h.selected(), ['card-2']);
+});
+
+test('marquee and group drag use world coordinates while threshold stays in screen pixels', () => {
+  const h = createHarness({ clientToWorld: ({ x, y }) => ({ x: (x - 20) / 0.5, y: (y - 10) / 0.5 }) });
+  pointer(h, 'pointerdown', { clientX: 20, clientY: 10 });
+  pointer(h, 'pointermove', { clientX: 95, clientY: 120 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  pointer(h, 'pointerup');
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  pointer(h, 'pointermove', { clientX: 5 });
+  assert.equal(h.calls.applied.length, 0);
+  pointer(h, 'pointermove', { clientX: 6, clientY: 10 });
+  assert.deepEqual(h.positions.get('card-1'), { x: 112, y: 220 });
+});
+
+for (const cancel of ['escape', 'pointercancel', 'lostpointercapture', 'blur', 'reset', 'destroy']) {
+  test(`${cancel} restores drag origins and selection without persisting or resurrecting the gesture`, () => {
+    const h = createHarness();
+    h.select(['card-2']);
+    pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+    pointer(h, 'pointermove', { clientX: 20 });
+    if (cancel === 'escape') key(h, 'Escape');
+    else if (cancel === 'lostpointercapture') h.viewport.emit(cancel, pointerEvent());
+    else if (cancel === 'blur') h.eventTarget.emit(cancel, {});
+    else if (cancel === 'reset' || cancel === 'destroy') h.controller[cancel]();
+    else pointer(h, cancel);
+    assert.deepEqual(h.positions.get('card-1'), { x: 100, y: 200 });
+    assert.deepEqual(h.selected(), ['card-2']);
+    pointer(h, 'pointermove', { clientX: 50 });
+    pointer(h, 'pointerup');
+    assert.equal(h.calls.drops.length, 0);
+    assert.equal(h.calls.finishes.length, 1);
+    assert.equal(h.calls.finishes[0].cancelled, true);
+    assert.equal(h.viewport.hasPointerCapture(1), false);
+  });
+}
+
+test('Escape restores initial marquee selection even when current rectangle has no hits', () => {
+  const h = createHarness();
+  h.select(['card-2']);
+  pointer(h, 'pointerdown');
+  pointer(h, 'pointermove', { clientX: 50, clientY: 50 });
+  assert.deepEqual(h.selected(), []);
+  assert.equal(key(h, 'Escape').defaultPrevented, true);
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.selected(), ['card-2']);
+  key(h, 'Escape');
+  assert.deepEqual(h.selected(), []);
+});
+
+for (const method of ['space', 'middle', 'touch']) {
+  test(`${method} pans without changing card selection`, () => {
+    const h = createHarness();
+    h.select(['card-2']);
+    if (method === 'space') key(h, 'Space');
+    const options = method === 'touch'
+      ? { pointerType: 'touch' }
+      : { button: method === 'middle' ? 1 : 0, target: cardTarget('card-1') };
+    pointer(h, 'pointerdown', options);
+    pointer(h, 'pointermove', { clientX: 20, clientY: 15 });
+    pointer(h, 'pointerup', options);
+    assert.deepEqual(h.camera(), { x: 20, y: 15, scale: 1 });
+    assert.deepEqual(h.selected(), ['card-2']);
+    assert.equal(h.calls.panCommits, 1);
+    assert.equal(h.calls.drops.length, 0);
+    h.controller.handleKeyUp({ code: 'Space' });
+    assert.equal(h.viewport.classList.contains('is-pan-ready'), false);
+  });
+}
+
+test('Escape rolls back camera pan without committing; blur releases Space', () => {
+  const h = createHarness();
+  key(h, 'Space');
+  pointer(h, 'pointerdown');
+  pointer(h, 'pointermove', { clientX: 20 });
+  key(h, 'Escape');
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.camera(), { x: 0, y: 0, scale: 1 });
+  assert.equal(h.calls.panCommits, 0);
+  h.eventTarget.emit('blur', {});
+  assert.equal(h.viewport.classList.contains('is-panning'), false);
+  assert.equal(h.viewport.classList.contains('is-pan-ready'), false);
+});
+
+for (const modifier of ['ctrlKey', 'metaKey']) {
+  test(`${modifier}+A works from empty selection and ignores vector anchors`, () => {
+    const h = createHarness();
+    assert.equal(key(h, 'KeyA', { [modifier]: true }).defaultPrevented, true);
+    assert.deepEqual(h.selected(), ['card-1', 'card-2']);
+  });
+}
+
+test('keyboard shortcuts do not capture editors, buttons, blocked overlays or inactive views', () => {
+  const editable = { closest: () => ({}) };
+  for (const options of [
+    { isBlocked: () => true },
+    { canHandleKeyboard: () => false },
+  ]) {
+    const h = createHarness(options);
+    assert.equal(key(h, 'Space').defaultPrevented, false);
+    assert.equal(key(h, 'KeyA', { ctrlKey: true }).defaultPrevented, false);
+    assert.deepEqual(h.selected(), []);
+  }
+  const h = createHarness();
+  assert.equal(key(h, 'KeyA', { ctrlKey: true, target: editable }).defaultPrevented, false);
+  assert.equal(key(h, 'Space', { target: editable }).defaultPrevented, false);
+  const structured = createHarness({ canSelect: () => false });
+  assert.equal(key(structured, 'KeyA', { ctrlKey: true }).defaultPrevented, false);
+});
+
+test('secondary pointers cannot move or finish another pointer gesture', () => {
+  const h = createHarness();
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  pointer(h, 'pointermove', { pointerId: 2, clientX: 30 });
+  pointer(h, 'pointerup', { pointerId: 2 });
+  assert.equal(h.calls.applied.length, 0);
+  pointer(h, 'pointermove', { clientX: 10 });
+  pointer(h, 'pointerup');
+  assert.equal(h.calls.drops.length, 1);
+});
+
+test('becoming blocked cancels an active drag and suppresses zoom during gestures', () => {
+  let blocked = false;
+  const h = createHarness({ isBlocked: () => blocked });
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  pointer(h, 'pointermove', { clientX: 10 });
+  h.viewport.emit('wheel', { ...pointerEvent({ ctrlKey: true }), deltaY: 20 });
+  assert.equal(h.calls.zooms.length, 0);
+  blocked = true;
+  pointer(h, 'pointerup');
+  assert.deepEqual(h.positions.get('card-1'), { x: 100, y: 200 });
+  assert.equal(h.calls.drops.length, 0);
+});
+
+test('Shift dragging a vector handle moves all islands without toggling selection', () => {
+  const h = createHarness({
+    hitTestVectorHandle: () => ({
+      vectorItemId: 'vector-1',
+      islandMemberIds: ['card-1'],
+      allMemberIds: ['vector-1', 'card-1', 'card-2'],
+    }),
+  });
+  h.select(['card-1']);
+  pointer(h, 'pointerdown', { shiftKey: true });
+  pointer(h, 'pointermove', { clientX: 10 });
+  pointer(h, 'pointerup');
+  assert.equal(h.calls.drops[0].changes.length, 3);
+  assert.deepEqual(h.selected(), ['card-1']);
 });

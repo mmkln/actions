@@ -1,4 +1,9 @@
-import { selectionRectangle } from './selection.js';
+import {
+  createCanvasSelection,
+  selectionForItemClick,
+  selectionForItemDrag,
+  selectionRectangle,
+} from './selection.js';
 
 const DRAG_THRESHOLD_PX = 6;
 const EDITABLE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"]';
@@ -7,19 +12,17 @@ function closest(target, selector) {
   return target?.closest?.(selector) ?? null;
 }
 
-function distanceFromStart(gesture, event) {
-  return Math.hypot(
-    event.clientX - gesture.startClient.x,
-    event.clientY - gesture.startClient.y,
-  );
-}
-
 export function createCanvasInteractionController({
   viewport,
   eventTarget = globalThis.window,
   clientToWorld,
-  hitTestVector,
+  hitTestVectorHandle,
   isBlocked = () => false,
+  canSelect = () => true,
+  canHandleKeyboard = () => true,
+  getSelection,
+  onSelectionChange,
+  getSelectableIds,
   getCardDragDescriptor,
   getVectorDragDescriptor,
   getItemPosition,
@@ -30,255 +33,293 @@ export function createCanvasInteractionController({
   onItemCancel = null,
   onItemFinish = null,
   onItemClick = null,
+  onInteractionReset = null,
+  getCamera = () => null,
   onPanBy,
   onPanCommit,
+  onPanCancel = null,
   onMarqueeStart,
   onMarqueeMove,
   onMarqueeFinish,
-  onSelectionToggle,
   onVectorHover = null,
   onWheelZoom,
 }) {
   let gesture = null;
   let hoveredVectorId = null;
+  let spacePressed = false;
 
   function setVectorHover(vectorId) {
     if (vectorId === hoveredVectorId) return;
     hoveredVectorId = vectorId;
+    if (vectorId) viewport.classList.add('is-vector-handle-hovered');
+    else viewport.classList.remove('is-vector-handle-hovered');
     onVectorHover?.(vectorId);
   }
 
-  function beginItemGesture(event, descriptor) {
-    if (!descriptor?.movingIds?.length) return false;
-    const origins = new Map(
-      descriptor.movingIds
-        .map((itemId) => [itemId, getItemPosition(itemId)])
-        .filter(([, position]) => position),
-    );
-    if (!origins.size) return false;
+  function setSpacePressed(pressed) {
+    spacePressed = pressed;
+    if (pressed) viewport.classList.add('is-pan-ready');
+    else viewport.classList.remove('is-pan-ready');
+  }
 
+  function startGesture(event, details) {
     gesture = {
-      type: 'items',
       pointerId: event.pointerId,
+      button: event.button,
       startClient: { x: event.clientX, y: event.clientY },
       startWorld: clientToWorld({ x: event.clientX, y: event.clientY }),
-      descriptor,
-      origins,
-      dragging: false,
+      additive: Boolean(event.shiftKey),
+      modified: Boolean(event.shiftKey || event.ctrlKey || event.metaKey || event.altKey),
+      ...details,
     };
+    viewport.focus?.({ preventScroll: true });
+    viewport.setPointerCapture?.(event.pointerId);
     event.preventDefault();
-    return true;
   }
 
   function beginPan(event) {
-    gesture = {
+    onInteractionReset?.();
+    startGesture(event, {
       type: 'pan',
-      pointerId: event.pointerId,
       lastClient: { x: event.clientX, y: event.clientY },
-    };
+      camera: getCamera(),
+    });
     viewport.classList.add('is-panning');
-    event.preventDefault();
-  }
-
-  function beginMarquee(event, cardId) {
-    gesture = {
-      type: 'marquee',
-      pointerId: event.pointerId,
-      phase: 'pending',
-      cardId,
-      startClient: { x: event.clientX, y: event.clientY },
-      startWorld: clientToWorld({ x: event.clientX, y: event.clientY }),
-      additive: event.shiftKey || event.ctrlKey || event.metaKey,
-      context: null,
-    };
-    event.preventDefault();
   }
 
   function handlePointerDown(event) {
     if (gesture || isBlocked() || closest(event.target, EDITABLE_SELECTOR)) return;
-
-    const cardElement = closest(event.target, '.canvas-card-position');
-    const cardId = cardElement?.dataset.itemId ?? null;
-
-    if (event.button === 2 && event.pointerType === 'mouse') {
-      beginMarquee(event, cardId);
+    if (event.button === 1 || (event.button === 0 && spacePressed)) {
+      beginPan(event);
       return;
     }
     if (event.button !== 0) return;
 
+    const cardId = closest(event.target, '.canvas-card-position')?.dataset.itemId;
     if (cardId) {
-      beginItemGesture(event, getCardDragDescriptor(cardId, event));
+      if (!canSelect()) return;
+      startGesture(event, {
+        type: 'items', cardId, dragging: false,
+        previousSelection: createCanvasSelection(getSelection().selectedIds),
+      });
       return;
     }
 
-    const worldPoint = clientToWorld({ x: event.clientX, y: event.clientY });
-    const vectorHit = hitTestVector(worldPoint);
-    if (vectorHit) {
-      beginItemGesture(event, getVectorDragDescriptor(vectorHit, event));
+    const hit = hitTestVectorHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
+    if (hit && canSelect()) {
+      startGesture(event, { type: 'items', vectorHit: hit, dragging: false });
       return;
     }
 
-    beginPan(event);
+    // Touch and structured layouts retain their background pan gesture.
+    if (event.pointerType === 'touch' || !canSelect()) {
+      beginPan(event);
+      return;
+    }
+    startGesture(event, { type: 'marquee', phase: 'pending', context: null });
+  }
+
+  function passedThreshold(event) {
+    return Math.hypot(
+      event.clientX - gesture.startClient.x,
+      event.clientY - gesture.startClient.y,
+    ) >= DRAG_THRESHOLD_PX;
   }
 
   function moveItems(event) {
     if (!gesture.dragging) {
-      if (distanceFromStart(gesture, event) < DRAG_THRESHOLD_PX) return;
+      if (!passedThreshold(event)) return;
+      onInteractionReset?.();
+      if (gesture.cardId) {
+        onSelectionChange(selectionForItemDrag(getSelection(), gesture.cardId, gesture));
+      }
+      // Resolve the moving group only after updating selection.
+      const descriptor = gesture.cardId
+        ? getCardDragDescriptor(gesture.cardId)
+        : getVectorDragDescriptor(gesture.vectorHit, { shiftKey: gesture.additive });
+      const origins = new Map((descriptor?.movingIds ?? [])
+        .map((id) => [id, getItemPosition(id)])
+        .filter(([, position]) => position));
+      if (!origins.size) {
+        cancelActiveGesture();
+        return;
+      }
+      gesture.descriptor = descriptor;
+      gesture.origins = origins;
       gesture.dragging = true;
-      onItemDragStart?.(gesture.descriptor);
+      onItemDragStart?.(descriptor);
     }
-
     const pointer = clientToWorld({ x: event.clientX, y: event.clientY });
-    const delta = {
-      x: pointer.x - gesture.startWorld.x,
-      y: pointer.y - gesture.startWorld.y,
-    };
+    const delta = { x: pointer.x - gesture.startWorld.x, y: pointer.y - gesture.startWorld.y };
     const positions = [...gesture.origins].map(([itemId, origin]) => ({
-      itemId,
-      x: origin.x + delta.x,
-      y: origin.y + delta.y,
+      itemId, x: origin.x + delta.x, y: origin.y + delta.y,
     }));
     applyItemPositions(positions, gesture.descriptor);
     onItemDragMove?.(gesture.descriptor, positions);
   }
 
-  function movePan(event) {
-    const dx = event.clientX - gesture.lastClient.x;
-    const dy = event.clientY - gesture.lastClient.y;
-    gesture.lastClient = { x: event.clientX, y: event.clientY };
-    onPanBy(dx, dy);
-  }
-
   function moveMarquee(event) {
     if (gesture.phase === 'pending') {
-      if (distanceFromStart(gesture, event) < DRAG_THRESHOLD_PX) return;
-      if (gesture.cardId) {
-        gesture = null;
-        return;
-      }
+      if (!passedThreshold(event)) return;
+      onInteractionReset?.();
       gesture.phase = 'active';
-      gesture.context = onMarqueeStart({
-        additive: gesture.additive,
-        startWorld: gesture.startWorld,
-      });
+      gesture.context = onMarqueeStart({ additive: gesture.additive, startWorld: gesture.startWorld });
     }
-
-    const rectangle = selectionRectangle(
+    onMarqueeMove(selectionRectangle(
       gesture.startWorld,
       clientToWorld({ x: event.clientX, y: event.clientY }),
-    );
-    onMarqueeMove(rectangle, gesture.context);
+    ), gesture.context);
   }
 
   function handlePointerMove(event) {
-    if (gesture && event.pointerId === gesture.pointerId) {
+    if (gesture) {
+      if (event.pointerId !== gesture.pointerId) return;
+      if (isBlocked()) { cancelActiveGesture(); return; }
       if (gesture.type === 'items') moveItems(event);
-      else if (gesture.type === 'pan') movePan(event);
       else if (gesture.type === 'marquee') moveMarquee(event);
+      else {
+        onPanBy(event.clientX - gesture.lastClient.x, event.clientY - gesture.lastClient.y);
+        gesture.lastClient = { x: event.clientX, y: event.clientY };
+      }
       return;
     }
-
-    if (gesture || closest(event.target, '.canvas-card-position, button, input, textarea, select, a')) {
+    if (isBlocked() || closest(event.target, '.canvas-card-position, ' + EDITABLE_SELECTOR)) {
       setVectorHover(null);
       return;
     }
-    const hit = hitTestVector(clientToWorld({
-      x: event.clientX,
-      y: event.clientY,
-    }));
+    const hit = hitTestVectorHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
     setVectorHover(hit?.vectorItemId ?? null);
   }
 
-  function finishItems(event, cancelled) {
-    const current = gesture;
+  function finishItems(current, event, cancelled) {
     if (cancelled) {
-      const positions = [...current.origins].map(([itemId, origin]) => ({
-        itemId,
-        ...origin,
-      }));
-      applyItemPositions(positions, current.descriptor);
-      onItemCancel?.(current.descriptor, positions);
+      if (current.origins) {
+        const positions = [...current.origins].map(([itemId, position]) => ({ itemId, ...position }));
+        applyItemPositions(positions, current.descriptor);
+        onItemCancel?.(current.descriptor, positions);
+      }
+      if (current.previousSelection) onSelectionChange(current.previousSelection);
     } else if (current.dragging) {
-      const changes = current.descriptor.movingIds.map((itemId) => {
+      const changes = [...current.origins.keys()].map((itemId) => {
         const position = getItemPosition(itemId);
-        return {
-          itemId,
-          x: Math.round(position.x),
-          y: Math.round(position.y),
-        };
+        return { itemId, x: Math.round(position.x), y: Math.round(position.y) };
       });
       applyItemPositions(changes, current.descriptor);
       onItemDrop?.(current.descriptor, changes);
-    } else if (current.descriptor.clickItemId) {
-      onItemClick?.(current.descriptor.clickItemId, event.timeStamp);
+    } else {
+      if (current.cardId) {
+        onSelectionChange(selectionForItemClick(getSelection(), current.cardId, current));
+      }
+      if (current.modified) onInteractionReset?.();
+      else onItemClick?.(current.cardId ?? current.vectorHit.vectorItemId, event.timeStamp);
     }
-    onItemFinish?.(current.descriptor, {
-      cancelled,
-      dragged: current.dragging,
-    });
-  }
-
-  function finishPan() {
-    viewport.classList.remove('is-panning');
-    onPanCommit();
-  }
-
-  function finishMarquee(cancelled) {
-    if (gesture.phase === 'active') {
-      onMarqueeFinish(gesture.context, { cancelled });
-    } else if (!cancelled && gesture.cardId) {
-      onSelectionToggle(gesture.cardId);
+    if (current.descriptor) {
+      onItemFinish?.(current.descriptor, { cancelled, dragged: current.dragging });
     }
   }
 
-  function finishPointer(event, cancelled = false) {
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-    if (gesture.type === 'items') finishItems(event, cancelled);
-    else if (gesture.type === 'pan') finishPan();
-    else if (gesture.type === 'marquee') finishMarquee(cancelled);
+  function finishGesture(event, cancelled) {
+    if (!gesture) return false;
+    const current = gesture;
+    // Clear first: releasePointerCapture/lostpointercapture must not finish twice.
     gesture = null;
+    if (viewport.hasPointerCapture?.(current.pointerId)) {
+      viewport.releasePointerCapture(current.pointerId);
+    }
+    if (cancelled) onInteractionReset?.();
+    if (current.type === 'items') finishItems(current, event, cancelled);
+    else if (current.type === 'pan') {
+      viewport.classList.remove('is-panning');
+      if (cancelled) onPanCancel?.(current.camera);
+      else onPanCommit();
+    } else if (current.phase === 'active') {
+      onMarqueeFinish(current.context, { cancelled });
+    } else if (!cancelled) {
+      onInteractionReset?.();
+      if (!current.additive) onSelectionChange(createCanvasSelection());
+    }
+    return true;
+  }
+
+  function cancelActiveGesture() {
+    return finishGesture(null, true);
   }
 
   function handlePointerUp(event) {
-    finishPointer(event, false);
+    if (gesture?.pointerId !== event.pointerId || gesture.button !== event.button) return;
+    finishGesture(event, isBlocked());
   }
 
   function handlePointerCancel(event) {
-    finishPointer(event, true);
+    if (gesture?.pointerId === event.pointerId) cancelActiveGesture();
   }
 
   function handlePointerLeave() {
     if (!gesture) setVectorHover(null);
   }
 
-  function handleWheel(event) {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
-    onWheelZoom(event.deltaY, { x: event.clientX, y: event.clientY });
+  function handleKeyDown(event) {
+    if (isBlocked() || !canHandleKeyboard(event) || closest(event.target, EDITABLE_SELECTOR)) return false;
+    let handled = false;
+    if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      setSpacePressed(true);
+      handled = true;
+    } else if (event.key === 'Escape') {
+      handled = cancelActiveGesture();
+      if (!handled && canSelect() && getSelection().selectedIds.size) {
+        onInteractionReset?.();
+        onSelectionChange(createCanvasSelection());
+        handled = true;
+      }
+    } else if (
+      !gesture && canSelect() && event.code === 'KeyA'
+      && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+    ) {
+      onInteractionReset?.();
+      onSelectionChange(createCanvasSelection(getSelectableIds()));
+      handled = true;
+    }
+    if (handled) event.preventDefault();
+    return handled;
   }
 
-  function handleContextMenu(event) {
-    if (closest(event.target, EDITABLE_SELECTOR)) return;
+  function handleKeyUp(event) {
+    if (event.code === 'Space') setSpacePressed(false);
+  }
+
+  function reset() {
+    setSpacePressed(false);
+    cancelActiveGesture();
+    setVectorHover(null);
+  }
+
+  function handleWheel(event) {
+    if (!event.ctrlKey || isBlocked()) return;
     event.preventDefault();
+    if (!gesture) onWheelZoom(event.deltaY, { x: event.clientX, y: event.clientY });
   }
 
   viewport.addEventListener('pointerdown', handlePointerDown);
   eventTarget.addEventListener('pointermove', handlePointerMove, true);
   eventTarget.addEventListener('pointerup', handlePointerUp, true);
   eventTarget.addEventListener('pointercancel', handlePointerCancel, true);
+  eventTarget.addEventListener('blur', reset);
+  viewport.addEventListener('lostpointercapture', handlePointerCancel);
   viewport.addEventListener('pointerleave', handlePointerLeave);
   viewport.addEventListener('wheel', handleWheel, { passive: false });
-  viewport.addEventListener('contextmenu', handleContextMenu);
 
   return Object.freeze({
+    handleKeyDown, handleKeyUp, cancelActiveGesture, reset,
     destroy() {
+      reset();
       viewport.removeEventListener('pointerdown', handlePointerDown);
       eventTarget.removeEventListener('pointermove', handlePointerMove, true);
       eventTarget.removeEventListener('pointerup', handlePointerUp, true);
       eventTarget.removeEventListener('pointercancel', handlePointerCancel, true);
+      eventTarget.removeEventListener('blur', reset);
+      viewport.removeEventListener('lostpointercapture', handlePointerCancel);
       viewport.removeEventListener('pointerleave', handlePointerLeave);
       viewport.removeEventListener('wheel', handleWheel);
-      viewport.removeEventListener('contextmenu', handleContextMenu);
     },
   });
 }

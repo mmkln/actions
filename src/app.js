@@ -41,7 +41,6 @@ import {
   createCanvasSelection,
   selectCardsInRectangle,
   setCanvasSelectionIds,
-  toggleCanvasSelectionId,
 } from './canvas/selection.js';
 import { createCanvasViewportController } from './canvas/viewport-controller.js';
 import {
@@ -181,7 +180,7 @@ function shellView() {
           </button>
           <h1 data-structured-view-title>Decomposition</h1>
         </header>
-        <div class="board-viewport" data-canvas-viewport>
+        <div class="board-viewport" data-canvas-viewport tabindex="0" aria-label="Canvas">
           <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
           <div class="canvas-world" data-canvas-world>
             <div class="canvas-selection-marquee" data-canvas-selection-marquee aria-hidden="true" hidden></div>
@@ -399,6 +398,7 @@ export function mountApp(root, {
     catalogApi,
     getContext: resourcePaletteContext,
     onOpen() {
+      interactionController?.reset();
       account.close();
       decompositionWorkspace?.closeStepPicker({ restoreFocus: false });
     },
@@ -427,6 +427,7 @@ export function mountApp(root, {
       decompositionUseCases.addStep(parentId, resource)
     ),
     onOpen() {
+      interactionController?.reset();
       account.close();
       boardWorkspace.closePalette({ restoreFocus: false });
     },
@@ -605,6 +606,7 @@ export function mountApp(root, {
 
   function openEditor(resource) {
     if (!CARD_TYPE_CONFIG[resource.kind]?.editable) return;
+    interactionController?.reset();
     state.resourceEditor = openResourceEditor(resource);
     renderResourceEditor();
     window.requestAnimationFrame(() => {
@@ -734,16 +736,18 @@ export function mountApp(root, {
   }
 
   function getCanvasSelectionCards() {
-    return (canvasPresentation?.items ?? state.canvas?.items ?? []).map((item) => {
-      const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = presentationCardGeometry(item);
-      return {
-        id: item.id,
-        ...presentationPosition(item),
-        width: card?.offsetWidth || geometry.width,
-        height: card?.offsetHeight || geometry.height,
-      };
-    });
+    return (canvasPresentation?.items ?? state.canvas?.items ?? [])
+      .filter(({ kind }) => kind !== CARD_TYPES.VECTOR)
+      .map((item) => {
+        const card = cardElements.get(item.id)?.querySelector('.canvas-card');
+        const geometry = presentationCardGeometry(item);
+        return {
+          id: item.id,
+          ...presentationPosition(item),
+          width: card?.offsetWidth || geometry.width,
+          height: card?.offsetHeight || geometry.height,
+        };
+      });
   }
 
   function renderCanvasSelectionMarquee(rectangle) {
@@ -774,6 +778,7 @@ export function mountApp(root, {
 
     const count = state.canvasSelection.selectedIds.size;
     root.classList.toggle('is-canvas-selection-active', count > 0);
+    root.classList.toggle('is-canvas-multiselection-active', count > 1);
     elements.canvasSelectionToolbar.hidden = count === 0;
     elements.canvasSelectionCount.textContent = `${count} selected`;
     cardElements.forEach((element, itemId) => {
@@ -1028,7 +1033,11 @@ export function mountApp(root, {
 
   function canvasInteractionBlocked() {
     return Boolean(
-      state.saving
+      state.sessionStatus !== 'authenticated'
+      || state.canvasLoading
+      || isUpstreamView()
+      || workspaceController.isOverlayOpen()
+      || state.saving
       || state.connectionEditor
       || state.connectionSaving
       || state.resourceEditor.resource
@@ -1076,12 +1085,8 @@ export function mountApp(root, {
     renderCanvasSelectionUi();
   }
 
-  function toggleCanvasSelection(itemId) {
-    if (isStructuredView()) return;
-    state.canvasSelection = toggleCanvasSelectionId(
-      state.canvasSelection,
-      itemId,
-    );
+  function updateCanvasSelection(selection) {
+    state.canvasSelection = selection;
     renderCanvasSelectionUi();
   }
 
@@ -1613,8 +1618,15 @@ export function mountApp(root, {
   interactionController = createCanvasInteractionController({
     viewport: elements.canvasViewport,
     clientToWorld: (point) => viewportController.clientToWorld(point),
-    hitTestVector: (point) => geometryIndex.hitTestVector(point),
+    hitTestVectorHandle: (point) => geometryIndex.hitTestVectorHandle(point),
     isBlocked: canvasInteractionBlocked,
+    canSelect: () => !isStructuredView(),
+    canHandleKeyboard: () => (
+      elements.accountRoot.querySelector('[data-account-menu]').hidden
+    ),
+    getSelection: () => state.canvasSelection,
+    onSelectionChange: updateCanvasSelection,
+    getSelectableIds: () => getCanvasSelectionCards().map(({ id }) => id),
     getCardDragDescriptor,
     getVectorDragDescriptor,
     getItemPosition: getCanvasItemPosition,
@@ -1622,17 +1634,18 @@ export function mountApp(root, {
     onItemDragStart: startCanvasItemsDrag,
     onItemDragMove: moveCanvasItemsDrag,
     onItemDrop: dropCanvasItems,
-    onItemCancel() {
+    onInteractionReset() {
       previousCardClick = null;
     },
     onItemFinish: finishCanvasItemsDrag,
     onItemClick: handleCanvasItemClick,
+    getCamera: () => viewportController.getCamera(),
     onPanBy: (dx, dy) => viewportController.panBy(dx, dy),
     onPanCommit: () => viewportController.commit(),
+    onPanCancel: (camera) => viewportController.reset(camera, { persist: false }),
     onMarqueeStart: beginCanvasMarquee,
     onMarqueeMove: moveCanvasMarquee,
     onMarqueeFinish: finishCanvasMarquee,
-    onSelectionToggle: toggleCanvasSelection,
     onVectorHover: (vectorItemId) => {
       setGeometryInteraction({ hoveredVectorId: vectorItemId });
     },
@@ -1862,6 +1875,7 @@ export function mountApp(root, {
   }
 
   function setWorkspaceView(view, { replace = false, fit = true } = {}) {
+    interactionController?.reset();
     const enteringStructuredView = (
       [WORKSPACE_VIEW_MODES.DECOMPOSITION, WORKSPACE_VIEW_MODES.SEQUENCE]
         .includes(view.mode)
@@ -2130,6 +2144,7 @@ export function mountApp(root, {
     if (state.sessionStatus !== 'authenticated') {
       return;
     }
+    interactionController?.reset();
     state.canvasLoading = true;
     state.connectionEditor = null;
     connectionUpdates.clear();
@@ -2236,6 +2251,7 @@ export function mountApp(root, {
   });
 
   async function handleSignOut() {
+    interactionController?.reset();
     await authSession.signOut();
     boardWorkspace.reset();
     decompositionWorkspace.reset();
@@ -2297,32 +2313,7 @@ export function mountApp(root, {
     const typing = event.target instanceof Element
       && Boolean(event.target.closest('input, textarea, [contenteditable="true"]'));
     const resourceDialogOpen = workspaceController.isOverlayOpen();
-    if (
-      !resourceDialogOpen
-      && state.canvasSelection.selectedIds.size > 0
-      && !typing
-      && (event.metaKey || event.ctrlKey)
-      && !event.altKey
-      && event.code === 'KeyA'
-    ) {
-      event.preventDefault();
-      state.canvasSelection = setCanvasSelectionIds(
-        state.canvasSelection,
-        (state.canvas?.items ?? []).map(({ id }) => id),
-      );
-      renderCanvasSelectionUi();
-      return;
-    }
-    if (
-      !resourceDialogOpen
-      && state.canvasSelection.selectedIds.size > 0
-      && !typing
-      && event.key === 'Escape'
-    ) {
-      event.preventDefault();
-      clearCanvasSelection();
-      return;
-    }
+    if (interactionController.handleKeyDown(event)) return;
     if (!typing && workspaceController.handleKeyDown(event)) return;
     if (event.key === 'Escape') {
       if (resourceDialogOpen) return;
@@ -2330,6 +2321,8 @@ export function mountApp(root, {
       account.focusTrigger();
     }
   });
+
+  document.addEventListener('keyup', (event) => interactionController.handleKeyUp(event));
 
   elements.canvasSelectionClear.addEventListener('click', clearCanvasSelection);
   elements.canvasSelectionDone.addEventListener('click', clearCanvasSelection);
@@ -2343,6 +2336,7 @@ export function mountApp(root, {
   setMinimapCollapsed(initialMinimapCollapsed(), { persist: false });
 
   window.addEventListener('popstate', () => {
+    interactionController?.reset();
     const previousMode = state.workspaceView.mode;
     state.workspaceView = parseWorkspaceView(window.location);
     clearCanvasSelection();

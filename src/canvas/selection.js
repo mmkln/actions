@@ -31,6 +31,20 @@ export function toggleCanvasSelectionId(selection, itemId) {
   };
 }
 
+export function selectionForItemClick(selection, itemId, { additive = false } = {}) {
+  return additive
+    ? toggleCanvasSelectionId(selection, itemId)
+    : setCanvasSelectionIds(selection, [itemId]);
+}
+
+export function selectionForItemDrag(selection, itemId, { additive = false } = {}) {
+  if (selection.selectedIds.has(itemId)) return selection;
+  return setCanvasSelectionIds(
+    selection,
+    additive ? [...selection.selectedIds, itemId] : [itemId],
+  );
+}
+
 export function selectionRectangle(start, end) {
   if (!finitePoint(start) || !finitePoint(end)) return null;
   return {

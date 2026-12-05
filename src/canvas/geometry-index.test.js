@@ -56,3 +56,13 @@ test('an empty vector always resolves to its own canvas item', () => {
     ['vector'],
   );
 });
+
+test('only vector labels start dragging, while the entire body remains a drop target', () => {
+  const index = createGeometryIndex();
+  index.setScene({ regions: [region()], edges: [] });
+  assert.equal(index.hitTestVectorHandle({ x: 50, y: 0 }).vectorItemId, 'vector');
+  assert.equal(index.hitTestVectorHandle({ x: 50, y: 50 }), null);
+  assert.equal(index.hitTestVector({ x: 50, y: 50 }).vectorItemId, 'vector');
+  index.setScene({ regions: [region({ isEmpty: true })], edges: [] });
+  assert.deepEqual(index.hitTestVectorHandle({ x: 50, y: 0 }).islandMemberIds, ['vector']);
+});

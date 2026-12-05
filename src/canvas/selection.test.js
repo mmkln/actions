@@ -6,6 +6,8 @@ import {
   createCanvasSelection,
   selectCardsInRectangle,
   selectionRectangle,
+  selectionForItemClick,
+  selectionForItemDrag,
   setCanvasSelectionIds,
   toggleCanvasSelectionId,
   translateSelectionOrigins,
@@ -16,6 +18,17 @@ test('normalizes a selection rectangle dragged in any direction', () => {
     selectionRectangle({ x: 180, y: 120 }, { x: 20, y: 35 }),
     { left: 20, top: 35, right: 180, bottom: 120 },
   );
+});
+
+test('click and drag policies keep group dragging distinct from single selection', () => {
+  const selection = createCanvasSelection(['a', 'b']);
+  assert.deepEqual([...selectionForItemClick(selection, 'a').selectedIds], ['a']);
+  assert.deepEqual([...selectionForItemClick(selection, 'a', { additive: true }).selectedIds], ['b']);
+  assert.equal(selectionForItemDrag(selection, 'a'), selection);
+  assert.equal(selectionForItemDrag(selection, 'a', { additive: true }), selection);
+  assert.deepEqual([...selectionForItemDrag(selection, 'c').selectedIds], ['c']);
+  assert.deepEqual([...selectionForItemDrag(selection, 'c', { additive: true }).selectedIds], ['a', 'b', 'c']);
+  assert.deepEqual([...selection.selectedIds], ['a', 'b']);
 });
 
 test('selects cards that partially intersect the rectangle', () => {

@@ -26,6 +26,16 @@ Set `VITE_ACTIONS_AUTH_MODE=dev` only when the backend has
 `ENABLE_DEV_AUTH=true` and an isolated passwordless development session is
 explicitly wanted.
 
+## Canvas controls
+
+- Left-click a card to select it; Shift-click adds or removes it from the selection.
+- Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
+- Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
+- Hold Space and drag, or drag with the middle mouse button, to pan. Touch and structured views retain background panning.
+- Ctrl/Cmd+A selects board cards; Escape cancels the current gesture or clears the selection.
+- Drag a vector by its label (Shift-drag moves all its islands). Its interior remains available for rectangle selection and card drops.
+- Double-click an editable card to edit it. Right-click is not a selection gesture.
+
 ## Deployment
 
 The frontend uses `http://127.0.0.1:8002/api/v1` on `localhost` and

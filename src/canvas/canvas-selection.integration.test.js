@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { Window } from 'happy-dom';
+
+import { mountApp } from '../app.js';
+
+// Exercise the real app wiring with isolated DOM, resources and persistence.
+// Canvas drawing itself is covered by geometry renderer tests.
+async function mountCanvas(t) {
+  const browser = new Window({ url: 'http://localhost/' });
+  const frames = new Map();
+  let frameId = 0;
+  browser.requestAnimationFrame = (callback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  };
+  browser.cancelAnimationFrame = (id) => frames.delete(id);
+  const context = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+  browser.HTMLCanvasElement.prototype.getContext = () => context;
+  const values = {
+    window: browser,
+    document: browser.document,
+    navigator: browser.navigator,
+    Element: browser.Element,
+    AbortController: browser.AbortController,
+    ResizeObserver: browser.ResizeObserver,
+    localStorage: browser.localStorage,
+    getComputedStyle: browser.getComputedStyle.bind(browser),
+    requestAnimationFrame: browser.requestAnimationFrame,
+    cancelAnimationFrame: browser.cancelAnimationFrame,
+    Path2D: class { rect() {} },
+  };
+  const previous = new Map(Object.keys(values).map((name) => [
+    name, Object.getOwnPropertyDescriptor(globalThis, name),
+  ]));
+  for (const [name, value] of Object.entries(values)) {
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  }
+  t.after(async () => {
+    await browser.happyDOM.abort();
+    browser.close();
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
+
+  const root = browser.document.createElement('div');
+  browser.document.body.append(root);
+  const styles = browser.document.createElement('style');
+  styles.textContent = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  browser.document.head.append(styles);
+  const items = [
+    { id: 'a', kind: 'action', resource_id: 'resource-a', x: 100, y: 200 },
+    { id: 'b', kind: 'thought', resource_id: 'resource-b', x: 500, y: 200 },
+    { id: 'v', kind: 'vector', resource_id: 'resource-v', x: 900, y: 500 },
+  ];
+  const writes = [];
+  mountApp(root, {
+    api: {
+      getCanvas: async () => ({ id: 'board', revision: 1, items: structuredClone(items), connections: [] }),
+      updateLayout: async (payload) => {
+        writes.push(payload);
+        return { revision: writes.length + 1 };
+      },
+    },
+    catalogApi: {
+      resolve: async (references) => ({
+        results: references.map((reference) => ({ ...reference, title: reference.resource_id, version: 1 })),
+      }),
+      search: async () => ({ results: [], unavailable_sources: [] }),
+    },
+    upstreamApi: { list: async () => ({ results: [] }) },
+    authSession: {
+      restore: async () => ({ status: 'authenticated', user: { id: 'test', email: 'test@example.com' } }),
+    },
+    themeController: { subscribe(callback) { callback({ mode: 'dark' }); return () => {}; } },
+  });
+
+  async function flush() {
+    for (let turn = 0; turn < 8; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(performance.now()));
+    }
+  }
+  await flush();
+  const viewport = root.querySelector('[data-canvas-viewport]');
+  const card = (id) => root.querySelector(`.canvas-card-position[data-item-id="${id}"]`);
+  const selected = () => [...root.querySelectorAll('.is-canvas-selected')].map((element) => element.dataset.itemId);
+  const marquee = root.querySelector('[data-canvas-selection-marquee]');
+  const world = root.querySelector('[data-canvas-world]');
+  function pointer(type, target = viewport, options = {}) {
+    const event = new browser.PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0,
+      clientX: 0, clientY: 0, ...options,
+    });
+    target.dispatchEvent(event);
+  }
+  function click(id, options = {}) {
+    const target = id ? card(id).querySelector('.canvas-card') : viewport;
+    pointer('pointerdown', target, options);
+    pointer('pointerup', target, options);
+  }
+  function key(code, options = {}, target = browser.document.activeElement) {
+    const event = new browser.KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, code, key: code === 'Space' ? ' ' : code, ...options,
+    });
+    target.dispatchEvent(event);
+    return event;
+  }
+  assert.equal(card('a').textContent.includes('resource-a'), true);
+  return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes };
+}
+
+test('real app: marquee selects, selected DOM cards move together and persist on drop only', async (t) => {
+  const h = await mountCanvas(t);
+  h.pointer('pointerdown');
+  h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
+  assert.deepEqual(h.selected(), ['a', 'b']);
+  assert.equal(h.marquee.hidden, false);
+  assert.equal(h.marquee.style.width, '550px');
+  h.pointer('pointerup');
+  assert.equal(h.marquee.hidden, true);
+
+  h.pointer('pointerdown', h.card('a').querySelector('.canvas-card'));
+  h.pointer('pointermove', h.viewport, { clientX: 20, clientY: 10 });
+  await h.flush();
+  assert.equal(h.card('a').style.transform, 'translate3d(120px, 210px, 0)');
+  assert.equal(h.card('b').style.transform, 'translate3d(520px, 210px, 0)');
+  assert.equal(h.writes.length, 0);
+  h.pointer('pointerup');
+  await h.flush();
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].changes.length, 2);
+  assert.deepEqual(h.selected(), ['a', 'b']);
+});
+
+test('real app: Escape restores marquee and drag; Ctrl+A excludes invisible vector anchors', async (t) => {
+  const h = await mountCanvas(t);
+  h.click('a');
+  h.pointer('pointerdown');
+  h.pointer('pointermove', h.viewport, { clientX: 50, clientY: 50 });
+  assert.deepEqual(h.selected(), []);
+  h.key('Escape');
+  assert.deepEqual(h.selected(), ['a']);
+  assert.equal(h.marquee.hidden, true);
+  h.pointer('pointerup');
+
+  h.pointer('pointerdown', h.card('b').querySelector('.canvas-card'));
+  h.pointer('pointermove', h.viewport, { clientX: 20 });
+  h.key('Escape');
+  h.pointer('pointerup');
+  await h.flush();
+  assert.equal(h.card('b').style.transform, 'translate3d(500px, 200px, 0)');
+  assert.deepEqual(h.selected(), ['a']);
+  assert.equal(h.writes.length, 0);
+  h.key('Escape');
+  assert.deepEqual(h.selected(), []);
+  h.key('KeyA', { ctrlKey: true });
+  assert.deepEqual(h.selected(), ['a', 'b']);
+});
+
+test('real app: single selection keeps card controls; Shift selection cannot open the editor', async (t) => {
+  const h = await mountCanvas(t);
+  h.click('a');
+  assert.equal(h.root.classList.contains('is-canvas-multiselection-active'), false);
+  const remove = h.card('a').querySelector('.canvas-card-remove');
+  remove.focus();
+  assert.notEqual(h.browser.getComputedStyle(remove).pointerEvents, 'none');
+  h.click('a', { shiftKey: true });
+  assert.deepEqual(h.selected(), []);
+  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+  h.click('a');
+  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+  h.click('a');
+  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, false);
+  const input = h.root.querySelector('[data-resource-editor-input]');
+  assert.equal(h.key('KeyA', { ctrlKey: true }, input).defaultPrevented, false);
+  assert.deepEqual(h.selected(), ['a']);
+  h.key('Escape');
+  h.click('b', { shiftKey: true });
+  assert.equal(h.root.classList.contains('is-canvas-multiselection-active'), true);
+  remove.focus();
+  assert.equal(h.browser.getComputedStyle(remove).pointerEvents, 'none');
+});
+
+test('real app: Space pans over cards and Escape rolls back the camera', async (t) => {
+  const h = await mountCanvas(t);
+  h.viewport.focus();
+  const initialCamera = h.world.style.transform;
+  h.key('Space');
+  h.pointer('pointerdown', h.card('a').querySelector('.canvas-card'));
+  h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
+  assert.notEqual(h.world.style.transform, initialCamera);
+  assert.deepEqual(h.selected(), []);
+  h.key('Escape');
+  h.pointer('pointerup');
+  assert.equal(h.world.style.transform, initialCamera);
+  assert.equal(h.writes.length, 0);
+  h.browser.document.dispatchEvent(new h.browser.KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
+  assert.equal(h.viewport.classList.contains('is-pan-ready'), false);
+});
+
+test('real app: switching workspace cancels pending layout changes before replacing the view', async (t) => {
+  const h = await mountCanvas(t);
+  h.pointer('pointerdown', h.card('a').querySelector('.canvas-card'));
+  h.pointer('pointermove', h.viewport, { clientX: 40 });
+  h.card('a').querySelector('[data-card-open]').click();
+  h.pointer('pointerup');
+  await h.flush();
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.selected(), []);
+  assert.equal(h.root.classList.contains('is-decomposition-view'), true);
+  assert.equal(h.key('KeyA', { ctrlKey: true }).defaultPrevented, false);
+});

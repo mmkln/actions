@@ -16,14 +16,14 @@ export function createGeometryIndex() {
     scene = nextScene ?? { regions: [], edges: [] };
   }
 
-  function hitTestVector(point, { excludeVectorItemId = null } = {}) {
+  function findVector(point, { excludeVectorItemId = null, handleOnly = false } = {}) {
     for (const region of [...scene.regions].reverse()) {
       if (region.vectorItemId === excludeVectorItemId) continue;
 
       for (let index = region.islands.length - 1; index >= 0; index -= 1) {
         const island = region.islands[index];
         if (
-          !regionContainsPoint(island, point)
+          (handleOnly || !regionContainsPoint(island, point))
           && !labelContainsPoint(island.label, point)
         ) continue;
 
@@ -42,6 +42,14 @@ export function createGeometryIndex() {
     return null;
   }
 
+  function hitTestVector(point, options) {
+    return findVector(point, options);
+  }
+
+  function hitTestVectorHandle(point) {
+    return findVector(point, { handleOnly: true });
+  }
+
   function getBounds() {
     const islands = scene.regions.flatMap(({ islands: regionIslands }) => (
       regionIslands
@@ -55,5 +63,5 @@ export function createGeometryIndex() {
     };
   }
 
-  return Object.freeze({ setScene, hitTestVector, getBounds });
+  return Object.freeze({ setScene, hitTestVector, hitTestVectorHandle, getBounds });
 }

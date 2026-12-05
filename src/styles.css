@@ -1010,7 +1010,7 @@ button:disabled {
   z-index: 2;
   inset: 0;
   overflow: hidden;
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1032,7 +1032,14 @@ button:disabled {
   background-size: var(--canvas-grid-size, 24px) var(--canvas-grid-size, 24px);
 }
 
-.board-viewport.is-panning {
+.board-viewport.is-pan-ready,
+.board-viewport.is-pan-ready .canvas-card,
+.board-viewport.is-vector-handle-hovered {
+  cursor: grab;
+}
+
+.board-viewport.is-panning,
+.board-viewport.is-panning .canvas-card {
   cursor: grabbing;
 }
 
@@ -1698,7 +1705,8 @@ button.sequence-card__status:focus-visible {
 }
 
 .canvas-card-position:hover .canvas-card-remove,
-.canvas-card-position:focus-within .canvas-card-remove {
+.canvas-card-position:focus-within .canvas-card-remove,
+.canvas-card-position.is-canvas-selected .canvas-card-remove {
   opacity: 1;
   pointer-events: auto;
 }
@@ -2029,6 +2037,7 @@ button.sequence-card__status:focus-visible {
 
 .canvas-card-position:hover .connection-button,
 .canvas-card-position:focus-within .connection-button,
+.canvas-card-position.is-canvas-selected .connection-button,
 .is-connection-editing .connection-button {
   opacity: 1;
   pointer-events: auto;
@@ -4315,7 +4324,7 @@ button.sequence-card__status:focus-visible {
     var(--shadow-card-dragging);
 }
 
-.canvas-card-position.is-canvas-selected::after {
+.is-canvas-multiselection-active .canvas-card-position.is-canvas-selected::after {
   content: "✓";
   position: absolute;
   z-index: 5;
@@ -4335,10 +4344,8 @@ button.sequence-card__status:focus-visible {
   line-height: 1;
 }
 
-.is-canvas-selection-active :is(
-  .connection-button,
-  .canvas-card-remove
-) {
+.is-canvas-multiselection-active .canvas-card-position .connection-button,
+.is-canvas-multiselection-active .canvas-card-position .canvas-card-remove {
   opacity: 0;
   pointer-events: none;
 }

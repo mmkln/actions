@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
@@ -91,3 +92,24 @@ test('unknown kinds are displayed honestly without silently selecting thought', 
   assert.ok(h.options.every((option) => option.getAttribute('aria-selected') === 'false'));
   assert.deepEqual(h.changes, []);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`${theme} picker uses the mockup's rectangular trigger, two columns and solid selection`, (t) => {
+    const h = mount(t);
+    const { document } = h.browser;
+    document.documentElement.dataset.theme = theme;
+    const style = document.createElement('style');
+    style.textContent = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    document.head.append(style);
+    h.trigger.click();
+    const css = (element) => h.browser.getComputedStyle(element);
+    assert.equal(css(h.trigger).borderRadius, '13px');
+    assert.equal(css(h.trigger).minHeight, '44px');
+    assert.equal(css(h.trigger.querySelector('.icon')).width, '24px');
+    assert.equal(css(h.trigger.querySelector('.icon')).color, theme === 'dark' ? '#b49bd0' : '#7145a0');
+    assert.equal(css(h.root.querySelector('[role="listbox"]')).gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
+    assert.equal(css(h.options[4]).backgroundColor, theme === 'dark' ? '#6b517c' : '#e5d7ee');
+    assert.equal(css(h.root.querySelector('.thought-kind-picker__menu')).backgroundColor,
+      theme === 'dark' ? '#302735' : '#fffaf7');
+  });
+}

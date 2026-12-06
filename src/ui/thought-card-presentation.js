@@ -1,4 +1,5 @@
 import { normalizeThoughtKind } from '../domain/thought-kinds.js';
+import { resourceLink } from '../domain/resource-link.js';
 
 // Shared by the DOM renderer and pre-render canvas geometry estimates.
 export const THOUGHT_CARD_LAYOUT = Object.freeze({
@@ -9,12 +10,16 @@ export const THOUGHT_CARD_LAYOUT = Object.freeze({
   paddingTop: 18,
   paddingBottom: 19,
   borderWidth: 1,
-  borderRadius: 12,
+  borderRadius: 16,
   iconSize: 24,
   columnGap: 14,
   fontSize: 20,
   lineHeight: 26,
   maxLines: 4,
+  linkDomainFontSize: 13,
+  linkDomainLineHeight: 18,
+  linkDomainGap: 6,
+  linkActionInset: 18,
 });
 
 const SERIF = '"Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif';
@@ -26,8 +31,8 @@ const variants = Object.freeze({
   question: { label: 'Question', icon: 'question', fontWeight: 600 },
   hypothesis: { label: 'Hypothesis', icon: 'flask' },
   quote: { label: 'Quote', icon: 'quote', fontFamily: SERIF, fontStyle: 'italic' },
-  link: { label: 'Link', icon: 'link' },
-  research_result: { label: 'Research result', icon: 'chart', fontWeight: 600, markerHeight: 2, markerGap: 8 },
+  link: { label: 'Link', icon: 'link', contentInset: 18 },
+  research_result: { label: 'Research result', icon: 'chart', fontWeight: 600, contentInset: 18, markerHeight: 2, markerGap: 8 },
 });
 
 export function thoughtCardPresentation(value) {
@@ -43,6 +48,14 @@ export function thoughtCardPresentation(value) {
     markerGap: 0,
     characterWidth: variant.fontFamily === SERIF ? 10.4 : 10.6,
     ...variant,
+  };
+}
+
+export function thoughtCardContent(title, knowledgeKind, link) {
+  const resolvedLink = normalizeThoughtKind(knowledgeKind) === 'link' ? resourceLink(link) : null;
+  return {
+    text: thoughtCardText(title || resolvedLink?.title || '', knowledgeKind),
+    link: resolvedLink,
   };
 }
 

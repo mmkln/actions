@@ -73,6 +73,38 @@ test('a link subtype does not invent an external URL or clickable navigation', (
   assert.doesNotMatch(article.innerHTML, /example\.com|target=|external-link/);
 });
 
+test('a link card exposes its real URL, domain and accessible external control', (t) => {
+  const { article } = render(t, 'link', {
+    title: 'Нотатки про активацію',
+    link: { url: 'https://www.example.com/notes?q=1&topic=activation' },
+  });
+  assert.equal(article.dataset.hasLink, 'true');
+  assert.equal(article.querySelector('.thought-card__domain').textContent, 'example.com');
+  assert.equal(article.querySelector('.thought-card__text').textContent, 'Нотатки про активацію');
+  assert.equal(article.querySelectorAll('a').length, 2);
+  for (const anchor of article.querySelectorAll('a')) {
+    assert.equal(anchor.href, 'https://www.example.com/notes?q=1&topic=activation');
+    assert.equal(anchor.target, '_blank');
+    assert.equal(anchor.rel, 'noopener noreferrer');
+    assert.equal(anchor.getAttribute('draggable'), 'false');
+  }
+  assert.equal(article.querySelector('.thought-card__external').getAttribute('aria-label'), 'Open link in a new tab');
+});
+
+test('link metadata cannot inject HTML and is hidden for other subtypes, unsafe URLs and loading', (t) => {
+  const link = { url: 'https://example.com/', title: '<img src=x onerror=alert(1)>' };
+  const { article } = render(t, 'link', { title: '', link });
+  assert.equal(article.querySelector('.thought-card__text').textContent, link.title);
+  assert.equal(article.querySelector('img'), null);
+  for (const [kind, options] of [
+    ['thought', { link }], ['link', { link, loading: true }],
+    ['link', { link: { url: 'javascript:alert(1)' } }],
+    ['link', { link: { url: 'https://user:password@example.com/' } }],
+  ]) {
+    assert.equal(render(t, kind, options).article.querySelector('a, .thought-card__domain'), null);
+  }
+});
+
 test('loading any subtype keeps the existing skeleton contract', (t) => {
   for (const kind of THOUGHT_KINDS) {
     const { article } = render(t, kind, { title: 'Private placeholder', loading: true });
@@ -101,15 +133,22 @@ for (const theme of ['light', 'dark']) {
       assert.equal(textStyle.lineHeight, '26px');
       assert.equal(textStyle.fontWeight, String(thoughtCardPresentation(kind).fontWeight));
       const border = kind === 'question'
-        ? (theme === 'dark' ? '#9c8058' : '#c6a37b')
+        ? (theme === 'dark' ? '#c6a575' : '#c6a37b')
         : kind === 'hypothesis'
           ? (theme === 'dark' ? '#a99ac5' : '#9383af')
           : null;
       if (border) assert.equal(computed.borderTopColor, border, kind);
       const background = kind === 'thought'
         ? (theme === 'dark' ? '#2e2826' : '#fbf1e6')
-        : (theme === 'dark' ? '#25212a' : '#f7f5f4');
+        : kind === 'question' ? (theme === 'dark' ? '#2d2729' : '#faf2e9')
+          : kind === 'quote' ? (theme === 'dark' ? '#29242c' : '#f7efe8')
+            : (theme === 'dark' ? '#25212a' : '#f7f5f4');
       assert.equal(computed.backgroundColor, background, kind);
+      assert.equal(computed.borderRadius, '16px');
+      if (['excerpt', 'link', 'research_result'].includes(kind)) {
+        const contentStyle = browser.getComputedStyle(article.querySelector('.thought-card__content'));
+        assert.match(contentStyle.borderInlineStart, /^2px solid /, kind);
+      }
     }
   });
 }

@@ -76,7 +76,7 @@ test('adapts thought geometry to its content within safe bounds', () => {
 test('uses the maximum thought geometry as a safe fallback', () => {
   assert.deepEqual(canvasCardGeometry('thought'), {
     width: 400,
-    height: 153,
+    height: 167,
   });
 });
 
@@ -94,13 +94,30 @@ test('bounds every thought subtype and accounts for its visual structure', () =>
   assert.equal(excerpt.width, note.width + 18);
   const observation = canvasCardGeometry('thought', title, { knowledgeKind: 'observation' });
   const result = canvasCardGeometry('thought', title, { knowledgeKind: 'research_result' });
-  assert.equal(result.width, observation.width);
+  assert.equal(result.width, observation.width + 18);
   assert.ok(result.height > observation.height);
   assert.deepEqual(canvasCardGeometry('thought', title, { knowledgeKind: 'future_kind' }), note);
   assert.deepEqual(
     canvasCardGeometry('thought', title, { knowledgeKind: 'quote' }),
     canvasCardGeometry('thought', `“${title}”`, { knowledgeKind: 'quote' }),
   );
+});
+
+test('link estimates include the domain row and external-link control only for a safe URL', () => {
+  const title = 'Evidence matters';
+  const options = { knowledgeKind: 'link' };
+  const plain = canvasCardGeometry('thought', title, options);
+  const linked = canvasCardGeometry('thought', title, {
+    ...options, link: { url: 'https://example.com/evidence' },
+  });
+  assert.equal(linked.width, plain.width + 18);
+  assert.equal(linked.height, 89);
+  assert.deepEqual(canvasCardGeometry('thought', title, {
+    ...options, link: { url: 'javascript:alert(1)' },
+  }), plain);
+  assert.deepEqual(canvasCardGeometry('thought', 'x'.repeat(500), {
+    ...options, link: { url: 'https://example.com/evidence' },
+  }), { width: 400, height: 167 });
 });
 
 test('adapts achievement geometry to its title within editorial bounds', () => {

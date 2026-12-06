@@ -56,6 +56,18 @@
   --thought-neutral-paper-light: #fcfaf9;
   --thought-neutral-border: #d0cbd0;
   --thought-neutral-border-hover: #b5aeb8;
+  --thought-warm-paper: #faf2e9;
+  --thought-warm-paper-light: #fff8f1;
+  --thought-quote-paper: #f7efe8;
+  --thought-divider: #e4dfe2;
+  --thought-link-ink: #173c73;
+  --editor-type-border: #b69cbf;
+  --editor-type-accent: #7145a0;
+  --editor-type-menu: #fffaf7;
+  --editor-type-selected: #e5d7ee;
+  --editor-type-selected-ink: #382342;
+  --editor-save: #7950a6;
+  --editor-save-hover: #69418f;
   --thought-observation-accent: #658f93;
   --thought-excerpt-accent: #858197;
   --thought-question-accent: #a97940;
@@ -64,7 +76,7 @@
   --thought-quote-accent: #826b58;
   --thought-link-accent: #4d70a5;
   --thought-result-accent: #7f926b;
-  --thought-card-radius: 12px;
+  --thought-card-radius: 16px;
   --thought-card-shadow: 0 2px 6px rgba(60, 45, 50, 0.05);
   --thought-card-shadow-hover: 0 3px 10px rgba(60, 45, 50, 0.09);
   --thought-card-shadow-dragging: 0 10px 24px rgba(60, 45, 50, 0.14);
@@ -246,15 +258,27 @@
   --thought-neutral-paper-light: #302b35;
   --thought-neutral-border: #514957;
   --thought-neutral-border-hover: #75697f;
+  --thought-warm-paper: #2d2729;
+  --thought-warm-paper-light: #383033;
+  --thought-quote-paper: #29242c;
+  --thought-divider: #655e6b;
+  --thought-link-ink: #f1ebe6;
+  --editor-type-border: #a68bb6;
+  --editor-type-accent: #b49bd0;
+  --editor-type-menu: #302735;
+  --editor-type-selected: #6b517c;
+  --editor-type-selected-ink: #fff8ff;
+  --editor-save: #7950a6;
+  --editor-save-hover: #8c61b9;
   --thought-observation-accent: #96bfc2;
   --thought-excerpt-accent: #ada5be;
   --thought-question-accent: #dab477;
-  --thought-question-border: #9c8058;
+  --thought-question-border: #c6a575;
   --thought-hypothesis-accent: #a99ac5;
   --thought-quote-accent: #c9b8a5;
-  --thought-link-accent: #99b5dc;
+  --thought-link-accent: #96bfc2;
   --thought-result-accent: #a1b58a;
-  --thought-card-radius: 12px;
+  --thought-card-radius: 16px;
   --thought-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   --thought-card-shadow-hover: 0 3px 10px rgba(0, 0, 0, 0.22);
   --thought-card-shadow-dragging: 0 10px 24px rgba(0, 0, 0, 0.32);
@@ -1595,6 +1619,8 @@ button.sequence-card__status:focus-visible {
 }
 
 :is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="question"] {
+  --thought-card-paper: var(--thought-warm-paper);
+  --thought-card-paper-light: var(--thought-warm-paper-light);
   --thought-card-accent: var(--thought-question-accent);
   --thought-card-border: var(--thought-question-border);
   --thought-card-border-hover: var(--thought-question-accent);
@@ -1606,6 +1632,8 @@ button.sequence-card__status:focus-visible {
 }
 
 :is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="quote"] {
+  --thought-card-paper: var(--thought-quote-paper);
+  --thought-card-paper-light: var(--thought-warm-paper-light);
   --thought-card-accent: var(--thought-quote-accent);
 }
 
@@ -1788,6 +1816,7 @@ button.sequence-card__status:focus-visible {
   place-items: center;
   background: color-mix(in srgb, var(--app-background) 62%, transparent);
   backdrop-filter: blur(10px);
+  overflow-y: auto;
 }
 
 .resource-editor-backdrop[hidden] {
@@ -1801,6 +1830,57 @@ button.sequence-card__status:focus-visible {
   border-radius: 22px;
   background: var(--surface-elevated);
   box-shadow: var(--shadow-modal), inset 0 1px 0 var(--inset-highlight);
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor {
+  width: min(560px, 100%);
+  border-radius: 28px;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__header {
+  padding: 26px 30px 24px;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__header h2 {
+  font-size: 26px;
+  font-weight: 650;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__field {
+  padding: 0 30px 22px;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__field textarea {
+  min-height: 196px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  font-size: 20px;
+  line-height: 1.4;
+  background: transparent;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__footer {
+  padding: 0 30px 26px;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__footer button {
+  height: 44px;
+  min-width: 100px;
+  border-radius: 13px;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__delete {
+  padding-inline: 0;
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__save {
+  background: var(--editor-save);
+}
+
+.resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__save:hover:not(:disabled) {
+  background: var(--editor-save-hover);
 }
 
 .resource-editor__header {
@@ -1823,8 +1903,10 @@ button.sequence-card__status:focus-visible {
 
 .resource-editor__kind {
   position: relative;
-  margin: 0 24px 16px;
+  margin: 0 30px 20px;
 }
+
+.resource-editor__kind[hidden] { display: none; }
 
 .thought-kind-picker__trigger,
 .thought-kind-picker__option {
@@ -1833,30 +1915,37 @@ button.sequence-card__status:focus-visible {
   gap: 10px;
   color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 17px;
   cursor: pointer;
 }
 
 .thought-kind-picker__trigger {
-  min-height: 36px;
-  padding: 7px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: var(--surface);
+  min-height: 44px;
+  min-width: 208px;
+  padding: 8px 14px;
+  border: 1px solid var(--editor-type-border);
+  border-radius: 13px;
+  background: transparent;
 }
 
 .thought-kind-picker__trigger .icon,
 .thought-kind-picker__option .icon {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  color: var(--text-secondary);
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  color: var(--text-primary);
+}
+
+.thought-kind-picker__trigger > .icon:first-child {
+  color: var(--editor-type-accent);
 }
 
 .thought-kind-picker__trigger > .icon:last-child {
-  width: 14px;
-  height: 14px;
-  flex-basis: 14px;
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+  margin-left: auto;
+  color: var(--editor-type-accent);
 }
 
 .thought-kind-picker__menu {
@@ -1864,16 +1953,33 @@ button.sequence-card__status:focus-visible {
   z-index: 2;
   inset-inline: 0;
   top: calc(100% + 8px);
+  border: 1px solid var(--border-hover);
+  border-radius: 17px;
+  background: var(--editor-type-menu);
+  box-shadow: var(--shadow-panel);
+}
+
+.thought-kind-picker__menu::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 22px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--border-hover);
+  border-left: 1px solid var(--border-hover);
+  background: var(--editor-type-menu);
+  transform: rotate(45deg);
+}
+
+.thought-kind-picker__options {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 8px;
   max-height: min(280px, 45dvh);
   overflow-y: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-modal);
 }
 
 .thought-kind-picker__menu[hidden] { display: none; }
@@ -1881,17 +1987,25 @@ button.sequence-card__status:focus-visible {
 .thought-kind-picker__option {
   min-width: 0;
   min-height: 44px;
-  padding: 8px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   text-align: left;
   background: transparent;
 }
 
-.thought-kind-picker__option[aria-selected="true"],
 .thought-kind-picker__option:hover,
 .thought-kind-picker__trigger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.thought-kind-picker__option[aria-selected="true"] {
+  color: var(--editor-type-selected-ink);
+  background: var(--editor-type-selected);
+}
+
+.thought-kind-picker__option[aria-selected="true"] > .icon {
+  color: var(--editor-type-accent);
 }
 
 .thought-kind-picker__option > span:not(.thought-kind-picker__check) {
@@ -1915,11 +2029,18 @@ button.sequence-card__status:focus-visible {
   visibility: visible;
 }
 
-.thought-kind-picker__check .icon { color: var(--accent); }
+.thought-kind-picker__check .icon { width: 18px; height: 18px; color: currentColor; }
 .thought-kind-picker__trigger:disabled { opacity: 0.5; cursor: wait; }
 
-@media (max-width: 400px) {
-  .thought-kind-picker__option { gap: 6px; font-size: 12px; }
+@media (max-width: 540px) {
+  .resource-editor-backdrop { padding: 16px; }
+  .resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__header { padding: 20px; }
+  .resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__header h2 { font-size: 22px; }
+  .resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__field { padding: 0 20px 20px; }
+  .resource-editor-backdrop[data-resource-kind="thought"] .resource-editor__footer { padding: 0 20px 20px; }
+  .resource-editor__kind { margin-inline: 20px; }
+  .thought-kind-picker__option { gap: 6px; padding: 8px; font-size: 13px; }
+  .thought-kind-picker__option > .icon { width: 20px; height: 20px; flex-basis: 20px; }
   .thought-kind-picker__check .icon { width: 12px; flex-basis: 12px; }
 }
 
@@ -2557,7 +2678,9 @@ button.sequence-card__status:focus-visible {
   --editorial-card-padding-bottom: var(--thought-card-padding-bottom, 19px);
   --editorial-card-content-gap: 0px;
   --editorial-card-content-width: var(--thought-card-content-width, 320px);
-  --editorial-card-radius: var(--thought-card-radius, 12px);
+  --editorial-card-radius: var(--thought-card-radius, 16px);
+  --thought-card-divider: var(--thought-divider);
+  --thought-card-extra-inset: 0px;
 
   grid-template-columns: var(--thought-card-icon-size, 24px) minmax(0, 1fr);
   column-gap: var(--thought-card-column-gap, 14px);
@@ -2584,10 +2707,48 @@ button.sequence-card__status:focus-visible {
   min-width: 0;
 }
 
-.canvas-card--thought[data-knowledge-kind="excerpt"] .thought-card__content {
-  border-inline-start: 2px solid var(--thought-card-accent);
+.canvas-card--thought[data-knowledge-kind="excerpt"] {
+  --thought-card-divider: var(--thought-excerpt-accent);
+}
+
+.canvas-card--thought:is([data-knowledge-kind="excerpt"], [data-knowledge-kind="link"], [data-knowledge-kind="research_result"]) .thought-card__content {
+  border-inline-start: 2px solid var(--thought-card-divider);
   padding-inline-start: calc(var(--thought-card-content-inset) - 2px);
 }
+
+.canvas-card--thought[data-has-link="true"] {
+  position: relative;
+  --thought-card-extra-inset: var(--thought-card-link-action-inset, 18px);
+  padding-right: calc(var(--editorial-card-padding-inline) + var(--thought-card-extra-inset));
+}
+
+.thought-card__domain {
+  display: block;
+  margin-top: var(--thought-card-link-domain-gap, 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--thought-card-link-domain-size, 13px);
+  line-height: var(--thought-card-link-domain-height, 18px);
+  color: var(--thought-card-ink);
+}
+
+.thought-card__external {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--thought-card-ink);
+}
+
+.thought-card__external .icon { width: 17px; height: 17px; }
+.thought-card__external:hover { background: var(--thought-card-paper-light); }
+.thought-card__external:focus-visible,
+.thought-card__link:focus-visible { outline: 2px solid var(--thought-card-accent); outline-offset: 3px; }
 
 .canvas-card--thought[data-knowledge-kind="hypothesis"] {
   border-style: dashed;
@@ -2704,7 +2865,7 @@ button.sequence-card__status:focus-visible {
 .canvas-card--thought .thought-card__text {
   display: -webkit-box;
   width: fit-content;
-  max-width: calc(var(--editorial-card-content-width) - var(--thought-card-content-inset));
+  max-width: calc(var(--editorial-card-content-width) - var(--thought-card-content-inset) - var(--thought-card-extra-inset));
   margin: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -2719,6 +2880,13 @@ button.sequence-card__status:focus-visible {
   font-weight: var(--thought-card-font-weight);
   line-height: var(--thought-card-line-height, 26px);
   letter-spacing: normal;
+}
+
+.canvas-card--thought .thought-card__link {
+  color: var(--thought-link-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 .canvas-card-position:not(.is-connection-source):not(.is-connection-selected):not(.is-dragging):hover

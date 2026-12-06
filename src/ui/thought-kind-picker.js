@@ -11,7 +11,8 @@ export function createThoughtKindPicker({ root, onChange }) {
   root.innerHTML = `
     <button class="thought-kind-picker__trigger" type="button"
       aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"></button>
-    <div class="thought-kind-picker__menu" id="${id}" role="listbox" aria-label="Thought type" hidden>
+    <div class="thought-kind-picker__menu" hidden>
+     <div class="thought-kind-picker__options" id="${id}" role="listbox" aria-label="Thought type">
       ${THOUGHT_KINDS.map((kind) => {
         const presentation = thoughtCardPresentation(kind);
         return `<button class="thought-kind-picker__option" type="button" role="option"
@@ -20,9 +21,10 @@ export function createThoughtKindPicker({ root, onChange }) {
           <span class="thought-kind-picker__check" aria-hidden="true">${icon('checkmark')}</span>
         </button>`;
       }).join('')}
+     </div>
     </div>`;
   const trigger = root.querySelector('.thought-kind-picker__trigger');
-  const menu = root.querySelector('[role="listbox"]');
+  const menu = root.querySelector('.thought-kind-picker__menu');
   const options = [...menu.querySelectorAll('[role="option"]')];
   let value = 'thought';
   let disabled = false;

@@ -1,7 +1,7 @@
 import {
   THOUGHT_CARD_LAYOUT,
   thoughtCardPresentation,
-  thoughtCardText,
+  thoughtCardContent,
 } from '../ui/thought-card-presentation.js';
 
 export { THOUGHT_CARD_LAYOUT } from '../ui/thought-card-presentation.js';
@@ -116,6 +116,10 @@ export const THOUGHT_CARD_CSS_VARIABLES = Object.freeze({
   '--thought-card-max-lines': String(THOUGHT_CARD_LAYOUT.maxLines),
   '--thought-card-border-width': `${THOUGHT_CARD_LAYOUT.borderWidth}px`,
   '--thought-card-radius': `${THOUGHT_CARD_LAYOUT.borderRadius}px`,
+  '--thought-card-link-domain-size': `${THOUGHT_CARD_LAYOUT.linkDomainFontSize}px`,
+  '--thought-card-link-domain-height': `${THOUGHT_CARD_LAYOUT.linkDomainLineHeight}px`,
+  '--thought-card-link-domain-gap': `${THOUGHT_CARD_LAYOUT.linkDomainGap}px`,
+  '--thought-card-link-action-inset': `${THOUGHT_CARD_LAYOUT.linkActionInset}px`,
   '--thought-card-content-width': `${
     THOUGHT_CARD_LAYOUT.maxWidth - (THOUGHT_CARD_LAYOUT.paddingInline * 2)
     - THOUGHT_CARD_LAYOUT.borderWidth * 2 - THOUGHT_CARD_LAYOUT.iconSize
@@ -174,8 +178,11 @@ export const CANVAS_CARD_GEOMETRY = Object.freeze({
     height: THOUGHT_CARD_LAYOUT.paddingTop + THOUGHT_CARD_LAYOUT.paddingBottom
       + THOUGHT_CARD_LAYOUT.borderWidth * 2
       + THOUGHT_CARD_LAYOUT.lineHeight * THOUGHT_CARD_LAYOUT.maxLines
-      + thoughtCardPresentation('research_result').markerHeight
-      + thoughtCardPresentation('research_result').markerGap,
+      + Math.max(
+        thoughtCardPresentation('research_result').markerHeight
+          + thoughtCardPresentation('research_result').markerGap,
+        THOUGHT_CARD_LAYOUT.linkDomainLineHeight + THOUGHT_CARD_LAYOUT.linkDomainGap,
+      ),
   }),
   achievement: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
   task: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
@@ -262,17 +269,19 @@ function contentDrivenCardGeometry(kind, title) {
   };
 }
 
-function thoughtCardGeometry(title, knowledgeKind) {
+function thoughtCardGeometry(title, knowledgeKind, link) {
   if (title === undefined) return CANVAS_CARD_GEOMETRY.thought;
   const layout = THOUGHT_CARD_LAYOUT;
   const presentation = thoughtCardPresentation(knowledgeKind);
-  const text = thoughtCardText(title, presentation.kind);
+  const content = thoughtCardContent(title, presentation.kind, link);
+  const text = content.text;
   const textLines = text.split(/\r?\n/);
   const estimatedTextWidth = Math.max(96, ...textLines.map(
     (line) => Array.from(line).length * presentation.characterWidth,
   ));
   const fixedWidth = layout.paddingInline * 2 + layout.borderWidth * 2
-    + layout.iconSize + layout.columnGap + presentation.contentInset;
+    + layout.iconSize + layout.columnGap + presentation.contentInset
+    + (content.link ? layout.linkActionInset : 0);
   const width = Math.ceil(Math.min(layout.maxWidth, Math.max(
     layout.minWidth, estimatedTextWidth + fixedWidth,
   )));
@@ -285,12 +294,13 @@ function thoughtCardGeometry(title, knowledgeKind) {
     width,
     height: Math.max(layout.minHeight, layout.paddingTop + layout.paddingBottom
       + layout.borderWidth * 2 + Math.max(layout.iconSize,
-        lineCount * layout.lineHeight + presentation.markerHeight + presentation.markerGap)),
+        lineCount * layout.lineHeight + presentation.markerHeight + presentation.markerGap
+        + (content.link ? layout.linkDomainLineHeight + layout.linkDomainGap : 0))),
   };
 }
 
-export function canvasCardGeometry(kind, title, { knowledgeKind = 'thought' } = {}) {
-  if (kind === 'thought') return thoughtCardGeometry(title, knowledgeKind);
+export function canvasCardGeometry(kind, title, { knowledgeKind = 'thought', link = null } = {}) {
+  if (kind === 'thought') return thoughtCardGeometry(title, knowledgeKind, link);
   if (kind in CONTENT_DRIVEN_CARD_GEOMETRY) {
     return contentDrivenCardGeometry(kind, title);
   }

@@ -485,12 +485,13 @@ export function mountApp(root, {
       !resource || Boolean(state.resourceDeletion.resource)
     );
     elements.resourceEditorKind.hidden = resource?.kind !== 'thought';
+    elements.resourceEditorBackdrop.dataset.resourceKind = resource?.kind ?? '';
     if (elements.resourceEditorBackdrop.hidden) thoughtKindPicker.close();
     if (!resource) return;
     thoughtKindPicker.render({ value: editor.draftKnowledgeKind, disabled: editor.saving });
 
     const config = CARD_TYPE_CONFIG[resource.kind];
-    elements.resourceEditorHeading.textContent = `Edit ${config.label}`;
+    elements.resourceEditorHeading.textContent = `Edit ${resource.kind === 'thought' ? 'thought' : config.label}`;
     elements.resourceEditorDelete.textContent = `Delete ${config.label.toLowerCase()}`;
     elements.resourceEditorInput.hidden = config.multiline;
     elements.resourceEditorTextarea.hidden = !config.multiline;
@@ -753,6 +754,7 @@ export function mountApp(root, {
     const resource = itemResource(item);
     return canvasCardGeometry(item.kind, resource.title, {
       knowledgeKind: resource.knowledge_kind,
+      link: resource.link,
     });
   }
 
@@ -1348,6 +1350,7 @@ export function mountApp(root, {
     const bounds = elements.canvasViewport.getBoundingClientRect();
     const candidateGeometry = canvasCardGeometry(resource.kind, resource.title, {
       knowledgeKind: resource.knowledge_kind,
+      link: resource.link,
     });
     const obstacles = (state.canvas?.items ?? []).map((item) => {
       const card = cardElements.get(item.id)?.querySelector('.canvas-card');
@@ -2074,6 +2077,7 @@ export function mountApp(root, {
             type: item.kind,
             title: resource.title,
             knowledgeKind: resource.knowledge_kind,
+            link: resource.link,
             loading,
             canOpen: canOpenAction,
             controls: true,

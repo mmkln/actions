@@ -8,7 +8,7 @@ import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 // Exercise the real app wiring with isolated DOM, resources and persistence.
 // Canvas drawing itself is covered by geometry renderer tests.
-async function mountCanvas(t, { knowledgeKind = 'thought', updateResource = null } = {}) {
+async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateResource = null } = {}) {
   const browser = new Window({ url: 'http://localhost/' });
   const frames = new Map();
   let frameId = 0;
@@ -75,12 +75,13 @@ async function mountCanvas(t, { knowledgeKind = 'thought', updateResource = null
           kind: change.kind, resource_id: change.resourceId,
           title: change.title ?? change.resourceId, version: change.version + 1,
           knowledge_kind: change.knowledgeKind ?? knowledgeKind,
+          ...(link ? { link } : {}),
         } };
       },
       resolve: async (references) => ({
         results: references.map((reference) => ({
           ...reference, title: reference.resource_id, version: 1,
-          ...(reference.kind === 'thought' ? { knowledge_kind: knowledgeKind } : {}),
+          ...(reference.kind === 'thought' ? { knowledge_kind: knowledgeKind, ...(link ? { link } : {}) } : {}),
         })),
       }),
       search: async () => ({ results: [], unavailable_sources: [] }),
@@ -127,6 +128,42 @@ async function mountCanvas(t, { knowledgeKind = 'thought', updateResource = null
   }
   assert.equal(card('a').textContent.includes('resource-a'), true);
   return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes, catalogWrites };
+}
+
+test('real app: link navigation does not start a drag or open the editor', async (t) => {
+  const h = await mountCanvas(t, { knowledgeKind: 'link', link: { url: 'https://example.com/notes' } });
+  assert.equal(h.card('b').querySelector('.thought-card__domain').textContent, 'example.com');
+  const external = h.card('b').querySelector('.thought-card__external');
+  for (let click = 0; click < 2; click += 1) {
+    h.pointer('pointerdown', external, { clientX: 510, clientY: 210 });
+    h.pointer('pointermove', external, { clientX: 610, clientY: 310 });
+    h.pointer('pointerup', external, { clientX: 610, clientY: 310 });
+  }
+  await h.flush();
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`real editor: ${theme} thought modal exposes the picker above the text`, async (t) => {
+    const h = await mountCanvas(t, { knowledgeKind: 'hypothesis' });
+    h.browser.document.documentElement.dataset.theme = theme;
+    h.click('b'); h.click('b');
+    const backdrop = h.root.querySelector('[data-resource-editor-backdrop]');
+    assert.equal(backdrop.hidden, false);
+    assert.equal(backdrop.dataset.resourceKind, 'thought');
+    assert.match(backdrop.querySelector('h2').textContent, /Edit thought/);
+    const picker = backdrop.querySelector('[data-resource-editor-kind]');
+    assert.equal(picker.hidden, false);
+    const css = (element) => h.browser.getComputedStyle(element);
+    assert.notEqual(css(picker).display, 'none');
+    assert.equal(css(backdrop.querySelector('.resource-editor')).borderRadius, '28px');
+    assert.equal(css(backdrop.querySelector('textarea')).minHeight, '196px');
+    assert.equal(css(backdrop.querySelector('textarea')).fontSize, '20px');
+    assert.equal(css(backdrop.querySelector('.resource-editor__save')).backgroundColor, '#7950a6');
+    picker.querySelector('button').click();
+    assert.equal(picker.querySelectorAll('[role="option"]').length, 8);
+  });
 }
 
 for (const knowledgeKind of THOUGHT_KINDS) {

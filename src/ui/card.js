@@ -131,6 +131,7 @@ export function cardView({
   type,
   title,
   knowledgeKind = 'thought',
+  link = null,
   loading = false,
   canOpen = false,
   controls = true,
@@ -148,7 +149,7 @@ export function cardView({
     requirement: requirementArticleView,
     gap: gapArticleView,
   }[type] ?? regularArticleView;
-  const article = articleView({ type, title, knowledgeKind, config, loading, canOpen });
+  const article = articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
 
   return `${article}${controls ? cardControlsView() : ''}`;
 }

@@ -1,3 +1,11 @@
+import {
+  THOUGHT_CARD_LAYOUT,
+  thoughtCardPresentation,
+  thoughtCardText,
+} from '../ui/thought-card-presentation.js';
+
+export { THOUGHT_CARD_LAYOUT } from '../ui/thought-card-presentation.js';
+
 export const DEFAULT_CANVAS_CARD_GEOMETRY = Object.freeze({
   width: 280,
   height: 96,
@@ -14,19 +22,6 @@ export const EDITORIAL_CARD_LAYOUT = Object.freeze({
   headerGap: 11,
   iconSize: 24,
   borderRadius: 17,
-  maxLines: 4,
-});
-
-export const THOUGHT_CARD_LAYOUT = Object.freeze({
-  minWidth: 180,
-  maxWidth: 400,
-  minHeight: 72,
-  paddingInline: 25,
-  paddingTop: 18,
-  paddingBottom: 19,
-  headerHeight: 0,
-  contentGap: 0,
-  borderRadius: 12,
   maxLines: 4,
 });
 
@@ -114,10 +109,17 @@ export const THOUGHT_CARD_CSS_VARIABLES = Object.freeze({
   '--thought-card-padding-inline': `${THOUGHT_CARD_LAYOUT.paddingInline}px`,
   '--thought-card-padding-top': `${THOUGHT_CARD_LAYOUT.paddingTop}px`,
   '--thought-card-padding-bottom': `${THOUGHT_CARD_LAYOUT.paddingBottom}px`,
-  '--thought-card-content-gap': `${THOUGHT_CARD_LAYOUT.contentGap}px`,
+  '--thought-card-icon-size': `${THOUGHT_CARD_LAYOUT.iconSize}px`,
+  '--thought-card-column-gap': `${THOUGHT_CARD_LAYOUT.columnGap}px`,
+  '--thought-card-font-size': `${THOUGHT_CARD_LAYOUT.fontSize}px`,
+  '--thought-card-line-height': `${THOUGHT_CARD_LAYOUT.lineHeight}px`,
+  '--thought-card-max-lines': String(THOUGHT_CARD_LAYOUT.maxLines),
+  '--thought-card-border-width': `${THOUGHT_CARD_LAYOUT.borderWidth}px`,
   '--thought-card-radius': `${THOUGHT_CARD_LAYOUT.borderRadius}px`,
   '--thought-card-content-width': `${
     THOUGHT_CARD_LAYOUT.maxWidth - (THOUGHT_CARD_LAYOUT.paddingInline * 2)
+    - THOUGHT_CARD_LAYOUT.borderWidth * 2 - THOUGHT_CARD_LAYOUT.iconSize
+    - THOUGHT_CARD_LAYOUT.columnGap
   }px`,
 });
 
@@ -167,7 +169,14 @@ export const CANVAS_CARD_GEOMETRY = Object.freeze({
     width: ACTION_CARD_LAYOUT.maxWidth,
     height: ACTION_CARD_LAYOUT.maxHeight,
   }),
-  thought: Object.freeze({ width: THOUGHT_CARD_LAYOUT.maxWidth, height: 146 }),
+  thought: Object.freeze({
+    width: THOUGHT_CARD_LAYOUT.maxWidth,
+    height: THOUGHT_CARD_LAYOUT.paddingTop + THOUGHT_CARD_LAYOUT.paddingBottom
+      + THOUGHT_CARD_LAYOUT.borderWidth * 2
+      + THOUGHT_CARD_LAYOUT.lineHeight * THOUGHT_CARD_LAYOUT.maxLines
+      + thoughtCardPresentation('research_result').markerHeight
+      + thoughtCardPresentation('research_result').markerGap,
+  }),
   achievement: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
   task: Object.freeze({ width: EDITORIAL_CARD_LAYOUT.maxWidth, height: 192 }),
   requirement: Object.freeze({ width: REQUIREMENT_CARD_LAYOUT.maxWidth, height: 153 }),
@@ -184,12 +193,6 @@ const CONTENT_DRIVEN_CARD_GEOMETRY = Object.freeze({
     characterWidth: 10.6,
     lineHeight: 24,
     layout: ACTION_CARD_LAYOUT,
-  }),
-  thought: Object.freeze({
-    characterWidth: 11.2,
-    lineHeight: 23 * 1.18,
-    decorateTitle: (title) => `“${title}”`,
-    layout: THOUGHT_CARD_LAYOUT,
   }),
   achievement: Object.freeze({
     characterWidth: 12,
@@ -216,10 +219,7 @@ function contentDrivenCardGeometry(kind, title) {
 
   const config = CONTENT_DRIVEN_CARD_GEOMETRY[kind];
   const layout = config.layout ?? EDITORIAL_CARD_LAYOUT;
-  const normalizedTitle = String(title).trim();
-  const measuredTitle = config.decorateTitle
-    ? config.decorateTitle(normalizedTitle)
-    : normalizedTitle;
+  const measuredTitle = String(title).trim();
   const characterCount = Array.from(measuredTitle).length;
   const estimatedTextWidth = Math.max(
     96,
@@ -262,7 +262,35 @@ function contentDrivenCardGeometry(kind, title) {
   };
 }
 
-export function canvasCardGeometry(kind, title) {
+function thoughtCardGeometry(title, knowledgeKind) {
+  if (title === undefined) return CANVAS_CARD_GEOMETRY.thought;
+  const layout = THOUGHT_CARD_LAYOUT;
+  const presentation = thoughtCardPresentation(knowledgeKind);
+  const text = thoughtCardText(title, presentation.kind);
+  const textLines = text.split(/\r?\n/);
+  const estimatedTextWidth = Math.max(96, ...textLines.map(
+    (line) => Array.from(line).length * presentation.characterWidth,
+  ));
+  const fixedWidth = layout.paddingInline * 2 + layout.borderWidth * 2
+    + layout.iconSize + layout.columnGap + presentation.contentInset;
+  const width = Math.ceil(Math.min(layout.maxWidth, Math.max(
+    layout.minWidth, estimatedTextWidth + fixedWidth,
+  )));
+  const lineCount = Math.min(layout.maxLines, textLines.reduce(
+    (count, line) => count + Math.max(1, Math.ceil(
+      Array.from(line).length * presentation.characterWidth / (width - fixedWidth),
+    )), 0,
+  ));
+  return {
+    width,
+    height: Math.max(layout.minHeight, layout.paddingTop + layout.paddingBottom
+      + layout.borderWidth * 2 + Math.max(layout.iconSize,
+        lineCount * layout.lineHeight + presentation.markerHeight + presentation.markerGap)),
+  };
+}
+
+export function canvasCardGeometry(kind, title, { knowledgeKind = 'thought' } = {}) {
+  if (kind === 'thought') return thoughtCardGeometry(title, knowledgeKind);
   if (kind in CONTENT_DRIVEN_CARD_GEOMETRY) {
     return contentDrivenCardGeometry(kind, title);
   }

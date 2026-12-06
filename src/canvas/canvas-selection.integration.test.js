@@ -4,10 +4,11 @@ import test from 'node:test';
 import { Window } from 'happy-dom';
 
 import { mountApp } from '../app.js';
+import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 // Exercise the real app wiring with isolated DOM, resources and persistence.
 // Canvas drawing itself is covered by geometry renderer tests.
-async function mountCanvas(t) {
+async function mountCanvas(t, { knowledgeKind = 'thought' } = {}) {
   const browser = new Window({ url: 'http://localhost/' });
   const frames = new Map();
   let frameId = 0;
@@ -67,7 +68,10 @@ async function mountCanvas(t) {
     },
     catalogApi: {
       resolve: async (references) => ({
-        results: references.map((reference) => ({ ...reference, title: reference.resource_id, version: 1 })),
+        results: references.map((reference) => ({
+          ...reference, title: reference.resource_id, version: 1,
+          ...(reference.kind === 'thought' ? { knowledge_kind: knowledgeKind } : {}),
+        })),
       }),
       search: async () => ({ results: [], unavailable_sources: [] }),
     },
@@ -113,6 +117,30 @@ async function mountCanvas(t) {
   }
   assert.equal(card('a').textContent.includes('resource-a'), true);
   return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes };
+}
+
+for (const knowledgeKind of THOUGHT_KINDS) {
+  test(`real app: hydrated ${knowledgeKind} keeps subtype and card controls through selection and drag`, async (t) => {
+    const h = await mountCanvas(t, { knowledgeKind });
+    const wrapper = h.card('b');
+    const article = wrapper.querySelector('article');
+    assert.equal(wrapper.dataset.knowledgeKind, knowledgeKind);
+    assert.equal(article.dataset.knowledgeKind, knowledgeKind);
+    assert.ok(wrapper.querySelector('.connection-action-button'));
+    assert.ok(wrapper.querySelector('.canvas-card-remove'));
+    h.click('b');
+    assert.deepEqual(h.selected(), ['b']);
+    h.pointer('pointerdown', article.querySelector('.thought-card__icon'));
+    h.pointer('pointermove', h.viewport, { clientX: 25, clientY: 15 });
+    await h.flush();
+    assert.equal(h.card('b').style.transform, 'translate3d(525px, 215px, 0)');
+    assert.equal(h.writes.length, 0);
+    h.pointer('pointerup');
+    await h.flush();
+    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes[0].changes.length, 1);
+    assert.equal(h.card('b').querySelector('article').dataset.knowledgeKind, knowledgeKind);
+  });
 }
 
 test('real app: marquee selects, selected DOM cards move together and persist on drop only', async (t) => {

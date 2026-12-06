@@ -97,6 +97,7 @@ import {
   failResourceDeletion,
 } from './domain/resource-delete-state.js';
 import { cardView } from './ui/card.js';
+import { normalizeThoughtKind } from './domain/thought-kinds.js';
 import { decompositionCardView } from './ui/decomposition-card.js';
 import { sequenceCardView } from './ui/sequence-card.js';
 import {
@@ -729,10 +730,10 @@ export function mountApp(root, {
       return canvasPresentation.sizes.get(item.id);
     }
 
-    return canvasCardGeometry(
-      item.kind,
-      itemResource(item).title,
-    );
+    const resource = itemResource(item);
+    return canvasCardGeometry(item.kind, resource.title, {
+      knowledgeKind: resource.knowledge_kind,
+    });
   }
 
   function getCanvasSelectionCards() {
@@ -1325,10 +1326,12 @@ export function mountApp(root, {
 
   function planResourceInsertion(resource) {
     const bounds = elements.canvasViewport.getBoundingClientRect();
-    const candidateGeometry = canvasCardGeometry(resource.kind, resource.title);
+    const candidateGeometry = canvasCardGeometry(resource.kind, resource.title, {
+      knowledgeKind: resource.knowledge_kind,
+    });
     const obstacles = (state.canvas?.items ?? []).map((item) => {
       const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = canvasCardGeometry(item.kind);
+      const geometry = presentationCardGeometry(item);
       return {
         id: item.id,
         x: item.x,
@@ -1488,10 +1491,7 @@ export function mountApp(root, {
 
   function findCardDropTarget(item) {
     const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-    const geometry = canvasCardGeometry(
-      item.kind,
-      itemResource(item).title,
-    );
+    const geometry = presentationCardGeometry(item);
     return geometryIndex.hitTestVector(
       {
         x: item.x + (card?.offsetWidth || geometry.width) / 2,
@@ -2028,6 +2028,9 @@ export function mountApp(root, {
       const position = document.createElement('div');
       position.className = 'canvas-card-position';
       position.dataset.cardType = item.kind;
+      if (item.kind === CARD_TYPES.THOUGHT) {
+        position.dataset.knowledgeKind = normalizeThoughtKind(resource.knowledge_kind);
+      }
       position.dataset.itemId = item.id;
       position.style.zIndex = '2';
       if (sequence) {
@@ -2050,6 +2053,7 @@ export function mountApp(root, {
         position.innerHTML = cardView({
             type: item.kind,
             title: resource.title,
+            knowledgeKind: resource.knowledge_kind,
             loading,
             canOpen: canOpenAction,
             controls: true,

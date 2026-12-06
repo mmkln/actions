@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 import {
   ACTION_CARD_LAYOUT,
@@ -28,9 +29,12 @@ test('exposes one editorial layout contract to geometry and CSS', () => {
   assert.equal(REQUIREMENT_CARD_LAYOUT.maxWidth, 350);
   assert.equal(CANVAS_CARD_CSS_VARIABLES['--requirement-card-max-width'], '350px');
   assert.equal(CANVAS_CARD_CSS_VARIABLES['--requirement-card-content-width'], '254px');
-  assert.equal(THOUGHT_CARD_LAYOUT.headerHeight, 0);
+  assert.equal(THOUGHT_CARD_LAYOUT.iconSize, 24);
+  assert.equal(THOUGHT_CARD_LAYOUT.columnGap, 14);
   assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-min-height'], '72px');
-  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-content-width'], '350px');
+  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-content-width'], '320px');
+  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-font-size'], '20px');
+  assert.equal(CANVAS_CARD_CSS_VARIABLES['--thought-card-line-height'], '26px');
 });
 
 test('adapts action geometry to its title', () => {
@@ -65,15 +69,38 @@ test('adapts thought geometry to its content within safe bounds', () => {
 
   assert.deepEqual(canvasCardGeometry('thought', 'x'.repeat(120)), {
     width: 400,
-    height: 146,
+    height: 143,
   });
 });
 
 test('uses the maximum thought geometry as a safe fallback', () => {
   assert.deepEqual(canvasCardGeometry('thought'), {
     width: 400,
-    height: 146,
+    height: 153,
   });
+});
+
+test('bounds every thought subtype and accounts for its visual structure', () => {
+  for (const knowledgeKind of THOUGHT_KINDS) {
+    for (const title of ['', 'i', 'x'.repeat(500), 'one\ntwo\nthree\nfour\nfive']) {
+      const rect = canvasCardGeometry('thought', title, { knowledgeKind });
+      assert.ok(rect.width >= 180 && rect.width <= 400, knowledgeKind);
+      assert.ok(rect.height >= 72 && rect.height <= 153, knowledgeKind);
+    }
+  }
+  const title = 'Evidence matters';
+  const note = canvasCardGeometry('thought', title);
+  const excerpt = canvasCardGeometry('thought', title, { knowledgeKind: 'excerpt' });
+  assert.equal(excerpt.width, note.width + 18);
+  const observation = canvasCardGeometry('thought', title, { knowledgeKind: 'observation' });
+  const result = canvasCardGeometry('thought', title, { knowledgeKind: 'research_result' });
+  assert.equal(result.width, observation.width);
+  assert.ok(result.height > observation.height);
+  assert.deepEqual(canvasCardGeometry('thought', title, { knowledgeKind: 'future_kind' }), note);
+  assert.deepEqual(
+    canvasCardGeometry('thought', title, { knowledgeKind: 'quote' }),
+    canvasCardGeometry('thought', `“${title}”`, { knowledgeKind: 'quote' }),
+  );
 });
 
 test('adapts achievement geometry to its title within editorial bounds', () => {

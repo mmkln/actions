@@ -81,18 +81,18 @@ test('renders a gap as a deliberately incomplete editorial card', () => {
   assert.doesNotMatch(markup, /canvas-card__body/);
 });
 
-test('renders a thought as an editorial quote card', () => {
+test('renders a thought as a note with a type icon, not an automatic quotation', () => {
   const markup = cardView({
     type: CARD_TYPES.THOUGHT,
     title: 'We need evidence.',
   });
 
   assert.doesNotMatch(markup, /thought-card__header/);
-  assert.doesNotMatch(markup, /thought-card__icon/);
+  assert.match(markup, /thought-card__icon/);
   assert.doesNotMatch(markup, /thought-card__label/);
   assert.doesNotMatch(markup, />Thought</);
-  assert.match(markup, /thought-card__quote/);
-  assert.match(markup, /“We need evidence\.”/);
+  assert.match(markup, /thought-card__text/);
+  assert.match(markup, />We need evidence\.</);
   assert.doesNotMatch(markup, /canvas-card__body/);
 });
 

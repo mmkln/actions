@@ -5,35 +5,19 @@ import {
   escapeHtml,
 } from './card-primitives.js';
 import { icon } from './icons.js';
+import { thoughtCardView } from './thought-card.js';
 
 function cardTitleView({
   tag = 'p',
   className = '',
   title,
   loading,
-  quoted = false,
 }) {
   if (loading) return cardSkeletonView();
 
   const classAttribute = className ? ` class="${className}"` : '';
   const content = escapeHtml(title);
-  const text = quoted ? `“${content}”` : content;
-
-  return `<${tag}${classAttribute}>${text}</${tag}>`;
-}
-
-function thoughtArticleView({ title, loading }) {
-  return `
-    <article class="canvas-card canvas-card--thought" data-card-type="thought"${cardLoadingAttributes(loading)}>
-      ${cardTitleView({
-        tag: 'blockquote',
-        className: 'thought-card__quote',
-        title,
-        loading,
-        quoted: true,
-      })}
-    </article>
-  `;
+  return `<${tag}${classAttribute}>${content}</${tag}>`;
 }
 
 function achievementArticleView({ title, config, loading }) {
@@ -146,6 +130,7 @@ function cardControlsView() {
 export function cardView({
   type,
   title,
+  knowledgeKind = 'thought',
   loading = false,
   canOpen = false,
   controls = true,
@@ -157,13 +142,13 @@ export function cardView({
   const config = CARD_TYPE_CONFIG[type];
   const articleView = {
     action: actionArticleView,
-    thought: thoughtArticleView,
+    thought: thoughtCardView,
     achievement: achievementArticleView,
     task: taskArticleView,
     requirement: requirementArticleView,
     gap: gapArticleView,
   }[type] ?? regularArticleView;
-  const article = articleView({ type, title, config, loading, canOpen });
+  const article = articleView({ type, title, knowledgeKind, config, loading, canOpen });
 
   return `${article}${controls ? cardControlsView() : ''}`;
 }

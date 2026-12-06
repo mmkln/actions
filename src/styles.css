@@ -46,27 +46,28 @@
   --vector-region-active-fill: rgba(49, 95, 157, 0.13);
   --thought-surface: #fff4cf;
   --thought-color: #7b5b15;
-  --thought-card-paper: #fff7d6;
-  --thought-card-paper-light: #fffbea;
-  --thought-card-border: rgba(105, 82, 24, 0.16);
-  --thought-card-border-hover: rgba(105, 82, 24, 0.28);
-  --thought-card-ink: #282318;
+  --thought-card-paper: #fbf1e6;
+  --thought-card-paper-light: #fff8f0;
+  --thought-card-border: #d3c4b5;
+  --thought-card-border-hover: #b69b80;
+  --thought-card-ink: #30291f;
+  --thought-card-accent: #98734f;
+  --thought-neutral-paper: #f7f5f4;
+  --thought-neutral-paper-light: #fcfaf9;
+  --thought-neutral-border: #d0cbd0;
+  --thought-neutral-border-hover: #b5aeb8;
+  --thought-observation-accent: #658f93;
+  --thought-excerpt-accent: #858197;
+  --thought-question-accent: #a97940;
+  --thought-question-border: #c6a37b;
+  --thought-hypothesis-accent: #9383af;
+  --thought-quote-accent: #826b58;
+  --thought-link-accent: #4d70a5;
+  --thought-result-accent: #7f926b;
   --thought-card-radius: 12px;
-  --thought-card-texture: rgba(78, 61, 42, 0.12);
-  --thought-card-texture-opacity: 0.035;
-  --thought-card-texture-blend: multiply;
-  --thought-card-shadow:
-    0 7px 18px rgba(82, 63, 18, 0.09),
-    0 1px 3px rgba(82, 63, 18, 0.05),
-    inset 0 1px rgba(255, 255, 255, 0.8);
-  --thought-card-shadow-hover:
-    0 10px 24px rgba(82, 63, 18, 0.12),
-    0 2px 5px rgba(82, 63, 18, 0.06),
-    inset 0 1px rgba(255, 255, 255, 0.84);
-  --thought-card-shadow-dragging:
-    0 15px 32px rgba(82, 63, 18, 0.16),
-    0 4px 8px rgba(82, 63, 18, 0.08),
-    inset 0 1px rgba(255, 255, 255, 0.86);
+  --thought-card-shadow: 0 2px 6px rgba(60, 45, 50, 0.05);
+  --thought-card-shadow-hover: 0 3px 10px rgba(60, 45, 50, 0.09);
+  --thought-card-shadow-dragging: 0 10px 24px rgba(60, 45, 50, 0.14);
   --achievement-card-paper: #eef7e4;
   --achievement-card-paper-light: #f6faef;
   --achievement-card-highlight: rgba(255, 255, 255, 0.52);
@@ -235,27 +236,28 @@
   --warning-color: #efa84c;
   --thought-surface: rgba(229, 190, 86, 0.13);
   --thought-color: #dfb955;
-  --thought-card-paper: #e7dcba;
-  --thought-card-paper-light: #f2e8ca;
-  --thought-card-border: rgba(157, 128, 61, 0.58);
-  --thought-card-border-hover: rgba(184, 149, 68, 0.82);
-  --thought-card-ink: #272116;
+  --thought-card-paper: #2e2826;
+  --thought-card-paper-light: #38312d;
+  --thought-card-border: #61564c;
+  --thought-card-border-hover: #8c7965;
+  --thought-card-ink: #f1ebe6;
+  --thought-card-accent: #cfad7f;
+  --thought-neutral-paper: #25212a;
+  --thought-neutral-paper-light: #302b35;
+  --thought-neutral-border: #514957;
+  --thought-neutral-border-hover: #75697f;
+  --thought-observation-accent: #96bfc2;
+  --thought-excerpt-accent: #ada5be;
+  --thought-question-accent: #dab477;
+  --thought-question-border: #9c8058;
+  --thought-hypothesis-accent: #a99ac5;
+  --thought-quote-accent: #c9b8a5;
+  --thought-link-accent: #99b5dc;
+  --thought-result-accent: #a1b58a;
   --thought-card-radius: 12px;
-  --thought-card-texture: rgba(78, 61, 42, 0.12);
-  --thought-card-texture-opacity: 0.035;
-  --thought-card-texture-blend: multiply;
-  --thought-card-shadow:
-    0 11px 28px rgba(0, 0, 0, 0.36),
-    0 2px 6px rgba(0, 0, 0, 0.18),
-    inset 0 1px rgba(255, 255, 255, 0.5);
-  --thought-card-shadow-hover:
-    0 14px 34px rgba(0, 0, 0, 0.42),
-    0 3px 8px rgba(0, 0, 0, 0.21),
-    inset 0 1px rgba(255, 255, 255, 0.56);
-  --thought-card-shadow-dragging:
-    0 20px 42px rgba(0, 0, 0, 0.5),
-    0 5px 11px rgba(0, 0, 0, 0.24),
-    inset 0 1px rgba(255, 255, 255, 0.6);
+  --thought-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  --thought-card-shadow-hover: 0 3px 10px rgba(0, 0, 0, 0.22);
+  --thought-card-shadow-dragging: 0 10px 24px rgba(0, 0, 0, 0.32);
   --achievement-card-paper: #111b15;
   --achievement-card-paper-light: #203126;
   --achievement-card-highlight: rgba(180, 224, 171, 0.07);
@@ -1576,6 +1578,45 @@ button.sequence-card__status:focus-visible {
   --card-control-ink: var(--thought-card-ink);
 }
 
+/* Apply subtype tokens to the wrapper too: card controls are its siblings. */
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought):where([data-knowledge-kind]:not([data-knowledge-kind="thought"])) {
+  --thought-card-paper: var(--thought-neutral-paper);
+  --thought-card-paper-light: var(--thought-neutral-paper-light);
+  --thought-card-border: var(--thought-neutral-border);
+  --thought-card-border-hover: var(--thought-neutral-border-hover);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="observation"] {
+  --thought-card-accent: var(--thought-observation-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="excerpt"] {
+  --thought-card-accent: var(--thought-excerpt-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="question"] {
+  --thought-card-accent: var(--thought-question-accent);
+  --thought-card-border: var(--thought-question-border);
+  --thought-card-border-hover: var(--thought-question-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="hypothesis"] {
+  --thought-card-accent: var(--thought-hypothesis-accent);
+  --thought-card-border: var(--thought-hypothesis-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="quote"] {
+  --thought-card-accent: var(--thought-quote-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="link"] {
+  --thought-card-accent: var(--thought-link-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="research_result"] {
+  --thought-card-accent: var(--thought-result-accent);
+}
+
 .canvas-card-position[data-card-type="achievement"] {
   --card-control-surface: var(--achievement-card-paper-light);
   --card-control-accent: var(--achievement-card-border-hover);
@@ -2409,33 +2450,55 @@ button.sequence-card__status:focus-visible {
   --editorial-card-min-width: var(--thought-card-min-width, 180px);
   --editorial-card-max-width: var(--thought-card-max-width, 400px);
   --editorial-card-min-height: var(--thought-card-min-height, 72px);
-  --editorial-card-padding-inline: var(--thought-card-padding-inline, 25px);
+  --editorial-card-padding-inline: var(--thought-card-padding-inline, 20px);
   --editorial-card-padding-top: var(--thought-card-padding-top, 18px);
   --editorial-card-padding-bottom: var(--thought-card-padding-bottom, 19px);
-  --editorial-card-content-gap: var(--thought-card-content-gap, 0px);
-  --editorial-card-content-width: var(--thought-card-content-width, 350px);
+  --editorial-card-content-gap: 0px;
+  --editorial-card-content-width: var(--thought-card-content-width, 320px);
   --editorial-card-radius: var(--thought-card-radius, 12px);
 
-  border: 1px solid var(--thought-card-border);
+  grid-template-columns: var(--thought-card-icon-size, 24px) minmax(0, 1fr);
+  column-gap: var(--thought-card-column-gap, 14px);
+  border: var(--thought-card-border-width, 1px) solid var(--thought-card-border);
   color: var(--thought-card-ink);
   background: var(--thought-card-paper);
   box-shadow: var(--thought-card-shadow);
 }
 
-.canvas-card--thought::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  opacity: var(--thought-card-texture-opacity);
-  pointer-events: none;
-  background-image:
-    repeating-radial-gradient(
-      circle at 35% 25%,
-      var(--thought-card-texture) 0 0.45px,
-      transparent 0.7px 3px
-    );
+.thought-card__icon {
+  display: grid;
+  width: var(--thought-card-icon-size, 24px);
+  height: var(--thought-card-line-height, 26px);
+  color: var(--thought-card-accent);
+  place-items: center;
+}
+
+.thought-card__icon .icon {
+  width: var(--thought-card-icon-size, 24px);
+  height: var(--thought-card-icon-size, 24px);
+}
+
+.thought-card__content {
+  min-width: 0;
+}
+
+.canvas-card--thought[data-knowledge-kind="excerpt"] .thought-card__content {
+  border-inline-start: 2px solid var(--thought-card-accent);
+  padding-inline-start: calc(var(--thought-card-content-inset) - 2px);
+}
+
+.canvas-card--thought[data-knowledge-kind="hypothesis"] {
+  border-style: dashed;
+}
+
+.canvas-card--thought[data-knowledge-kind="research_result"]:not([data-loading="true"]) .thought-card__content::after {
+  display: block;
+  width: 64px;
+  max-width: 100%;
+  height: var(--thought-card-marker-height);
+  margin-top: var(--thought-card-marker-gap);
+  background: var(--thought-card-accent);
   content: "";
-  mix-blend-mode: var(--thought-card-texture-blend);
 }
 
 .achievement-card__header,
@@ -2467,7 +2530,6 @@ button.sequence-card__status:focus-visible {
   align-items: center;
 }
 
-.thought-card__quote,
 .canvas-card--achievement .achievement-card__title,
 .canvas-card--task .task-card__title {
   display: -webkit-box;
@@ -2537,14 +2599,24 @@ button.sequence-card__status:focus-visible {
   transform: none;
 }
 
-.thought-card__quote {
+.canvas-card--thought .thought-card__text {
+  display: -webkit-box;
+  width: fit-content;
+  max-width: calc(var(--editorial-card-content-width) - var(--thought-card-content-inset));
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--thought-card-max-lines, 4);
   color: var(--thought-card-ink);
-  font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  font-size: 23px;
-  font-style: italic;
-  font-weight: 600;
-  line-height: 1.18;
-  letter-spacing: -0.035em;
+  font-family: var(--thought-card-font-family);
+  font-size: var(--thought-card-font-size, 20px);
+  font-style: var(--thought-card-font-style);
+  font-weight: var(--thought-card-font-weight);
+  line-height: var(--thought-card-line-height, 26px);
+  letter-spacing: normal;
 }
 
 .canvas-card-position:not(.is-connection-source):not(.is-connection-selected):not(.is-dragging):hover

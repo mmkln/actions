@@ -1796,7 +1796,7 @@ button.sequence-card__status:focus-visible {
 
 .resource-editor {
   width: min(480px, 100%);
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border-subtle);
   border-radius: 22px;
   background: var(--surface-elevated);
@@ -1819,6 +1819,108 @@ button.sequence-card__status:focus-visible {
 
 .resource-editor__field {
   padding: 0 24px 24px;
+}
+
+.resource-editor__kind {
+  position: relative;
+  margin: 0 24px 16px;
+}
+
+.thought-kind-picker__trigger,
+.thought-kind-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.thought-kind-picker__trigger {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.thought-kind-picker__trigger .icon,
+.thought-kind-picker__option .icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+}
+
+.thought-kind-picker__trigger > .icon:last-child {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
+}
+
+.thought-kind-picker__menu {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  top: calc(100% + 8px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  max-height: min(280px, 45dvh);
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-modal);
+}
+
+.thought-kind-picker__menu[hidden] { display: none; }
+
+.thought-kind-picker__option {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  background: transparent;
+}
+
+.thought-kind-picker__option[aria-selected="true"],
+.thought-kind-picker__option:hover,
+.thought-kind-picker__trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.thought-kind-picker__option > span:not(.thought-kind-picker__check) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.thought-kind-picker__option:focus-visible,
+.thought-kind-picker__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.thought-kind-picker__check {
+  display: flex;
+  margin-left: auto;
+  visibility: hidden;
+}
+
+.thought-kind-picker__option[aria-selected="true"] .thought-kind-picker__check {
+  visibility: visible;
+}
+
+.thought-kind-picker__check .icon { color: var(--accent); }
+.thought-kind-picker__trigger:disabled { opacity: 0.5; cursor: wait; }
+
+@media (max-width: 400px) {
+  .thought-kind-picker__option { gap: 6px; font-size: 12px; }
+  .thought-kind-picker__check .icon { width: 12px; flex-basis: 12px; }
 }
 
 .resource-editor__field input,

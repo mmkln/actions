@@ -173,6 +173,18 @@ test('updates Action completion without resending its title', async () => {
   });
 });
 
+test('updates thought type alone or together with text in one revision-guarded PATCH', async () => {
+  const calls = [];
+  const api = createResourceCatalogApi({ request(path, options) { calls.push({ path, options }); } });
+  await api.update({ kind: 'thought', resourceId: 'id', knowledgeKind: 'question', version: 3 });
+  await api.update({ kind: 'thought', resourceId: 'id', title: 'Why?', knowledgeKind: 'question', version: 3 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].path, '/catalog/resources/thought/id/');
+  assert.equal(calls[0].options.method, 'PATCH');
+  assert.deepEqual(JSON.parse(calls[0].options.body), { knowledge_kind: 'question', version: 3 });
+  assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Why?', knowledge_kind: 'question', version: 3 });
+});
+
 test('permanently deletes a versioned resource through the BFF', async () => {
   let captured;
   const api = createResourceCatalogApi({

@@ -84,9 +84,11 @@ import {
   beginResourceEditorSave,
   canSaveResourceEditor,
   changeResourceEditorTitle,
+  changeResourceEditorKnowledgeKind,
   createResourceEditorState,
   failResourceEditorSave,
   openResourceEditor,
+  resourceEditorChanges,
 } from './domain/resource-editor-state.js';
 import {
   RESOURCE_DELETE_PHASES,
@@ -108,6 +110,7 @@ import { connectionStatusView } from './ui/connection-status.js';
 import { icon } from './ui/icons.js';
 import { guestLandingView } from './ui/guest-landing.js';
 import { resourceEditorView } from './ui/resource-editor.js';
+import { createThoughtKindPicker } from './ui/thought-kind-picker.js';
 import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
 import {
   WORKSPACE_VIEW_MODES,
@@ -349,6 +352,7 @@ export function mountApp(root, {
     canvasActionUndo: root.querySelector('[data-canvas-action-undo]'),
     resourceEditorBackdrop: root.querySelector('[data-resource-editor-backdrop]'),
     resourceEditorHeading: root.querySelector('[data-resource-editor-heading]'),
+    resourceEditorKind: root.querySelector('[data-resource-editor-kind]'),
     resourceEditorClose: root.querySelector('[data-resource-editor-close]'),
     resourceEditorInput: root.querySelector('[data-resource-editor-input]'),
     resourceEditorTextarea: root.querySelector('[data-resource-editor-textarea]'),
@@ -456,6 +460,17 @@ export function mountApp(root, {
     },
   });
 
+  const thoughtKindPicker = createThoughtKindPicker({
+    root: elements.resourceEditorKind,
+    onChange(knowledgeKind) {
+      state.resourceEditor = changeResourceEditorKnowledgeKind(
+        state.resourceEditor,
+        knowledgeKind,
+      );
+      renderResourceEditor();
+    },
+  });
+
   function resourceEditorField(resource = state.resourceEditor.resource) {
     if (!resource) return null;
     return CARD_TYPE_CONFIG[resource.kind].multiline
@@ -469,7 +484,10 @@ export function mountApp(root, {
     elements.resourceEditorBackdrop.hidden = (
       !resource || Boolean(state.resourceDeletion.resource)
     );
+    elements.resourceEditorKind.hidden = resource?.kind !== 'thought';
+    if (elements.resourceEditorBackdrop.hidden) thoughtKindPicker.close();
     if (!resource) return;
+    thoughtKindPicker.render({ value: editor.draftKnowledgeKind, disabled: editor.saving });
 
     const config = CARD_TYPE_CONFIG[resource.kind];
     elements.resourceEditorHeading.textContent = `Edit ${config.label}`;
@@ -479,7 +497,7 @@ export function mountApp(root, {
 
     const field = resourceEditorField(resource);
     field.maxLength = config.maximumTitleLength;
-    field.value = editor.draftTitle;
+    if (field.value !== editor.draftTitle) field.value = editor.draftTitle;
     field.disabled = editor.saving;
     elements.resourceEditorClose.disabled = editor.saving;
     elements.resourceEditorDelete.disabled = editor.saving;
@@ -625,11 +643,13 @@ export function mountApp(root, {
 
   function resourceUpdateError(error) {
     if (error?.status === 409) {
-      return new Error('This item changed elsewhere. Close and reopen it to load the latest version.');
+      return new Error('This item changed elsewhere. Your draft has not been saved. Copy it before reloading the page to get the latest version.');
     }
-    const titleError = error?.payload?.title;
-    if (Array.isArray(titleError) && titleError[0]) {
-      return new Error(titleError[0]);
+    const fieldError = error?.payload?.knowledge_kind
+      ?? error?.payload?.title
+      ?? error?.payload?.text;
+    if (Array.isArray(fieldError) && fieldError[0]) {
+      return new Error(fieldError[0]);
     }
     return new Error(error?.message || 'Couldn’t save this item.');
   }
@@ -645,7 +665,7 @@ export function mountApp(root, {
       const payload = await catalogApi.update({
         kind: resource.kind,
         resourceId: resource.resource_id,
-        title: editor.draftTitle.trim(),
+        ...resourceEditorChanges(editor),
         version: resource.version,
       });
       const updated = payload.resource;
@@ -2238,7 +2258,9 @@ export function mountApp(root, {
   elements.resourceEditorDelete.addEventListener('click', openResourceDeletion);
   elements.resourceEditorClose.addEventListener('click', closeEditor);
   elements.resourceEditorBackdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === elements.resourceEditorBackdrop) closeEditor();
+    if (event.target !== elements.resourceEditorBackdrop) return;
+    if (thoughtKindPicker.isOpen()) thoughtKindPicker.close({ restoreFocus: true });
+    else closeEditor();
   });
   elements.resourceDeleteCancel.addEventListener('click', closeResourceDeletion);
   elements.resourceDeleteConfirm.addEventListener('click', () => {
@@ -2303,7 +2325,8 @@ export function mountApp(root, {
     }
     if (state.resourceEditor.resource && event.key === 'Escape') {
       event.preventDefault();
-      closeEditor();
+      if (thoughtKindPicker.isOpen()) thoughtKindPicker.close({ restoreFocus: true });
+      else closeEditor();
       return;
     }
     if (

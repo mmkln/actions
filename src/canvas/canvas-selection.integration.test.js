@@ -8,7 +8,7 @@ import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 // Exercise the real app wiring with isolated DOM, resources and persistence.
 // Canvas drawing itself is covered by geometry renderer tests.
-async function mountCanvas(t, { knowledgeKind = 'thought' } = {}) {
+async function mountCanvas(t, { knowledgeKind = 'thought', updateResource = null } = {}) {
   const browser = new Window({ url: 'http://localhost/' });
   const frames = new Map();
   let frameId = 0;
@@ -58,6 +58,7 @@ async function mountCanvas(t, { knowledgeKind = 'thought' } = {}) {
     { id: 'v', kind: 'vector', resource_id: 'resource-v', x: 900, y: 500 },
   ];
   const writes = [];
+  const catalogWrites = [];
   mountApp(root, {
     api: {
       getCanvas: async () => ({ id: 'board', revision: 1, items: structuredClone(items), connections: [] }),
@@ -67,6 +68,15 @@ async function mountCanvas(t, { knowledgeKind = 'thought' } = {}) {
       },
     },
     catalogApi: {
+      update: async (change) => {
+        catalogWrites.push(change);
+        if (updateResource) return updateResource(change);
+        return { resource: {
+          kind: change.kind, resource_id: change.resourceId,
+          title: change.title ?? change.resourceId, version: change.version + 1,
+          knowledge_kind: change.knowledgeKind ?? knowledgeKind,
+        } };
+      },
       resolve: async (references) => ({
         results: references.map((reference) => ({
           ...reference, title: reference.resource_id, version: 1,
@@ -116,8 +126,110 @@ async function mountCanvas(t, { knowledgeKind = 'thought' } = {}) {
     return event;
   }
   assert.equal(card('a').textContent.includes('resource-a'), true);
-  return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes };
+  return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes, catalogWrites };
 }
+
+for (const knowledgeKind of THOUGHT_KINDS) {
+  test(`real editor: save type ${knowledgeKind} updates canvas immediately without layout writes`, async (t) => {
+    const h = await mountCanvas(t, { knowledgeKind: knowledgeKind === 'thought' ? 'quote' : 'thought' });
+    h.click('b');
+    h.click('b');
+    const editor = h.root.querySelector('[data-resource-editor-backdrop]');
+    const save = editor.querySelector('[data-resource-editor-save]');
+    const transform = h.card('b').style.transform;
+    assert.equal(editor.hidden, false);
+    assert.equal(save.disabled, true);
+    editor.querySelector('.thought-kind-picker__trigger').click();
+    editor.querySelector(`[data-thought-kind="${knowledgeKind}"]`).click();
+    assert.equal(save.disabled, false);
+    assert.equal(h.catalogWrites.length, 0);
+    save.click();
+    await h.flush();
+    assert.deepEqual(h.catalogWrites, [{
+      kind: 'thought', resourceId: 'resource-b', knowledgeKind, version: 1,
+    }]);
+    assert.equal(editor.hidden, true);
+    assert.equal(h.card('b').dataset.knowledgeKind, knowledgeKind);
+    assert.equal(h.card('b').querySelector('article').dataset.knowledgeKind, knowledgeKind);
+    assert.equal(h.card('b').style.transform, transform);
+    assert.equal(h.writes.length, 0);
+    h.click('b'); h.click('b');
+    assert.equal(editor.hidden, false);
+    assert.equal(editor.querySelector(`[data-thought-kind="${knowledgeKind}"]`).getAttribute('aria-selected'), 'true');
+    assert.equal(save.disabled, true);
+  });
+}
+
+test('real editor: Escape closes picker first, discards draft second; other entities have no type picker', async (t) => {
+  const h = await mountCanvas(t, { knowledgeKind: 'quote' });
+  h.click('b'); h.click('b');
+  const editor = h.root.querySelector('[data-resource-editor-backdrop]');
+  const trigger = editor.querySelector('.thought-kind-picker__trigger');
+  trigger.click();
+  h.key('Escape');
+  assert.equal(editor.hidden, false);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  trigger.click();
+  editor.querySelector('[data-thought-kind="hypothesis"]').click();
+  h.key('Escape');
+  assert.equal(editor.hidden, true);
+  h.click('b'); h.click('b');
+  assert.equal(editor.hidden, false);
+  assert.equal(editor.querySelector('[data-resource-editor-save]').disabled, true);
+  assert.equal(editor.querySelector('[data-thought-kind="quote"]').getAttribute('aria-selected'), 'true');
+  assert.equal(h.card('b').dataset.knowledgeKind, 'quote');
+  assert.equal(h.catalogWrites.length, 0);
+  h.key('Escape');
+  h.click('a'); h.click('a');
+  assert.equal(editor.querySelector('[data-resource-editor-kind]').hidden, true);
+});
+
+test('real editor: pending save blocks duplicate writes and conflicts preserve both draft fields', async (t) => {
+  let rejectUpdate;
+  const pending = new Promise((resolve, reject) => { rejectUpdate = reject; });
+  const h = await mountCanvas(t, { updateResource: () => pending });
+  h.click('b'); h.click('b');
+  const editor = h.root.querySelector('[data-resource-editor-backdrop]');
+  const field = editor.querySelector('textarea');
+  field.value = 'Updated text';
+  field.dispatchEvent(new h.browser.Event('input', { bubbles: true }));
+  editor.querySelector('.thought-kind-picker__trigger').click();
+  editor.querySelector('[data-thought-kind="question"]').click();
+  const save = editor.querySelector('[data-resource-editor-save]');
+  save.click();
+  save.click();
+  assert.equal(save.disabled, true);
+  assert.equal(field.disabled, true);
+  assert.equal(editor.querySelector('.thought-kind-picker__trigger').disabled, true);
+  assert.equal(h.catalogWrites.length, 1);
+  h.key('Escape');
+  assert.equal(editor.hidden, false);
+  rejectUpdate(Object.assign(new Error('Conflict'), { status: 409 }));
+  await h.flush();
+  assert.equal(editor.hidden, false);
+  assert.equal(field.value, 'Updated text');
+  assert.equal(editor.querySelector('[data-thought-kind="question"]').getAttribute('aria-selected'), 'true');
+  assert.match(editor.querySelector('[data-resource-editor-error]').textContent, /changed elsewhere/);
+  assert.equal(h.card('b').dataset.knowledgeKind, 'thought');
+  assert.deepEqual(h.catalogWrites, [{
+    kind: 'thought', resourceId: 'resource-b', title: 'Updated text', knowledgeKind: 'question', version: 1,
+  }]);
+});
+
+test('real editor: outside click dismisses the picker before dismissing the modal', async (t) => {
+  const h = await mountCanvas(t);
+  h.click('b'); h.click('b');
+  const editor = h.root.querySelector('[data-resource-editor-backdrop]');
+  const trigger = editor.querySelector('.thought-kind-picker__trigger');
+  trigger.click();
+  h.pointer('pointerdown', editor);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(editor.hidden, false);
+  assert.equal(h.browser.document.activeElement, trigger);
+  h.pointer('pointerdown', editor);
+  assert.equal(editor.hidden, true);
+  assert.equal(h.catalogWrites.length, 0);
+});
 
 for (const knowledgeKind of THOUGHT_KINDS) {
   test(`real app: hydrated ${knowledgeKind} keeps subtype and card controls through selection and drag`, async (t) => {

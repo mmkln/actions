@@ -26,6 +26,7 @@ export function createResourceCatalogApi({ request }) {
       resourceId,
       title = null,
       completed = null,
+      knowledgeKind = null,
       version = null,
     }) {
       return request(
@@ -35,6 +36,7 @@ export function createResourceCatalogApi({ request }) {
           body: JSON.stringify({
             ...(title != null ? { title } : {}),
             ...(completed != null ? { completed } : {}),
+            ...(knowledgeKind != null ? { knowledge_kind: knowledgeKind } : {}),
             ...(version != null ? { version } : {}),
           }),
         },

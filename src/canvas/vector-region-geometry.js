@@ -252,7 +252,7 @@ function pathData(points) {
 function densityLoops(
   members,
   {
-    padding = 42,
+    padding = 70,
     falloff = 56,
     threshold = 0.58,
     step = 7,

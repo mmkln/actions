@@ -7,6 +7,25 @@ function rectangle(id, x, y, width = 180, height = 80) {
   return { id, x, y, width, height };
 }
 
+test('leaves approximately 110 world pixels around a single card', () => {
+  const member = rectangle('one', 100, 200, 280, 96);
+  const [island] = buildVectorRegion([member]);
+  const { bounds } = island;
+  const clearances = [
+    member.x - bounds.minX,
+    member.y - bounds.minY,
+    bounds.maxX - (member.x + member.width),
+    bounds.maxY - (member.y + member.height),
+  ];
+
+  // The sampled and smoothed contour is not an exact rectangle.
+  for (const clearance of clearances) {
+    assert.ok(clearance >= 106 && clearance <= 114, `Unexpected clearance: ${clearance}`);
+  }
+  assert.equal(regionContainsPoint(island, { x: member.x - 100, y: 248 }), true);
+  assert.equal(regionContainsPoint(island, { x: member.x - 120, y: 248 }), false);
+});
+
 test('builds one adaptive island around nearby members', () => {
   const islands = buildVectorRegion([
     rectangle('one', 0, 0),

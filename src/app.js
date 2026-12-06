@@ -110,7 +110,6 @@ import { connectionStatusView } from './ui/connection-status.js';
 import { icon } from './ui/icons.js';
 import { guestLandingView } from './ui/guest-landing.js';
 import { resourceEditorView } from './ui/resource-editor.js';
-import { createThoughtsConnection, thoughtsConnectionView } from './ui/thoughts-connection.js';
 import { createThoughtKindPicker } from './ui/thought-kind-picker.js';
 import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
 import {
@@ -155,7 +154,6 @@ function shellView() {
             </div>
             <div class="account-popover__divider"></div>
             <button type="button" data-switch-account>Switch Account</button>
-            <button type="button" data-thoughts-connection-open>Flying Thoughts</button>
             <div class="account-popover__divider"></div>
             <div class="account-appearance">
               <span>Appearance</span>
@@ -285,7 +283,6 @@ function shellView() {
 
       ${resourceEditorView()}
       ${resourceDeleteDialogView()}
-      ${thoughtsConnectionView()}
 
       <div data-resource-palette-host></div>
       <div data-decomposition-step-picker-host></div>
@@ -297,7 +294,6 @@ export function mountApp(root, {
   api,
   catalogApi,
   upstreamApi,
-  thoughtsConnectionApi,
   authSession,
   themeController,
 }) {
@@ -357,9 +353,6 @@ export function mountApp(root, {
     resourceEditorBackdrop: root.querySelector('[data-resource-editor-backdrop]'),
     resourceEditorHeading: root.querySelector('[data-resource-editor-heading]'),
     resourceEditorKind: root.querySelector('[data-resource-editor-kind]'),
-    resourceEditorConnection: root.querySelector('[data-resource-editor-connection]'),
-    resourceEditorConnectionMessage: root.querySelector('[data-resource-editor-connection-message]'),
-    resourceEditorConnect: root.querySelector('[data-resource-editor-connect]'),
     resourceEditorClose: root.querySelector('[data-resource-editor-close]'),
     resourceEditorInput: root.querySelector('[data-resource-editor-input]'),
     resourceEditorTextarea: root.querySelector('[data-resource-editor-textarea]'),
@@ -398,7 +391,6 @@ export function mountApp(root, {
     root: elements.accountRoot,
     themeController,
     onSwitchAccount() {
-      thoughtsConnection.reset();
       authSession.startLogin({ switchAccount: true });
     },
     onSignOut: handleSignOut,
@@ -471,7 +463,6 @@ export function mountApp(root, {
   const thoughtKindPicker = createThoughtKindPicker({
     root: elements.resourceEditorKind,
     onChange(knowledgeKind) {
-      if (!thoughtsConnection.canEditType()) return;
       state.resourceEditor = changeResourceEditorKnowledgeKind(
         state.resourceEditor,
         knowledgeKind,
@@ -479,30 +470,6 @@ export function mountApp(root, {
       renderResourceEditor();
     },
   });
-
-  const thoughtsConnection = createThoughtsConnection({
-    root: root.querySelector('[data-thoughts-connection]'),
-    api: thoughtsConnectionApi,
-    onChange: renderResourceEditor,
-  });
-
-  function openThoughtsConnection(event) {
-    if (state.sessionStatus !== 'authenticated' || state.resourceEditor.saving) return;
-    interactionController?.reset();
-    account.close();
-    thoughtKindPicker.close();
-    const focusTarget = state.resourceEditor.resource
-      ? resourceEditorField()
-      : elements.accountRoot.querySelector('[data-account-button]');
-    void thoughtsConnection.open(focusTarget);
-  }
-  root.querySelector('[data-thoughts-connection-open]').addEventListener('click', openThoughtsConnection);
-  elements.resourceEditorConnect.addEventListener('click', openThoughtsConnection);
-
-  function canSaveEditor() {
-    return canSaveResourceEditor(state.resourceEditor)
-      && (!resourceEditorChanges(state.resourceEditor).knowledgeKind || thoughtsConnection.canEditType());
-  }
 
   function resourceEditorField(resource = state.resourceEditor.resource) {
     if (!resource) return null;
@@ -515,7 +482,7 @@ export function mountApp(root, {
     const editor = state.resourceEditor;
     const resource = editor.resource;
     elements.resourceEditorBackdrop.hidden = (
-      !resource || Boolean(state.resourceDeletion.resource) || thoughtsConnection.isOpen()
+      !resource || Boolean(state.resourceDeletion.resource)
     );
     elements.resourceEditorKind.hidden = resource?.kind !== 'thought';
     elements.resourceEditorBackdrop.dataset.resourceKind = resource?.kind ?? '';
@@ -523,15 +490,8 @@ export function mountApp(root, {
     if (!resource) return;
     thoughtKindPicker.render({
       value: editor.draftKnowledgeKind,
-      disabled: editor.saving || !thoughtsConnection.canEditType(),
+      disabled: editor.saving,
     });
-    const connection = thoughtsConnection.status();
-    elements.resourceEditorConnection.hidden = resource.kind !== 'thought' || thoughtsConnection.canEditType();
-    elements.resourceEditorConnectionMessage.textContent = connection.loading
-      ? 'Checking thought type editing…'
-      : connection.error || 'Connect Flying Thoughts to change the type. You can still edit the text.';
-    elements.resourceEditorConnect.hidden = connection.loading;
-    elements.resourceEditorConnect.disabled = editor.saving;
 
     const config = CARD_TYPE_CONFIG[resource.kind];
     elements.resourceEditorHeading.textContent = `Edit ${resource.kind === 'thought' ? 'thought' : config.label}`;
@@ -545,7 +505,7 @@ export function mountApp(root, {
     field.disabled = editor.saving;
     elements.resourceEditorClose.disabled = editor.saving;
     elements.resourceEditorDelete.disabled = editor.saving;
-    elements.resourceEditorSave.disabled = !canSaveEditor();
+    elements.resourceEditorSave.disabled = !canSaveResourceEditor(editor);
     elements.resourceEditorSave.textContent = editor.saving ? 'Saving…' : 'Save';
     elements.resourceEditorError.hidden = !editor.error;
     elements.resourceEditorError.textContent = editor.error?.message ?? '';
@@ -672,7 +632,6 @@ export function mountApp(root, {
     interactionController?.reset();
     state.resourceEditor = openResourceEditor(resource);
     renderResourceEditor();
-    if (resource.kind === 'thought') void thoughtsConnection.refresh();
     window.requestAnimationFrame(() => {
       const field = resourceEditorField();
       field?.focus();
@@ -700,7 +659,7 @@ export function mountApp(root, {
   }
 
   async function saveResourceEditor() {
-    if (!canSaveEditor()) return;
+    if (!canSaveResourceEditor(state.resourceEditor)) return;
     const editor = state.resourceEditor;
     const resource = editor.resource;
     state.resourceEditor = beginResourceEditorSave(editor);
@@ -722,9 +681,6 @@ export function mountApp(root, {
       renderResourceEditor();
       renderCanvas();
     } catch (error) {
-      if (['thoughts_connection_required', 'thoughts_token_forbidden', 'thoughts_connection_unconfigured'].includes(error?.payload?.code)) {
-        thoughtsConnection.invalidate(error);
-      }
       state.resourceEditor = failResourceEditorSave(
         state.resourceEditor,
         resourceUpdateError(error),
@@ -1112,7 +1068,6 @@ export function mountApp(root, {
       || state.connectionSaving
       || state.resourceEditor.resource
       || state.resourceDeletion.resource
-      || thoughtsConnection.isOpen()
     );
   }
 
@@ -2286,7 +2241,7 @@ export function mountApp(root, {
         state.resourceEditor,
         field.value,
       );
-      elements.resourceEditorSave.disabled = !canSaveEditor();
+      elements.resourceEditorSave.disabled = !canSaveResourceEditor(state.resourceEditor);
       elements.resourceEditorError.hidden = true;
     });
   });
@@ -2328,7 +2283,6 @@ export function mountApp(root, {
 
   async function handleSignOut() {
     interactionController?.reset();
-    thoughtsConnection.reset();
     await authSession.signOut();
     boardWorkspace.reset();
     decompositionWorkspace.reset();
@@ -2369,7 +2323,6 @@ export function mountApp(root, {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (thoughtsConnection.isOpen()) return;
     if (state.resourceDeletion.resource && event.key === 'Escape') {
       event.preventDefault();
       closeResourceDeletion();

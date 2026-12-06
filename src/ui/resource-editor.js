@@ -11,10 +11,6 @@ export function resourceEditorView() {
           </button>
         </header>
         <div class="resource-editor__kind" data-resource-editor-kind hidden></div>
-        <div class="resource-editor__connection" data-resource-editor-connection hidden>
-          <span data-resource-editor-connection-message></span>
-          <button type="button" data-resource-editor-connect>Connect Flying Thoughts</button>
-        </div>
         <div class="resource-editor__field">
           <input type="text" aria-label="Title" autocomplete="off" data-resource-editor-input>
           <textarea rows="5" aria-label="Title" data-resource-editor-textarea hidden></textarea>

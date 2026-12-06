@@ -10,9 +10,9 @@ function client(response) {
   });
 }
 
-test('HTML 404 from an older BFF preserves the status used by connection capability checks', async () => {
+test('HTML error responses preserve the HTTP status without exposing the page', async () => {
   const api = client(new Response('<html>Not found</html>', { status: 404 }));
-  await assert.rejects(api.request('/integrations/flying-thoughts/connection/'), (error) => {
+  await assert.rejects(api.request('/catalog/resources/thought/missing/'), (error) => {
     assert.ok(error instanceof ActionsApiError);
     assert.equal(error.status, 404);
     assert.equal(error.payload, null);
@@ -21,17 +21,17 @@ test('HTML 404 from an older BFF preserves the status used by connection capabil
   });
 });
 
-test('invalid successful JSON never looks like a successful connection', async () => {
+test('invalid successful JSON never looks like a successful API result', async () => {
   const api = client(new Response('<html>Proxy page</html>', { status: 200 }));
   await assert.rejects(api.request('/test/'), /invalid response/);
 });
 
 test('JSON validation errors and empty successful responses keep their contracts', async () => {
-  const errorApi = client(new Response(JSON.stringify({ detail: 'Reconnect', code: 'thoughts_connection_required' }), { status: 428 }));
+  const errorApi = client(new Response(JSON.stringify({ detail: 'Invalid type', knowledge_kind: ['Unknown type.'] }), { status: 400 }));
   await assert.rejects(errorApi.request('/test/'), (error) => {
-    assert.equal(error.status, 428);
-    assert.equal(error.payload.code, 'thoughts_connection_required');
-    assert.equal(error.message, 'Reconnect');
+    assert.equal(error.status, 400);
+    assert.deepEqual(error.payload.knowledge_kind, ['Unknown type.']);
+    assert.equal(error.message, 'Invalid type');
     return true;
   });
   assert.equal(await client(new Response(null, { status: 204 })).request('/test/'), null);

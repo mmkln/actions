@@ -8,9 +8,7 @@ import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 // Exercise the real app wiring with isolated DOM, resources and persistence.
 // Canvas drawing itself is covered by geometry renderer tests.
-async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateResource = null,
-  thoughtsConnectionApi = { status: async () => ({ configured: true, connected: true }) },
-} = {}) {
+async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateResource = null } = {}) {
   const browser = new Window({ url: 'http://localhost/' });
   const frames = new Map();
   let frameId = 0;
@@ -89,7 +87,6 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
       search: async () => ({ results: [], unavailable_sources: [] }),
     },
     upstreamApi: { list: async () => ({ results: [] }) },
-    thoughtsConnectionApi,
     authSession: {
       restore: async () => ({ status: 'authenticated', user: { id: 'test', email: 'test@example.com' } }),
     },
@@ -152,13 +149,16 @@ for (const theme of ['light', 'dark']) {
     const h = await mountCanvas(t, { knowledgeKind: 'hypothesis' });
     h.browser.document.documentElement.dataset.theme = theme;
     h.click('b'); h.click('b');
-    await h.flush();
     const backdrop = h.root.querySelector('[data-resource-editor-backdrop]');
     assert.equal(backdrop.hidden, false);
     assert.equal(backdrop.dataset.resourceKind, 'thought');
     assert.match(backdrop.querySelector('h2').textContent, /Edit thought/);
     const picker = backdrop.querySelector('[data-resource-editor-kind]');
     assert.equal(picker.hidden, false);
+    assert.equal(picker.querySelector('button').disabled, false);
+    assert.equal(h.root.querySelector('[data-thoughts-connection]'), null);
+    assert.equal(h.root.querySelector('[data-thoughts-connection-open]'), null);
+    assert.equal(backdrop.querySelector('[data-resource-editor-connect]'), null);
     const css = (element) => h.browser.getComputedStyle(element);
     assert.notEqual(css(picker).display, 'none');
     assert.equal(css(backdrop.querySelector('.resource-editor')).borderRadius, '28px');
@@ -276,61 +276,52 @@ test('real editor: outside click dismisses the picker before dismissing the moda
   assert.equal(h.catalogWrites.length, 0);
 });
 
-test('real editor: missing token blocks type changes, not text edits', async (t) => {
-  const h = await mountCanvas(t, { thoughtsConnectionApi: {
-    status: async () => ({ configured: true, connected: false }),
-  } });
+test('real editor: text-only edit preserves the subtype without a connection step', async (t) => {
+  const h = await mountCanvas(t, { knowledgeKind: 'hypothesis' });
   h.click('b'); h.click('b');
   await h.flush();
   const editor = h.root.querySelector('[data-resource-editor-backdrop]');
-  assert.equal(editor.querySelector('.thought-kind-picker__trigger').disabled, true);
-  assert.equal(editor.querySelector('[data-resource-editor-connection]').hidden, false);
+  assert.equal(editor.querySelector('.thought-kind-picker__trigger').disabled, false);
   const field = editor.querySelector('textarea');
   field.value = 'Changed text only';
   field.dispatchEvent(new h.browser.Event('input', { bubbles: true }));
   editor.querySelector('[data-resource-editor-save]').click();
   await h.flush();
   assert.deepEqual(h.catalogWrites, [{ kind: 'thought', resourceId: 'resource-b', title: 'Changed text only', version: 1 }]);
+  assert.equal(h.card('b').dataset.knowledgeKind, 'hypothesis');
+  assert.equal(editor.hidden, true);
 });
 
-test('real editor: token connection enables type changes without losing the text draft', async (t) => {
-  const tokens = [];
-  const h = await mountCanvas(t, { thoughtsConnectionApi: {
-    status: async () => ({ configured: true, connected: false }),
-    connect: async (token) => { tokens.push(token); return { configured: true, connected: true }; },
-  } });
+test('real editor: text and type save together and the next edit uses the returned revision', async (t) => {
+  const h = await mountCanvas(t);
   h.click('b'); h.click('b');
   await h.flush();
   const editor = h.root.querySelector('[data-resource-editor-backdrop]');
   const field = editor.querySelector('textarea');
-  field.value = 'Keep this draft';
+  field.value = 'Updated text';
   field.dispatchEvent(new h.browser.Event('input', { bubbles: true }));
-  editor.querySelector('[data-resource-editor-connect]').click();
-  await h.flush();
-  const connection = h.root.querySelector('[data-thoughts-connection]');
-  assert.equal(connection.hidden, false);
-  assert.equal(editor.hidden, true);
-  const tokenInput = connection.querySelector('input');
-  tokenInput.value = 'fwt_test';
-  tokenInput.dispatchEvent(new h.browser.Event('input', { bubbles: true }));
-  connection.querySelector('form').dispatchEvent(new h.browser.Event('submit', { bubbles: true, cancelable: true }));
-  assert.equal(tokenInput.value, '');
-  await h.flush();
-  assert.deepEqual(tokens, ['fwt_test']);
-  assert.equal(connection.hidden, true);
-  assert.equal(editor.hidden, false);
-  assert.equal(field.value, 'Keep this draft');
   assert.equal(editor.querySelector('.thought-kind-picker__trigger').disabled, false);
   editor.querySelector('.thought-kind-picker__trigger').click();
   editor.querySelector('[data-thought-kind="question"]').click();
   editor.querySelector('[data-resource-editor-save]').click();
   await h.flush();
-  assert.deepEqual(h.catalogWrites, [{ kind: 'thought', resourceId: 'resource-b', title: 'Keep this draft', knowledgeKind: 'question', version: 1 }]);
+  assert.deepEqual(h.catalogWrites, [{ kind: 'thought', resourceId: 'resource-b', title: 'Updated text', knowledgeKind: 'question', version: 1 }]);
+  assert.equal(editor.hidden, true);
+  assert.equal(h.card('b').dataset.knowledgeKind, 'question');
+  assert.match(h.card('b').textContent, /Updated text/);
+  h.click('b'); h.click('b');
+  assert.equal(field.value, 'Updated text');
+  field.value = 'Next edit';
+  field.dispatchEvent(new h.browser.Event('input', { bubbles: true }));
+  editor.querySelector('[data-resource-editor-save]').click();
+  await h.flush();
+  assert.deepEqual(h.catalogWrites[1], { kind: 'thought', resourceId: 'resource-b', title: 'Next edit', version: 2 });
+  assert.equal(h.writes.length, 0);
 });
 
-test('real editor: revoked token preserves draft and offers reconnection', async (t) => {
+test('real editor: unavailable source preserves the draft without a connection prompt or automatic retry', async (t) => {
   const h = await mountCanvas(t, { updateResource: async () => {
-    throw Object.assign(new Error('Reconnect your token.'), { status: 428, payload: { code: 'thoughts_connection_required' } });
+    throw Object.assign(new Error('Resource sources are temporarily unavailable.'), { status: 503 });
   } });
   h.click('b'); h.click('b');
   await h.flush();
@@ -341,23 +332,12 @@ test('real editor: revoked token preserves draft and offers reconnection', async
   await h.flush();
   assert.equal(editor.hidden, false);
   assert.equal(editor.querySelector('[data-thought-kind="question"]').getAttribute('aria-selected'), 'true');
-  assert.equal(editor.querySelector('[data-resource-editor-save]').disabled, true);
-  assert.equal(editor.querySelector('[data-resource-editor-connection]').hidden, false);
-  assert.match(editor.querySelector('[data-resource-editor-error]').textContent, /Reconnect/);
+  assert.equal(editor.querySelector('[data-resource-editor-save]').disabled, false);
+  assert.equal(editor.querySelector('.thought-kind-picker__trigger').disabled, false);
+  assert.equal(editor.querySelector('[data-resource-editor-connection]'), null);
+  assert.match(editor.querySelector('[data-resource-editor-error]').textContent, /temporarily unavailable/);
   assert.equal(h.card('b').dataset.knowledgeKind, 'thought');
-});
-
-test('real app: connection settings open from the account menu and Escape returns to canvas', async (t) => {
-  const h = await mountCanvas(t);
-  h.root.querySelector('[data-account-button]').click();
-  h.root.querySelector('[data-thoughts-connection-open]').click();
-  await h.flush();
-  const connection = h.root.querySelector('[data-thoughts-connection]');
-  assert.equal(connection.hidden, false);
-  assert.equal(h.root.querySelector('[data-account-menu]').hidden, true);
-  h.key('Escape');
-  assert.equal(connection.hidden, true);
-  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+  assert.equal(h.catalogWrites.length, 1);
 });
 
 for (const knowledgeKind of THOUGHT_KINDS) {

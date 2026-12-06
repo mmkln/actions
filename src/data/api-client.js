@@ -32,7 +32,18 @@ export function createApiClient({
     }
 
     const text = await response.text();
-    const payload = text ? JSON.parse(text) : null;
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      // Older API routes and reverse proxies can return HTML error pages.
+      // Preserve the HTTP status without reflecting an untrusted response body.
+      if (response.ok) {
+        throw new ActionsApiError('Actions API returned an invalid response.', {
+          status: response.status,
+        });
+      }
+    }
     if (!response.ok) {
       throw new ActionsApiError(
         payload?.detail ?? `Actions API request failed (${response.status}).`,

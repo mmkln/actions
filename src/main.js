@@ -10,6 +10,7 @@ import { createAuthSession } from './data/auth-session.js';
 import { createResourceCatalogApi } from './data/resource-catalog-api.js';
 import { createThemeController } from './data/theme-controller.js';
 import { createUpstreamApi } from './data/upstream-api.js';
+import { createThoughtsConnectionApi } from './data/thoughts-connection-api.js';
 
 
 const root = document.querySelector('#app');
@@ -30,12 +31,14 @@ const apiClient = createApiClient({ apiBaseUrl, authSession });
 const api = createActionsApi({ request: apiClient.request });
 const catalogApi = createResourceCatalogApi({ request: apiClient.request });
 const upstreamApi = createUpstreamApi({ request: apiClient.request });
+const thoughtsConnectionApi = createThoughtsConnectionApi({ request: apiClient.request });
 const themeController = createThemeController();
 
 mountApp(root, {
   api,
   catalogApi,
   upstreamApi,
+  thoughtsConnectionApi,
   authSession,
   themeController,
 });

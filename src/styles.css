@@ -2080,6 +2080,33 @@ button.sequence-card__status:focus-visible {
   font-size: 13px;
 }
 
+.resource-editor__connection {
+  margin: 0 30px 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.resource-editor__connection button {
+  display: block;
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.thoughts-connection-backdrop { z-index: 120; }
+.thoughts-connection__body { padding: 0 24px 24px; }
+.thoughts-connection__body p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.thoughts-connection__body label { display: block; margin-bottom: 8px; font-size: 14px; }
+.thoughts-connection__body .resource-editor__field { padding: 0; }
+.thoughts-connection__body .thoughts-connection__privacy { margin-top: 12px; font-size: 12px; }
+.thoughts-connection__body .thoughts-connection__error { margin-bottom: 0; color: var(--danger); }
+
 .resource-editor__footer {
   display: flex;
   align-items: center;

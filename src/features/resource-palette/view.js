@@ -8,6 +8,7 @@ import { icon } from '../../ui/icons.js';
 import { findSpatialNeighbor } from '../../ui/spatial-focus.js';
 import { CHOOSE_RESOURCE_TYPE_COMMAND_KEY } from './commands.js';
 import { RESOURCE_PALETTE_SCREENS } from './state.js';
+import { createResourcePaletteMotion } from './motion.js';
 
 const RESULTS_ID = 'resource-palette-results';
 
@@ -121,16 +122,6 @@ function viewMarkup() {
   `;
 }
 
-function setDialogOpen(dialog, open) {
-  if (open && !dialog.open) {
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
-  } else if (!open && dialog.open) {
-    if (typeof dialog.close === 'function') dialog.close();
-    else dialog.removeAttribute('open');
-  }
-}
-
 export function createResourcePaletteView(host, handlers) {
   host.innerHTML = viewMarkup();
   const listenerController = new AbortController();
@@ -162,6 +153,12 @@ export function createResourcePaletteView(host, handlers) {
   const kindButtons = [...host.querySelectorAll('[data-resource-create-kind]')];
   const kindSections = [...host.querySelectorAll('[data-resource-kind-section]')];
   const createError = host.querySelector('[data-resource-palette-create-error]');
+  const motion = createResourcePaletteMotion({
+    dialog,
+    launcherShell,
+    surface: dialog.querySelector('.resource-palette-dialog__surface'),
+    content: dialog.querySelector('.resource-palette-body'),
+  });
 
   const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
   shortcutModifier.textContent = /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘' : 'Ctrl';
@@ -310,7 +307,7 @@ export function createResourcePaletteView(host, handlers) {
   }
 
   function setSelectedCommand(selectedKey) {
-    if (!dialog.open || searchScreen.hidden) selectedKey = null;
+    if (!motion.isOpenRequested() || searchScreen.hidden) selectedKey = null;
     host.querySelectorAll('[data-resource-command-key]').forEach((button) => {
       const selected = button.dataset.resourceCommandKey === selectedKey;
       button.classList.toggle('is-selected', selected);
@@ -326,7 +323,6 @@ export function createResourcePaletteView(host, handlers) {
 
   function render(model) {
     const isSearch = model.screen === RESOURCE_PALETTE_SCREENS.SEARCH;
-    launcherShell.hidden = model.open;
     launcher.disabled = model.disabled;
     launcherLabel.textContent = model.query || 'Search resources…';
     const hasQuery = Boolean(model.query);
@@ -336,6 +332,13 @@ export function createResourcePaletteView(host, handlers) {
     launcher.setAttribute('aria-label', model.query
       ? `Open resource search. Current query: ${model.query}`
       : 'Open resource search');
+    if (!model.open && dialog.open) {
+      // Preserve the visible screen while it collapses, including during async updates.
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      motion.setOpen(false);
+      return;
+    }
     if (input.value !== model.query) input.value = model.query;
     input.readOnly = !isSearch;
     input.tabIndex = isSearch ? 0 : -1;
@@ -387,7 +390,7 @@ export function createResourcePaletteView(host, handlers) {
     });
     createError.textContent = model.actionError?.message ?? '';
     createError.hidden = !model.actionError;
-    setDialogOpen(dialog, model.open);
+    motion.setOpen(model.open);
     setSelectedCommand(isSearch ? model.selectedCommandKey : null);
   }
 
@@ -396,28 +399,30 @@ export function createResourcePaletteView(host, handlers) {
     setSelectedCommand,
     focusSearch() {
       window.requestAnimationFrame(() => {
-        if (!listenerController.signal.aborted && dialog.open && !input.readOnly && !input.disabled) {
+        if (!listenerController.signal.aborted && motion.isOpenRequested() && !input.readOnly && !input.disabled) {
           input.focus({ preventScroll: true });
         }
       });
     },
     focusFirstType() {
       window.requestAnimationFrame(() => {
-        if (listenerController.signal.aborted || !dialog.open || typeScreen.hidden) return;
+        if (listenerController.signal.aborted || !motion.isOpenRequested() || typeScreen.hidden) return;
         const target = kindButtons.find((button) => !button.hidden && !button.disabled) ?? back;
         target.focus({ preventScroll: true });
       });
     },
     focusLauncher() {
-      window.requestAnimationFrame(() => {
-        if (!listenerController.signal.aborted && !dialog.open && !launcher.disabled) {
-          launcher.focus({ preventScroll: true });
-        }
+      motion.whenClosed(() => {
+        window.requestAnimationFrame(() => {
+          if (!listenerController.signal.aborted && !motion.isOpenRequested() && !dialog.open && !launcher.disabled) {
+            launcher.focus({ preventScroll: true });
+          }
+        });
       });
     },
     scrollSelectedIntoView() {
       window.requestAnimationFrame(() => {
-        if (listenerController.signal.aborted || !dialog.open || searchScreen.hidden) return;
+        if (listenerController.signal.aborted || !motion.isOpenRequested() || searchScreen.hidden) return;
         // Only the result list scrolls. Create and the bottom input are fixed rows.
         const selected = results.querySelector('.is-selected');
         if (!selected) return;
@@ -430,7 +435,7 @@ export function createResourcePaletteView(host, handlers) {
     readScrollTop: () => results.scrollTop,
     destroy() {
       listenerController.abort();
-      setDialogOpen(dialog, false);
+      motion.destroy();
       host.replaceChildren();
     },
   };

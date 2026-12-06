@@ -38,8 +38,9 @@ npm run build
 The browser suite uses the real resource palette view/controller and production
 styles with an in-memory catalog fixture. It runs its own Vite server on port
 `4174`; no backend, sign-in or changes to real canvas data are needed. It checks
-bottom anchoring, scrolling, focus, creation and error states in light/dark themes
-at desktop, narrow and short viewport sizes. Screenshots and failure traces are
+bottom anchoring, compact sizing, real animation frames/reversals, reduced motion,
+scrolling, focus, creation and error states in light/dark themes at desktop,
+narrow and short viewport sizes. Screenshots and failure traces are
 saved in the ignored `test-results/` directory.
 
 ## Canvas controls

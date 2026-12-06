@@ -187,9 +187,11 @@ test('one persistent bottom input is shared by search and type selection', (t) =
   const options = [{ kind: 'action', canCreate: true }];
 
   view.render(renderModel({ open: false }));
-  assert.equal(shell.hidden, false);
+  assert.equal(shell.classList.contains('is-concealed'), false);
+  assert.equal(shell.inert, false);
   view.render(renderModel());
-  assert.equal(shell.hidden, true);
+  assert.equal(shell.classList.contains('is-concealed'), true);
+  assert.equal(shell.inert, true);
   assert.equal(surface.lastElementChild, bar);
   assert.equal(bar.querySelector('[data-resource-palette-close]'), null);
   assert.equal(bar.contains(shortcuts), true);
@@ -224,7 +226,8 @@ test('one persistent bottom input is shared by search and type selection', (t) =
   assert.equal(shortcuts.hidden, false);
   assert.equal(typeShortcuts.hidden, true);
   view.render(renderModel({ open: false }));
-  assert.equal(shell.hidden, false);
+  assert.equal(shell.classList.contains('is-concealed'), false);
+  assert.equal(shell.inert, false);
   assert.equal(input.getAttribute('aria-expanded'), 'false');
 });
 

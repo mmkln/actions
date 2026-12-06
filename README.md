@@ -26,6 +26,22 @@ Set `VITE_ACTIONS_AUTH_MODE=dev` only when the backend has
 `ENABLE_DEV_AUTH=true` and an isolated passwordless development session is
 explicitly wanted.
 
+## Tests
+
+```bash
+npm test
+npx playwright install chromium
+npm run test:browser
+npm run build
+```
+
+The browser suite uses the real resource palette view/controller and production
+styles with an in-memory catalog fixture. It runs its own Vite server on port
+`4174`; no backend, sign-in or changes to real canvas data are needed. It checks
+bottom anchoring, scrolling, focus, creation and error states in light/dark themes
+at desktop, narrow and short viewport sizes. Screenshots and failure traces are
+saved in the ignored `test-results/` directory.
+
 ## Canvas controls
 
 - Left-click a card to select it; Shift-click adds or removes it from the selection.

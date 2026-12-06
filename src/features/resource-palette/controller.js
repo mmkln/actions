@@ -292,6 +292,7 @@ export function createResourcePalette({
       state = failResourceAction(cancelResourcePlacement(state), error);
     }
     render();
+    if (state.open && state.screen === RESOURCE_PALETTE_SCREENS.SEARCH) view.focusSearch();
   }
 
   async function createAndPlace(kind) {
@@ -318,8 +319,10 @@ export function createResourcePalette({
         key,
       );
       scheduleRecentClear(key);
-      if (state.open) queueSearch({ immediate: true });
-      else render();
+      if (state.open) {
+        queueSearch({ immediate: true });
+        view.focusSearch();
+      } else render();
     } catch (error) {
       const message = resource
         ? new Error(
@@ -329,7 +332,10 @@ export function createResourcePalette({
       state = failResourceAction(state, message, { resource });
       if (resource) search.upsert(resource);
       else render();
-      if (state.screen === RESOURCE_PALETTE_SCREENS.SEARCH) view.focusSearch();
+      if (state.open) {
+        if (state.screen === RESOURCE_PALETTE_SCREENS.SEARCH) view.focusSearch();
+        else view.focusFirstType();
+      }
     }
   }
 

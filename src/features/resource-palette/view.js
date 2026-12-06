@@ -33,7 +33,7 @@ function typeCards(group) {
 
 function viewMarkup() {
   return `
-    <div class="resource-palette-launcher-shell">
+    <div class="resource-palette-launcher-shell" data-resource-palette-launcher-shell>
       <button class="resource-palette-launcher" type="button" aria-haspopup="dialog" aria-label="Open resource search" data-resource-palette-launcher>
         <span class="resource-palette-launcher__icon" aria-hidden="true">${icon('search')}</span>
         <span class="resource-palette-launcher__label" data-resource-palette-launcher-label>Search resources…</span>
@@ -46,72 +46,76 @@ function viewMarkup() {
 
     <dialog class="resource-palette-dialog" aria-label="Find or create a resource" data-resource-palette-dialog>
       <div class="resource-palette-dialog__surface">
-        <header class="resource-palette-searchbar" data-resource-palette-searchbar>
+        <div class="resource-palette-body">
+          <section class="resource-palette-screen is-search" data-resource-palette-search-screen>
+            <header class="resource-palette-toolbar">
+              <nav class="resource-search-filters" aria-label="Filter resources" data-resource-palette-filters>
+                ${RESOURCE_SEARCH_FILTERS.map((filter) => `
+                  <button class="resource-search-filter" type="button" data-resource-search-filter="${filter.id}" aria-pressed="false">${filter.label}</button>
+                `).join('')}
+              </nav>
+              <button class="resource-palette-dialog__close" type="button" aria-label="Close resource search" data-resource-palette-close>${icon('close')}</button>
+            </header>
+            <p class="resource-search-popover__status" role="status" aria-live="polite" data-resource-palette-status></p>
+            <div class="resource-search-popover__results" id="${RESULTS_ID}" role="listbox" aria-label="Resources" data-resource-palette-results></div>
+            <button class="resource-palette__create-entry" type="button" data-resource-command-key="${CHOOSE_RESOURCE_TYPE_COMMAND_KEY}" hidden>
+              <span class="resource-palette__create-entry-icon" aria-hidden="true">${icon('plus')}</span>
+              <span>
+                <strong data-resource-palette-create-title></strong>
+                <small>Choose what this will become</small>
+              </span>
+              <span class="resource-palette__chevron" aria-hidden="true">›</span>
+            </button>
+          </section>
+
+          <section class="resource-palette-screen is-types" data-resource-palette-type-screen hidden>
+            <header class="resource-palette__header">
+              <button type="button" aria-label="Back to search" data-resource-palette-back>${icon('arrow-left')}</button>
+              <div>
+                <h2 data-resource-palette-create-heading></h2>
+                <p>Choose what this will become</p>
+              </div>
+              <button class="resource-palette-dialog__close" type="button" aria-label="Close resource search" data-resource-palette-close>${icon('close')}</button>
+            </header>
+            <div class="resource-kind-picker" data-resource-palette-kinds>
+              <section class="resource-kind-section" aria-labelledby="resource-kind-quick-heading" data-resource-kind-section>
+                <h3 id="resource-kind-quick-heading">QUICK ITEMS</h3>
+                <div class="resource-kind-grid is-quick">${typeCards('quick')}</div>
+              </section>
+              <section class="resource-kind-section" aria-labelledby="resource-kind-strategic-heading" data-resource-kind-section>
+                <h3 id="resource-kind-strategic-heading">STRATEGIC ITEMS</h3>
+                <div class="resource-kind-grid is-strategic">${typeCards('strategic')}</div>
+              </section>
+            </div>
+            <p class="resource-kind-picker__error" role="status" aria-live="polite" data-resource-palette-create-error hidden></p>
+          </section>
+        </div>
+
+        <div class="resource-palette-searchbar" data-resource-palette-searchbar>
           <span class="resource-palette-searchbar__icon" aria-hidden="true">${icon('search')}</span>
           <input
             class="resource-palette-searchbar__input"
             type="search"
+            aria-label="Search resources"
             placeholder="Search resources…"
             autocomplete="off"
             role="combobox"
             aria-autocomplete="list"
             aria-controls="${RESULTS_ID}"
-            aria-expanded="true"
+            aria-expanded="false"
             data-resource-palette-input
           >
-          <button class="resource-palette-searchbar__clear" type="button" aria-label="Clear search" data-resource-palette-clear hidden>${icon('close')}</button>
-          <span class="resource-palette-searchbar__divider" aria-hidden="true"></span>
-          <button class="resource-palette-dialog__close" type="button" aria-label="Close resource search" data-resource-palette-close>${icon('close')}</button>
-        </header>
-
-        <section class="resource-palette-screen is-search" data-resource-palette-search-screen>
-          <nav class="resource-search-filters" aria-label="Filter resources" data-resource-palette-filters>
-            ${RESOURCE_SEARCH_FILTERS.map((filter) => `
-              <button class="resource-search-filter" type="button" data-resource-search-filter="${filter.id}" aria-pressed="false">${filter.label}</button>
-            `).join('')}
-          </nav>
-          <p class="resource-search-popover__status" role="status" aria-live="polite" data-resource-palette-status></p>
-          <div class="resource-search-popover__results" id="${RESULTS_ID}" role="listbox" aria-label="Resources" data-resource-palette-results></div>
-          <button class="resource-palette__create-entry" type="button" data-resource-command-key="${CHOOSE_RESOURCE_TYPE_COMMAND_KEY}" hidden>
-            <span class="resource-palette__create-entry-icon" aria-hidden="true">${icon('plus')}</span>
-            <span>
-              <strong data-resource-palette-create-title></strong>
-              <small>Choose what this will become</small>
-            </span>
-            <span class="resource-palette__chevron" aria-hidden="true">›</span>
-          </button>
-          <footer class="resource-search-shortcuts" aria-hidden="true" data-resource-palette-shortcuts>
+          <div class="resource-search-shortcuts" aria-hidden="true" data-resource-palette-shortcuts>
             <span><span class="resource-search-shortcuts__keys"><kbd>↑</kbd><kbd>↓</kbd></span>Navigate</span>
             <span><kbd>Enter</kbd><span data-resource-palette-primary-label>Select</span></span>
-          </footer>
-        </section>
-
-        <section class="resource-palette-screen is-types" data-resource-palette-type-screen hidden>
-          <header class="resource-palette__header">
-            <button type="button" aria-label="Back to search" data-resource-palette-back>${icon('arrow-left')}</button>
-            <div>
-              <h2 data-resource-palette-create-heading></h2>
-              <p>Choose what this will become</p>
-            </div>
-            <button class="resource-palette-dialog__close" type="button" aria-label="Close resource search" data-resource-palette-close>${icon('close')}</button>
-          </header>
-          <div class="resource-kind-picker" data-resource-palette-kinds>
-            <section class="resource-kind-section" aria-labelledby="resource-kind-quick-heading" data-resource-kind-section>
-              <h3 id="resource-kind-quick-heading">QUICK ITEMS</h3>
-              <div class="resource-kind-grid is-quick">${typeCards('quick')}</div>
-            </section>
-            <section class="resource-kind-section" aria-labelledby="resource-kind-strategic-heading" data-resource-kind-section>
-              <h3 id="resource-kind-strategic-heading">STRATEGIC ITEMS</h3>
-              <div class="resource-kind-grid is-strategic">${typeCards('strategic')}</div>
-            </section>
           </div>
-          <p class="resource-kind-picker__error" role="status" aria-live="polite" data-resource-palette-create-error hidden></p>
-          <footer class="resource-kind-shortcuts" aria-hidden="true">
+          <div class="resource-kind-shortcuts" aria-hidden="true" data-resource-palette-type-shortcuts hidden>
             <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd>Navigate</span>
             <span><kbd>Enter</kbd>Select</span>
             <span><kbd>Esc</kbd>Back</span>
-          </footer>
-        </section>
+          </div>
+          <button class="resource-palette-searchbar__clear" type="button" aria-label="Clear search" data-resource-palette-clear hidden>${icon('close')}</button>
+        </div>
       </div>
     </dialog>
   `;
@@ -131,13 +135,13 @@ export function createResourcePaletteView(host, handlers) {
   host.innerHTML = viewMarkup();
   const listenerController = new AbortController();
   const listenerOptions = { signal: listenerController.signal };
+  const launcherShell = host.querySelector('[data-resource-palette-launcher-shell]');
   const launcher = host.querySelector('[data-resource-palette-launcher]');
   const launcherLabel = host.querySelector('[data-resource-palette-launcher-label]');
   const launcherShortcut = host.querySelector('[data-resource-palette-shortcut]');
   const launcherClear = host.querySelector('[data-resource-palette-launcher-clear]');
   const shortcutModifier = host.querySelector('[data-resource-palette-shortcut-modifier]');
   const dialog = host.querySelector('[data-resource-palette-dialog]');
-  const searchbar = host.querySelector('[data-resource-palette-searchbar]');
   const input = host.querySelector('[data-resource-palette-input]');
   const clear = host.querySelector('[data-resource-palette-clear]');
   const closeButtons = [...host.querySelectorAll('[data-resource-palette-close]')];
@@ -151,6 +155,7 @@ export function createResourcePaletteView(host, handlers) {
   const createTitle = host.querySelector('[data-resource-palette-create-title]');
   const primaryLabel = host.querySelector('[data-resource-palette-primary-label]');
   const shortcuts = host.querySelector('[data-resource-palette-shortcuts]');
+  const typeShortcuts = host.querySelector('[data-resource-palette-type-shortcuts]');
   const back = host.querySelector('[data-resource-palette-back]');
   const createHeading = host.querySelector('[data-resource-palette-create-heading]');
   const kinds = host.querySelector('[data-resource-palette-kinds]');
@@ -163,18 +168,24 @@ export function createResourcePaletteView(host, handlers) {
 
   launcher.addEventListener('click', handlers.onOpen, listenerOptions);
   launcherClear.addEventListener('click', handlers.onClearLauncher, listenerOptions);
-  input.addEventListener('input', () => handlers.onQuery(input.value), listenerOptions);
+  input.addEventListener('input', () => {
+    if (!input.readOnly && !input.disabled) handlers.onQuery(input.value);
+  }, listenerOptions);
   input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      handlers.onEscape();
+      return;
+    }
+    if (input.readOnly || input.disabled) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       handlers.onMove(event.key === 'ArrowDown' ? 1 : -1);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       handlers.onActivate();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      handlers.onEscape();
     }
   }, listenerOptions);
   clear.addEventListener('click', () => handlers.onQuery(''), listenerOptions);
@@ -299,6 +310,7 @@ export function createResourcePaletteView(host, handlers) {
   }
 
   function setSelectedCommand(selectedKey) {
+    if (!dialog.open || searchScreen.hidden) selectedKey = null;
     host.querySelectorAll('[data-resource-command-key]').forEach((button) => {
       const selected = button.dataset.resourceCommandKey === selectedKey;
       button.classList.toggle('is-selected', selected);
@@ -313,7 +325,8 @@ export function createResourcePaletteView(host, handlers) {
   }
 
   function render(model) {
-    setDialogOpen(dialog, model.open);
+    const isSearch = model.screen === RESOURCE_PALETTE_SCREENS.SEARCH;
+    launcherShell.hidden = model.open;
     launcher.disabled = model.disabled;
     launcherLabel.textContent = model.query || 'Search resources…';
     const hasQuery = Boolean(model.query);
@@ -324,13 +337,19 @@ export function createResourcePaletteView(host, handlers) {
       ? `Open resource search. Current query: ${model.query}`
       : 'Open resource search');
     if (input.value !== model.query) input.value = model.query;
+    input.readOnly = !isSearch;
+    input.tabIndex = isSearch ? 0 : -1;
+    input.setAttribute('aria-label', isSearch ? 'Search resources' : 'Resource title');
+    input.setAttribute('aria-expanded', String(model.open && isSearch));
+    input.setAttribute('aria-autocomplete', isSearch ? 'list' : 'none');
     input.disabled = model.disabled || model.busy;
-    clear.hidden = !model.query;
-    clear.disabled = model.busy;
+    clear.hidden = !isSearch || !model.query;
+    clear.disabled = model.disabled || model.busy;
     closeButtons.forEach((button) => { button.disabled = false; });
-    searchbar.hidden = model.screen !== RESOURCE_PALETTE_SCREENS.SEARCH;
-    searchScreen.hidden = model.screen !== RESOURCE_PALETTE_SCREENS.SEARCH;
-    typeScreen.hidden = model.screen !== RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE;
+    searchScreen.hidden = !isSearch;
+    typeScreen.hidden = isSearch;
+    shortcuts.hidden = !isSearch;
+    typeShortcuts.hidden = isSearch;
     filters.hidden = !model.showFilters;
     filterButtons.forEach((button) => {
       const active = button.dataset.resourceSearchFilter === model.activeFilter;
@@ -368,26 +387,44 @@ export function createResourcePaletteView(host, handlers) {
     });
     createError.textContent = model.actionError?.message ?? '';
     createError.hidden = !model.actionError;
-    setSelectedCommand(model.selectedCommandKey);
+    setDialogOpen(dialog, model.open);
+    setSelectedCommand(isSearch ? model.selectedCommandKey : null);
   }
 
   return {
     render,
     setSelectedCommand,
     focusSearch() {
-      window.requestAnimationFrame(() => input.focus());
+      window.requestAnimationFrame(() => {
+        if (!listenerController.signal.aborted && dialog.open && !input.readOnly && !input.disabled) {
+          input.focus({ preventScroll: true });
+        }
+      });
     },
     focusFirstType() {
       window.requestAnimationFrame(() => {
-        kindButtons.find((button) => !button.disabled)?.focus();
+        if (listenerController.signal.aborted || !dialog.open || typeScreen.hidden) return;
+        const target = kindButtons.find((button) => !button.hidden && !button.disabled) ?? back;
+        target.focus({ preventScroll: true });
       });
     },
     focusLauncher() {
-      window.requestAnimationFrame(() => launcher.focus());
+      window.requestAnimationFrame(() => {
+        if (!listenerController.signal.aborted && !dialog.open && !launcher.disabled) {
+          launcher.focus({ preventScroll: true });
+        }
+      });
     },
     scrollSelectedIntoView() {
       window.requestAnimationFrame(() => {
-        dialog.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+        if (listenerController.signal.aborted || !dialog.open || searchScreen.hidden) return;
+        // Only the result list scrolls. Create and the bottom input are fixed rows.
+        const selected = results.querySelector('.is-selected');
+        if (!selected) return;
+        const viewport = results.getBoundingClientRect();
+        const option = selected.getBoundingClientRect();
+        if (option.top < viewport.top) results.scrollTop += option.top - viewport.top;
+        else if (option.bottom > viewport.bottom) results.scrollTop += option.bottom - viewport.bottom;
       });
     },
     readScrollTop: () => results.scrollTop,

@@ -88,7 +88,7 @@ test('clear, close, Enter, and Escape are distinct interactions', () => {
   });
 
   try {
-    view.render(renderModel());
+    view.render(renderModel({ open: false }));
 
     const launcherShortcut = host.querySelector('[data-resource-palette-shortcut]');
     const launcherClear = host.querySelector('[data-resource-palette-launcher-clear]');
@@ -97,6 +97,7 @@ test('clear, close, Enter, and Escape are distinct interactions', () => {
     launcherClear.click();
     assert.equal(calls.at(-1), 'clear-launcher');
 
+    view.render(renderModel());
     host.querySelector('[data-resource-palette-clear]').click();
     assert.deepEqual(calls.at(-1), ['query', '']);
 
@@ -151,6 +152,164 @@ test('clear, close, Enter, and Escape are distinct interactions', () => {
     browser.close();
     restoreBrowserGlobals();
   }
+});
+
+function setupView(t) {
+  const browser = new Window({ url: 'http://localhost/' });
+  const restoreBrowserGlobals = installBrowserGlobals(browser);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const calls = [];
+  const handlers = Object.fromEntries([
+    'onOpen', 'onClose', 'onClearLauncher', 'onEscape', 'onBack',
+    'onQuery', 'onFilter', 'onScroll', 'onSelect', 'onMove', 'onActivate', 'onCreate',
+  ].map((name) => [name, (...args) => calls.push([name, ...args])]));
+  const view = createResourcePaletteView(host, handlers);
+  t.after(() => {
+    view.destroy();
+    browser.close();
+    restoreBrowserGlobals();
+  });
+  return { browser, host, view, calls };
+}
+
+test('one persistent bottom input is shared by search and type selection', (t) => {
+  const { host, view } = setupView(t);
+  const shell = host.querySelector('[data-resource-palette-launcher-shell]');
+  const surface = host.querySelector('.resource-palette-dialog__surface');
+  const bar = host.querySelector('[data-resource-palette-searchbar]');
+  const input = host.querySelector('[data-resource-palette-input]');
+  const search = host.querySelector('[data-resource-palette-search-screen]');
+  const types = host.querySelector('[data-resource-palette-type-screen]');
+  const shortcuts = host.querySelector('[data-resource-palette-shortcuts]');
+  const typeShortcuts = host.querySelector('[data-resource-palette-type-shortcuts]');
+  const clear = host.querySelector('[data-resource-palette-clear]');
+  const options = [{ kind: 'action', canCreate: true }];
+
+  view.render(renderModel({ open: false }));
+  assert.equal(shell.hidden, false);
+  view.render(renderModel());
+  assert.equal(shell.hidden, true);
+  assert.equal(surface.lastElementChild, bar);
+  assert.equal(bar.querySelector('[data-resource-palette-close]'), null);
+  assert.equal(bar.contains(shortcuts), true);
+  assert.equal(input.readOnly, false);
+  assert.equal(input.getAttribute('aria-expanded'), 'true');
+
+  view.render(renderModel({
+    screen: RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE,
+    creationOptions: options,
+    results: [{ kind: 'action', resource_id: 'a', title: 'A', detail: 'Action' }],
+    selectedCommandKey: 'action:a',
+  }));
+  assert.equal(host.querySelectorAll('input').length, 1);
+  assert.equal(host.querySelector('[data-resource-palette-input]'), input);
+  assert.equal(bar.hidden, false);
+  assert.equal(input.value, 'customer activation');
+  assert.equal(input.readOnly, true);
+  assert.equal(input.tabIndex, -1);
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+  assert.equal(input.hasAttribute('aria-activedescendant'), false);
+  view.setSelectedCommand('action:a');
+  assert.equal(input.hasAttribute('aria-activedescendant'), false);
+  assert.equal(search.hidden, true);
+  assert.equal(types.hidden, false);
+  assert.equal(clear.hidden, true);
+  assert.equal(shortcuts.hidden, true);
+  assert.equal(typeShortcuts.hidden, false);
+
+  view.render(renderModel());
+  assert.equal(input.readOnly, false);
+  assert.equal(input.tabIndex, 0);
+  assert.equal(shortcuts.hidden, false);
+  assert.equal(typeShortcuts.hidden, true);
+  view.render(renderModel({ open: false }));
+  assert.equal(shell.hidden, false);
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+});
+
+test('type selection, busy inputs and IME composition cannot activate search commands', (t) => {
+  const { browser, host, view, calls } = setupView(t);
+  const input = host.querySelector('[data-resource-palette-input]');
+  const key = (value, extra = {}) => input.dispatchEvent(new browser.KeyboardEvent('keydown', {
+    key: value, bubbles: true, cancelable: true, ...extra,
+  }));
+
+  view.render(renderModel({ screen: RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE }));
+  key('ArrowDown');
+  key('Enter');
+  input.dispatchEvent(new browser.Event('input', { bubbles: true }));
+  assert.deepEqual(calls, []);
+  key('Escape');
+  assert.deepEqual(calls, [['onEscape']]);
+
+  calls.length = 0;
+  view.render(renderModel({ busy: true }));
+  key('Enter');
+  key('ArrowUp');
+  assert.deepEqual(calls, []);
+  view.render(renderModel());
+  key('Enter', { isComposing: true });
+  key('Escape', { isComposing: true });
+  assert.deepEqual(calls, []);
+  key('Enter');
+  assert.deepEqual(calls, [['onActivate']]);
+});
+
+test('deferred focus respects the current screen and does not steal focus after close', async (t) => {
+  const { browser, host, view } = setupView(t);
+  const input = host.querySelector('[data-resource-palette-input]');
+  const launcher = host.querySelector('[data-resource-palette-launcher]');
+  const waitForFrame = () => browser.happyDOM.whenAsyncComplete();
+
+  view.render(renderModel());
+  view.focusSearch();
+  await waitForFrame();
+  assert.equal(document.activeElement, input);
+
+  view.render(renderModel({
+    screen: RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE,
+    creationOptions: [{ kind: 'thought', canCreate: true }],
+  }));
+  view.focusFirstType();
+  await waitForFrame();
+  assert.equal(document.activeElement, host.querySelector('[data-resource-create-kind="thought"]'));
+
+  view.render(renderModel());
+  view.focusSearch();
+  view.render(renderModel({ open: false }));
+  view.focusLauncher();
+  await waitForFrame();
+  assert.equal(document.activeElement, launcher);
+
+  view.focusLauncher();
+  view.render(renderModel());
+  view.focusSearch();
+  await waitForFrame();
+  assert.equal(document.activeElement, input);
+});
+
+test('keyboard scrolling affects only the result list, never the dialog or create row', async (t) => {
+  const { browser, host, view } = setupView(t);
+  view.render(renderModel({
+    results: [{ kind: 'action', resource_id: 'a', title: 'A', detail: 'Action' }],
+    selectedCommandKey: 'action:a',
+  }));
+  const results = host.querySelector('[data-resource-palette-results]');
+  const option = results.querySelector('[role="option"]');
+  const dialog = host.querySelector('dialog');
+  results.getBoundingClientRect = () => ({ top: 100, bottom: 300 });
+  option.getBoundingClientRect = () => ({ top: 280, bottom: 340 });
+  view.scrollSelectedIntoView();
+  await browser.happyDOM.whenAsyncComplete();
+  assert.equal(results.scrollTop, 40);
+  assert.equal(dialog.scrollTop, 0);
+
+  view.setSelectedCommand('choose-type');
+  view.scrollSelectedIntoView();
+  await browser.happyDOM.whenAsyncComplete();
+  assert.equal(results.scrollTop, 40);
+  assert.equal(dialog.scrollTop, 0);
 });
 
 test('the palette does not steal Ctrl+K while its launcher is disabled', () => {

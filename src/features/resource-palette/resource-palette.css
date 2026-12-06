@@ -1,3 +1,8 @@
+.resource-palette-launcher-shell,
+.resource-palette-dialog {
+  --resource-palette-input-height: 56px;
+}
+
 .resource-palette-launcher-shell {
   position: fixed;
   z-index: 10;
@@ -5,9 +10,9 @@
   bottom: var(--composer-bottom-inset);
   display: flex;
   width: min(370px, calc(100vw - 32px));
-  min-height: var(--composer-collapsed-height);
+  height: calc(var(--resource-palette-input-height) + 2px);
   align-items: center;
-  border: 1.5px solid var(--composer-border);
+  border: 1px solid var(--composer-border);
   border-radius: 999px;
   color: var(--text-primary);
   background: var(--composer-surface);
@@ -19,7 +24,8 @@
 .resource-palette-launcher {
   display: flex;
   min-width: 0;
-  min-height: var(--composer-collapsed-height);
+  height: var(--resource-palette-input-height);
+  min-height: 0;
   flex: 1;
   align-items: center;
   gap: 12px;
@@ -71,7 +77,8 @@
   min-width: 0;
   flex: 1;
   color: var(--text-secondary);
-  font-size: 14.5px;
+  font-size: 16px;
+  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -142,40 +149,85 @@
 }
 
 .resource-palette-dialog {
+  position: fixed;
+  inset: auto auto var(--composer-bottom-inset) 50%;
+  margin: 0;
   width: min(760px, calc(100vw - 32px));
   max-width: none;
-  height: min(610px, calc(100vh - 48px));
+  height: min(610px, calc(100dvh - var(--composer-bottom-inset) - 16px));
   max-height: none;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 24px;
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--surface-elevated) 96%, transparent);
+  background: var(--surface-elevated);
   box-shadow:
     var(--shadow-modal),
     inset 0 1px color-mix(in srgb, var(--text-primary) 8%, transparent);
+  transform: translateX(-50%);
 }
 
 .resource-palette-dialog::backdrop {
-  background: color-mix(in srgb, var(--canvas-base) 54%, transparent);
-  backdrop-filter: blur(3px);
+  background: color-mix(in srgb, var(--canvas-base) 28%, transparent);
 }
 
 .resource-palette-dialog__surface {
   display: grid;
   width: 100%;
   height: 100%;
-  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) var(--resource-palette-input-height);
+}
+
+.resource-palette-body {
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.resource-palette-toolbar {
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+}
+
+.resource-palette-toolbar .resource-search-filters {
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+}
+
+.resource-palette-toolbar > .resource-palette-dialog__close {
+  margin-left: auto;
 }
 
 .resource-palette-searchbar {
   display: flex;
-  min-height: var(--composer-height);
+  min-width: 0;
+  min-height: 0;
   align-items: center;
   gap: 14px;
   padding: 0 18px 0 22px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--composer-surface);
+}
+
+.resource-palette-searchbar:focus-within {
+  box-shadow: inset 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.resource-palette-searchbar .resource-search-shortcuts,
+.resource-palette-searchbar .resource-kind-shortcuts {
+  min-height: 0;
+  flex: 0 0 auto;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
 }
 
 .resource-palette-searchbar__icon {
@@ -202,8 +254,9 @@
   color: var(--text-primary);
   background: transparent;
   font: inherit;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 500;
+  line-height: 24px;
 }
 
 .resource-palette-searchbar__input::-webkit-search-cancel-button {
@@ -216,7 +269,7 @@
 }
 
 .resource-palette-searchbar__clear,
-.resource-palette-dialog__close {
+.resource-palette-dialog .resource-palette-dialog__close {
   display: grid;
   width: 32px;
   height: 32px;
@@ -231,9 +284,6 @@
 }
 
 .resource-palette-searchbar__clear {
-  width: 24px;
-  height: 24px;
-  flex-basis: 24px;
   background: color-mix(in srgb, var(--text-primary) 9%, transparent);
 }
 
@@ -256,14 +306,14 @@
   height: 16px;
 }
 
-.resource-palette-searchbar__divider {
-  width: 1px;
-  height: 24px;
-  flex: 0 0 auto;
-  background: var(--border-subtle);
+.resource-palette-searchbar__clear:focus-visible,
+.resource-palette-dialog__close:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .resource-palette-screen {
+  grid-area: 1 / 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -271,16 +321,16 @@
 .resource-palette-screen.is-search:not([hidden]) {
   display: grid;
   height: 100%;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
 .resource-palette-screen.is-types:not([hidden]) {
   display: grid;
   height: 100%;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.resource-palette-screen .resource-search-filters {
+.resource-palette-toolbar {
   grid-row: 1;
 }
 
@@ -290,29 +340,47 @@
 
 .resource-palette-screen .resource-search-popover__results {
   grid-row: 3;
+  overscroll-behavior: contain;
 }
 
 .resource-palette-screen .resource-palette__create-entry {
   grid-row: 4;
 }
 
-.resource-palette-screen .resource-search-shortcuts {
-  grid-row: 5;
-}
-
 .resource-palette-screen .resource-palette__header {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-.resource-palette-screen .resource-palette-dialog__close {
-  background: transparent;
+.resource-palette-screen .resource-palette__header h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-palette-screen .resource-palette__header > div {
+  min-width: 0;
+}
+
+.resource-palette-screen .resource-kind-picker {
+  min-height: 0;
+  max-height: none;
+  align-content: start;
+  overscroll-behavior: contain;
 }
 
 @media (max-width: 700px) {
   .resource-palette-dialog {
     width: calc(100vw - 20px);
-    height: calc(100vh - 20px);
     border-radius: 20px;
+  }
+
+  .resource-palette-toolbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+
+  .resource-palette-toolbar .resource-search-filters {
+    gap: 4px;
   }
 
   .resource-palette-searchbar {
@@ -320,7 +388,13 @@
     padding: 0 12px 0 16px;
   }
 
-  .resource-palette-searchbar__divider {
+  .resource-palette-searchbar .resource-search-shortcuts,
+  .resource-palette-searchbar .resource-kind-shortcuts {
     display: none;
   }
+}
+
+.resource-palette-launcher-shell[hidden],
+.resource-palette-dialog [hidden] {
+  display: none;
 }

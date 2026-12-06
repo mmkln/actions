@@ -11,13 +11,14 @@ function nextTurn() {
 function fakeViewFactory(record) {
   return (_host, handlers) => {
     record.handlers = handlers;
+    record.focus = [];
     return {
       render(model) {
         record.model = model;
       },
-      focusSearch() {},
-      focusFirstType() {},
-      focusLauncher() {},
+      focusSearch() { record.focus.push('search'); },
+      focusFirstType() { record.focus.push('types'); },
+      focusLauncher() { record.focus.push('launcher'); },
       scrollSelectedIntoView() {},
       setSelectedCommand() {},
       readScrollTop: () => 0,
@@ -72,6 +73,7 @@ test('controller preserves existing searches and consumes only created drafts', 
   try {
     palette.setDisabled(false);
     palette.open();
+    assert.equal(record.focus.at(-1), 'search');
     record.handlers.onQuery(existing.title);
     await nextTurn();
     await nextTurn();
@@ -81,8 +83,10 @@ test('controller preserves existing searches and consumes only created drafts', 
 
     assert.equal(record.model.query, existing.title);
     assert.deepEqual(placed, [existing]);
+    assert.equal(record.focus.at(-1), 'search');
 
     palette.close();
+    assert.equal(record.focus.at(-1), 'launcher');
     const callsBeforeClear = searchCalls;
     record.handlers.onClearLauncher();
     await nextTurn();
@@ -96,6 +100,13 @@ test('controller preserves existing searches and consumes only created drafts', 
     await nextTurn();
     record.handlers.onActivate('choose-type');
     assert.equal(record.model.screen, RESOURCE_PALETTE_SCREENS.CHOOSE_TYPE);
+    assert.equal(record.focus.at(-1), 'types');
+
+    record.handlers.onEscape();
+    assert.equal(record.model.screen, RESOURCE_PALETTE_SCREENS.SEARCH);
+    assert.equal(record.model.query, created.title);
+    assert.equal(record.focus.at(-1), 'search');
+    record.handlers.onActivate('choose-type');
 
     record.handlers.onCreate('action');
     await nextTurn();
@@ -103,6 +114,7 @@ test('controller preserves existing searches and consumes only created drafts', 
 
     assert.equal(record.model.query, '');
     assert.deepEqual(placed, [existing, created]);
+    assert.equal(record.focus.at(-1), 'search');
   } finally {
     palette.destroy();
     if (previousWindow) {

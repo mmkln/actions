@@ -31,7 +31,8 @@ explicitly wanted.
 - Left-click a card to select it; Shift-click adds or removes it from the selection.
 - Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
 - Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
-- Hold Space and drag, or drag with the middle mouse button, to pan. Touch and structured views retain background panning.
+- Drag with the right mouse button to pan (after 6 screen pixels). A right click without dragging still opens the native context menu; dragging suppresses it.
+- Space + left drag and middle-button drag also pan. Touch and structured views retain background panning.
 - Ctrl/Cmd+A selects board cards; Escape cancels the current gesture or clears the selection.
 - Drag a vector by its label (Shift-drag moves all its islands). Its interior remains available for rectangle selection and card drops.
 - Double-click an editable card to edit it. Right-click is not a selection gesture.

@@ -216,3 +216,51 @@ test('real app: switching workspace cancels pending layout changes before replac
   assert.equal(h.root.classList.contains('is-decomposition-view'), true);
   assert.equal(h.key('KeyA', { ctrlKey: true }).defaultPrevented, false);
 });
+
+test('real app: right drag pans over cards, preserves selection and suppresses only its own menu', async (t) => {
+  const h = await mountCanvas(t);
+  const contextMenu = (target = h.viewport) => {
+    const event = new h.browser.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+    target.dispatchEvent(event);
+    return event;
+  };
+  h.click('a');
+  const initialCamera = h.world.style.transform;
+  const cardTransform = h.card('b').style.transform;
+  const card = h.card('b').querySelector('.canvas-card');
+  h.pointer('pointerdown', card, { button: 2 });
+  h.pointer('pointermove', h.viewport, { clientX: 5 });
+  assert.equal(h.world.style.transform, initialCamera);
+  h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
+  assert.equal(h.world.style.transform, 'translate3d(40px, 30px, 0) scale(1)');
+  assert.deepEqual(h.selected(), ['a']);
+  assert.equal(h.card('b').style.transform, cardTransform);
+  assert.equal(h.marquee.hidden, true);
+  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+  h.pointer('pointerup', h.viewport, { button: 2 });
+  assert.equal(contextMenu().defaultPrevented, true);
+  await h.flush();
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(JSON.parse(h.browser.localStorage.getItem('actions:canvas-camera:v1:test')), {
+    x: 40, y: 30, scale: 1,
+  });
+  h.pointer('pointerdown', card, { button: 2 });
+  h.pointer('pointerup', card, { button: 2 });
+  assert.equal(contextMenu(card).defaultPrevented, false);
+});
+
+test('real app: Escape rolls back right pan and the following left drag still selects normally', async (t) => {
+  const h = await mountCanvas(t);
+  h.pointer('pointerdown', h.viewport, { button: 2 });
+  h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
+  h.key('Escape');
+  h.pointer('pointerup', h.viewport, { button: 2 });
+  assert.equal(h.world.style.transform, 'translate3d(0px, 0px, 0) scale(1)');
+  assert.equal(h.browser.localStorage.getItem('actions:canvas-camera:v1:test'), null);
+  h.pointer('pointerdown');
+  h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
+  h.pointer('pointerup');
+  assert.deepEqual(h.selected(), ['a', 'b']);
+  assert.equal(h.marquee.hidden, true);
+  assert.equal(h.writes.length, 0);
+});

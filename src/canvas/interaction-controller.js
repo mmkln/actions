@@ -47,6 +47,8 @@ export function createCanvasInteractionController({
   let gesture = null;
   let hoveredVectorId = null;
   let spacePressed = false;
+  // contextmenu can arrive after pointerup has already cleared the gesture.
+  let suppressContextMenu = false;
 
   function setVectorHover(vectorId) {
     if (vectorId === hoveredVectorId) return;
@@ -62,6 +64,11 @@ export function createCanvasInteractionController({
     else viewport.classList.remove('is-pan-ready');
   }
 
+  function capturePointer(pointerId) {
+    viewport.focus?.({ preventScroll: true });
+    viewport.setPointerCapture?.(pointerId);
+  }
+
   function startGesture(event, details) {
     gesture = {
       pointerId: event.pointerId,
@@ -72,24 +79,32 @@ export function createCanvasInteractionController({
       modified: Boolean(event.shiftKey || event.ctrlKey || event.metaKey || event.altKey),
       ...details,
     };
-    viewport.focus?.({ preventScroll: true });
-    viewport.setPointerCapture?.(event.pointerId);
-    event.preventDefault();
+    // Leave an ordinary right click (including its original menu target) alone.
+    if (event.button !== 2) {
+      capturePointer(event.pointerId);
+      event.preventDefault();
+    }
   }
 
   function beginPan(event) {
     onInteractionReset?.();
     startGesture(event, {
       type: 'pan',
+      dragging: event.button !== 2,
       lastClient: { x: event.clientX, y: event.clientY },
       camera: getCamera(),
     });
-    viewport.classList.add('is-panning');
+    if (gesture.dragging) viewport.classList.add('is-panning');
+  }
+
+  function handlePointerStart() {
+    // A new click, even outside the viewport, must not inherit suppression.
+    if (!gesture) suppressContextMenu = false;
   }
 
   function handlePointerDown(event) {
     if (gesture || isBlocked() || closest(event.target, EDITABLE_SELECTOR)) return;
-    if (event.button === 1 || (event.button === 0 && spacePressed)) {
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && spacePressed)) {
       beginPan(event);
       return;
     }
@@ -171,16 +186,26 @@ export function createCanvasInteractionController({
     ), gesture.context);
   }
 
+  function movePan(event) {
+    if (!gesture.dragging) {
+      if (!passedThreshold(event)) return;
+      gesture.dragging = true;
+      suppressContextMenu = true;
+      capturePointer(gesture.pointerId);
+      viewport.classList.add('is-panning');
+    }
+    event.preventDefault();
+    onPanBy(event.clientX - gesture.lastClient.x, event.clientY - gesture.lastClient.y);
+    gesture.lastClient = { x: event.clientX, y: event.clientY };
+  }
+
   function handlePointerMove(event) {
     if (gesture) {
       if (event.pointerId !== gesture.pointerId) return;
       if (isBlocked()) { cancelActiveGesture(); return; }
       if (gesture.type === 'items') moveItems(event);
       else if (gesture.type === 'marquee') moveMarquee(event);
-      else {
-        onPanBy(event.clientX - gesture.lastClient.x, event.clientY - gesture.lastClient.y);
-        gesture.lastClient = { x: event.clientX, y: event.clientY };
-      }
+      else movePan(event);
       return;
     }
     if (isBlocked() || closest(event.target, '.canvas-card-position, ' + EDITABLE_SELECTOR)) {
@@ -230,8 +255,10 @@ export function createCanvasInteractionController({
     if (current.type === 'items') finishItems(current, event, cancelled);
     else if (current.type === 'pan') {
       viewport.classList.remove('is-panning');
-      if (cancelled) onPanCancel?.(current.camera);
-      else onPanCommit();
+      if (current.dragging) {
+        if (cancelled) onPanCancel?.(current.camera);
+        else onPanCommit();
+      }
     } else if (current.phase === 'active') {
       onMarqueeFinish(current.context, { cancelled });
     } else if (!cancelled) {
@@ -259,6 +286,9 @@ export function createCanvasInteractionController({
   }
 
   function handleKeyDown(event) {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      suppressContextMenu = false;
+    }
     if (isBlocked() || !canHandleKeyboard(event) || closest(event.target, EDITABLE_SELECTOR)) return false;
     let handled = false;
     if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -299,6 +329,19 @@ export function createCanvasInteractionController({
     if (!gesture) onWheelZoom(event.deltaY, { x: event.clientX, y: event.clientY });
   }
 
+  function handleContextMenu(event) {
+    if (event.button !== 2) return;
+    if (suppressContextMenu) {
+      suppressContextMenu = false;
+      event.preventDefault();
+    } else if (gesture?.type === 'pan' && gesture.button === 2 && !gesture.dragging) {
+      // Some browsers open the native menu before pointerup. Finish the pending
+      // click so dismissing that menu cannot leave a stuck pan gesture.
+      cancelActiveGesture();
+    }
+  }
+
+  eventTarget.addEventListener('pointerdown', handlePointerStart, true);
   viewport.addEventListener('pointerdown', handlePointerDown);
   eventTarget.addEventListener('pointermove', handlePointerMove, true);
   eventTarget.addEventListener('pointerup', handlePointerUp, true);
@@ -307,11 +350,13 @@ export function createCanvasInteractionController({
   viewport.addEventListener('lostpointercapture', handlePointerCancel);
   viewport.addEventListener('pointerleave', handlePointerLeave);
   viewport.addEventListener('wheel', handleWheel, { passive: false });
+  eventTarget.addEventListener('contextmenu', handleContextMenu, true);
 
   return Object.freeze({
     handleKeyDown, handleKeyUp, cancelActiveGesture, reset,
     destroy() {
       reset();
+      eventTarget.removeEventListener('pointerdown', handlePointerStart, true);
       viewport.removeEventListener('pointerdown', handlePointerDown);
       eventTarget.removeEventListener('pointermove', handlePointerMove, true);
       eventTarget.removeEventListener('pointerup', handlePointerUp, true);
@@ -320,6 +365,7 @@ export function createCanvasInteractionController({
       viewport.removeEventListener('lostpointercapture', handlePointerCancel);
       viewport.removeEventListener('pointerleave', handlePointerLeave);
       viewport.removeEventListener('wheel', handleWheel);
+      eventTarget.removeEventListener('contextmenu', handleContextMenu, true);
     },
   });
 }

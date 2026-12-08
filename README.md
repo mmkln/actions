@@ -48,7 +48,7 @@ saved in the ignored `test-results/` directory.
 - Left-click a card to select it; Shift-click adds or removes it from the selection.
 - Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
 - Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
-- Drag with the right mouse button to pan (after 6 screen pixels). A right click without dragging still opens the native context menu; dragging suppresses it.
+- Drag with the right mouse button to pan (after 6 screen pixels). The canvas reserves right clicks for panning and suppresses its native context menu from the start of the gesture, including before movement on macOS. Editable controls and UI outside the canvas retain their native menus.
 - Space + left drag and middle-button drag also pan. Touch and structured views retain background panning.
 - Ctrl/Cmd+A selects board cards; Escape cancels the current gesture or clears the selection.
 - Drag a vector by its label (Shift-drag moves all its islands). Its interior remains available for rectangle selection and card drops.

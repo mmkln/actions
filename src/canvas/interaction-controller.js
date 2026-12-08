@@ -47,7 +47,8 @@ export function createCanvasInteractionController({
   let gesture = null;
   let hoveredVectorId = null;
   let spacePressed = false;
-  // contextmenu can arrive after pointerup has already cleared the gesture.
+  // Claim the right-button menu from pointerdown, including a delayed menu
+  // after pointerup has already cleared the gesture.
   let suppressContextMenu = false;
 
   function setVectorHover(vectorId) {
@@ -79,7 +80,8 @@ export function createCanvasInteractionController({
       modified: Boolean(event.shiftKey || event.ctrlKey || event.metaKey || event.altKey),
       ...details,
     };
-    // Leave an ordinary right click (including its original menu target) alone.
+    // Right pan captures only after crossing the movement threshold.
+    // Its native menu is handled separately, even before the first move.
     if (event.button !== 2) {
       capturePointer(event.pointerId);
       event.preventDefault();
@@ -94,6 +96,7 @@ export function createCanvasInteractionController({
       lastClient: { x: event.clientX, y: event.clientY },
       camera: getCamera(),
     });
+    if (event.button === 2) suppressContextMenu = true;
     if (gesture.dragging) viewport.classList.add('is-panning');
   }
 
@@ -190,7 +193,6 @@ export function createCanvasInteractionController({
     if (!gesture.dragging) {
       if (!passedThreshold(event)) return;
       gesture.dragging = true;
-      suppressContextMenu = true;
       capturePointer(gesture.pointerId);
       viewport.classList.add('is-panning');
     }
@@ -331,14 +333,14 @@ export function createCanvasInteractionController({
 
   function handleContextMenu(event) {
     if (event.button !== 2) return;
-    if (suppressContextMenu) {
-      suppressContextMenu = false;
-      event.preventDefault();
-    } else if (gesture?.type === 'pan' && gesture.button === 2 && !gesture.dragging) {
-      // Some browsers open the native menu before pointerup. Finish the pending
-      // click so dismissing that menu cannot leave a stuck pan gesture.
-      cancelActiveGesture();
-    }
+    if (!viewport.contains(event.target)) return;
+    const rightPan = gesture?.type === 'pan' && gesture.button === 2;
+    if (!rightPan && !suppressContextMenu) return;
+
+    // macOS may open the menu before any pointermove. Suppress it without
+    // cancelling the pending pan; Windows may send it only after pointerup.
+    event.preventDefault();
+    suppressContextMenu = false;
   }
 
   eventTarget.addEventListener('pointerdown', handlePointerStart, true);

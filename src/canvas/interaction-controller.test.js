@@ -8,7 +8,10 @@ function createEventSurface() {
   const listeners = new Map();
   const classes = new Set();
   const captures = new Set();
+  const children = new Set();
   return {
+    appendChild(target) { children.add(target); return target; },
+    contains(target) { return target === this || children.has(target); },
     setPointerCapture(id) { captures.add(id); },
     hasPointerCapture(id) { return captures.has(id); },
     releasePointerCapture(id) { captures.delete(id); },
@@ -286,13 +289,16 @@ test('routes background dragging to camera pan and commits once', () => {
 
 function pointer(h, type, options = {}) {
   const event = pointerEvent({ target: backgroundTarget(), ...options });
-  if (type === 'pointerdown') h.eventTarget.emit(type, event);
+  if (type === 'pointerdown') {
+    h.viewport.appendChild(event.target);
+    h.eventTarget.emit(type, event);
+  }
   (type === 'pointerdown' ? h.viewport : h.eventTarget).emit(type, event);
   return event;
 }
 
 function contextMenu(h, options = {}) {
-  const event = pointerEvent({ button: 2, target: backgroundTarget(), ...options });
+  const event = pointerEvent({ button: 2, target: h.viewport, ...options });
   h.eventTarget.emit('contextmenu', event);
   return event;
 }
@@ -546,7 +552,7 @@ test('Shift dragging a vector handle moves all islands without toggling selectio
   assert.deepEqual(h.selected(), ['card-1']);
 });
 
-test('right pan waits for six screen pixels, captures only on drag and preserves native clicks', () => {
+test('right pan reserves the canvas menu immediately but waits six screen pixels to capture and move', () => {
   const h = createHarness({ clientToWorld: ({ x, y }) => ({ x: x * 2, y: y * 2 }) });
   const down = pointer(h, 'pointerdown', { button: 2, clientX: 10, clientY: 20 });
   assert.equal(down.defaultPrevented, false);
@@ -556,7 +562,7 @@ test('right pan waits for six screen pixels, captures only on drag and preserves
   assert.deepEqual(h.calls.pans, []);
   pointer(h, 'pointerup', { button: 2, clientX: 15, clientY: 20 });
   assert.equal(h.calls.panCommits, 0);
-  assert.equal(contextMenu(h).defaultPrevented, false);
+  assert.equal(contextMenu(h).defaultPrevented, true);
 
   pointer(h, 'pointerdown', { button: 2, clientX: 10, clientY: 20 });
   pointer(h, 'pointermove', { clientX: 16, clientY: 20 });
@@ -592,31 +598,70 @@ test('right pan takes precedence over cards and vector handles without moving it
   assert.equal(h.calls.marquees.length, 0);
 });
 
-for (const menuTiming of ['before pointerup', 'after pointerup']) {
+for (const menuTiming of ['before movement', 'before pointerup', 'after pointerup']) {
   test(`suppresses only the drag's context menu (${menuTiming})`, () => {
     const h = createHarness();
     pointer(h, 'pointerdown', { button: 2 });
+    if (menuTiming === 'before movement') {
+      assert.equal(contextMenu(h).defaultPrevented, true);
+      assert.equal(h.viewport.hasPointerCapture(1), false);
+    }
     pointer(h, 'pointermove', { clientX: 20 });
+    assert.deepEqual(h.camera(), { x: 20, y: 0, scale: 1 });
     if (menuTiming === 'after pointerup') pointer(h, 'pointerup', { button: 2 });
-    assert.equal(contextMenu(h).defaultPrevented, true);
-    if (menuTiming === 'before pointerup') pointer(h, 'pointerup', { button: 2 });
+    if (menuTiming !== 'before movement') assert.equal(contextMenu(h).defaultPrevented, true);
+    if (menuTiming !== 'after pointerup') pointer(h, 'pointerup', { button: 2 });
     assert.equal(h.calls.panCommits, 1);
+    assert.equal(h.calls.panCancels.length, 0);
     assert.equal(contextMenu(h).defaultPrevented, false);
     click(h, null, { button: 2 });
-    assert.equal(contextMenu(h).defaultPrevented, false);
+    assert.equal(contextMenu(h).defaultPrevented, true);
   });
 }
 
-test('native menu on pointerdown ends the pending right click without leaving a stuck gesture', () => {
+test('early contextmenu preserves the pending right pan and its six-pixel threshold', () => {
+  const h = createHarness();
+  h.select(['card-2']);
+  pointer(h, 'pointerdown', { button: 2 });
+  assert.equal(contextMenu(h).defaultPrevented, true);
+  pointer(h, 'pointermove', { clientX: 5 });
+  assert.deepEqual(h.calls.pans, []);
+  assert.equal(h.viewport.hasPointerCapture(1), false);
+  pointer(h, 'pointermove', { clientX: 50 });
+  assert.deepEqual(h.camera(), { x: 50, y: 0, scale: 1 });
+  assert.equal(h.viewport.classList.contains('is-panning'), true);
+  pointer(h, 'pointerup', { button: 2 });
+  assert.equal(h.calls.panCommits, 1);
+  assert.equal(h.calls.panCancels.length, 0);
+  assert.equal(h.viewport.hasPointerCapture(1), false);
+  assert.deepEqual(h.selected(), ['card-2']);
+  assert.equal(h.calls.applied.length, 0);
+  click(h, 'card-1');
+  assert.deepEqual(h.selected(), ['card-1']);
+});
+
+test('an early menu followed by release without movement leaves no stuck pan', () => {
   const h = createHarness();
   pointer(h, 'pointerdown', { button: 2 });
-  assert.equal(contextMenu(h).defaultPrevented, false);
-  pointer(h, 'pointermove', { clientX: 50 });
+  assert.equal(contextMenu(h).defaultPrevented, true);
   pointer(h, 'pointerup', { button: 2 });
+  pointer(h, 'pointermove', { clientX: 50 });
   assert.deepEqual(h.calls.pans, []);
   assert.equal(h.calls.panCommits, 0);
   click(h, 'card-1');
   assert.deepEqual(h.selected(), ['card-1']);
+});
+
+test('menu suppression stays inside the owning viewport before and after the pan', () => {
+  const h = createHarness();
+  const outside = backgroundTarget();
+  pointer(h, 'pointerdown', { button: 2 });
+  assert.equal(contextMenu(h, { target: outside }).defaultPrevented, false);
+  pointer(h, 'pointermove', { clientX: 20 });
+  pointer(h, 'pointerup', { button: 2 });
+  assert.equal(contextMenu(h, { target: outside }).defaultPrevented, false);
+  assert.equal(contextMenu(h).defaultPrevented, true);
+  assert.equal(h.calls.panCommits, 1);
 });
 
 for (const cancel of ['escape', 'pointercancel', 'lostpointercapture', 'blur', 'reset']) {
@@ -657,6 +702,7 @@ test('right clicks on controls and blocked canvases remain native and do not pan
       button: 2,
       target: blocked ? backgroundTarget() : { closest: () => ({}) },
     });
+    assert.equal(contextMenu(h).defaultPrevented, false);
     pointer(h, 'pointermove', { clientX: 20 });
     pointer(h, 'pointerup', { button: 2 });
     assert.equal(contextMenu(h).defaultPrevented, false);

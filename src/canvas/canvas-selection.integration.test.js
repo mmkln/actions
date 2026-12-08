@@ -119,6 +119,11 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
     pointer('pointerdown', target, options);
     pointer('pointerup', target, options);
   }
+  function contextMenu(target = viewport) {
+    const event = new browser.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+    target.dispatchEvent(event);
+    return event;
+  }
   function key(code, options = {}, target = browser.document.activeElement) {
     const event = new browser.KeyboardEvent('keydown', {
       bubbles: true, cancelable: true, code, key: code === 'Space' ? ' ' : code, ...options,
@@ -127,7 +132,7 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
     return event;
   }
   assert.equal(card('a').textContent.includes('resource-a'), true);
-  return { browser, root, card, selected, viewport, world, marquee, pointer, click, key, flush, writes, catalogWrites };
+  return { browser, root, card, selected, viewport, world, marquee, pointer, click, contextMenu, key, flush, writes, catalogWrites };
 }
 
 test('real app: link navigation does not start a drag or open the editor', async (t) => {
@@ -466,50 +471,77 @@ test('real app: switching workspace cancels pending layout changes before replac
   assert.equal(h.key('KeyA', { ctrlKey: true }).defaultPrevented, false);
 });
 
-test('real app: right drag pans over cards, preserves selection and suppresses only its own menu', async (t) => {
-  const h = await mountCanvas(t);
-  const contextMenu = (target = h.viewport) => {
-    const event = new h.browser.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
-    target.dispatchEvent(event);
-    return event;
-  };
-  h.click('a');
-  const initialCamera = h.world.style.transform;
-  const cardTransform = h.card('b').style.transform;
-  const card = h.card('b').querySelector('.canvas-card');
-  h.pointer('pointerdown', card, { button: 2 });
-  h.pointer('pointermove', h.viewport, { clientX: 5 });
-  assert.equal(h.world.style.transform, initialCamera);
-  h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
-  assert.equal(h.world.style.transform, 'translate3d(40px, 30px, 0) scale(1)');
-  assert.deepEqual(h.selected(), ['a']);
-  assert.equal(h.card('b').style.transform, cardTransform);
-  assert.equal(h.marquee.hidden, true);
-  assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
-  h.pointer('pointerup', h.viewport, { button: 2 });
-  assert.equal(contextMenu().defaultPrevented, true);
-  await h.flush();
-  assert.equal(h.writes.length, 0);
-  assert.deepEqual(JSON.parse(h.browser.localStorage.getItem('actions:canvas-camera:v1:test')), {
-    x: 40, y: 30, scale: 1,
-  });
-  h.pointer('pointerdown', card, { button: 2 });
-  h.pointer('pointerup', card, { button: 2 });
-  assert.equal(contextMenu(card).defaultPrevented, false);
-});
+for (const menuTiming of ['before movement', 'after pointerup']) {
+  for (const surface of ['background', 'card']) {
+    test(`real app: right pan from ${surface} survives contextmenu ${menuTiming}`, async (t) => {
+      const h = await mountCanvas(t);
+      h.click('a');
+      const initialCamera = h.world.style.transform;
+      const cardTransform = h.card('b').style.transform;
+      const target = surface === 'card' ? h.card('b').querySelector('.canvas-card') : h.viewport;
+      h.pointer('pointerdown', target, { button: 2 });
+      if (menuTiming === 'before movement') assert.equal(h.contextMenu(target).defaultPrevented, true);
+      h.pointer('pointermove', h.viewport, { clientX: 5 });
+      assert.equal(h.world.style.transform, initialCamera);
+      h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
+      assert.equal(h.world.style.transform, 'translate3d(40px, 30px, 0) scale(1)');
+      assert.deepEqual(h.selected(), ['a']);
+      assert.equal(h.card('b').style.transform, cardTransform);
+      assert.equal(h.marquee.hidden, true);
+      assert.equal(h.root.querySelector('[data-resource-editor-backdrop]').hidden, true);
+      h.pointer('pointerup', h.viewport, { button: 2 });
+      if (menuTiming === 'after pointerup') assert.equal(h.contextMenu(target).defaultPrevented, true);
+      await h.flush();
+      assert.equal(h.writes.length, 0);
+      assert.deepEqual(JSON.parse(h.browser.localStorage.getItem('actions:canvas-camera:v1:test')), {
+        x: 40, y: 30, scale: 1,
+      });
+      h.pointer('pointerdown', target, { button: 2 });
+      h.pointer('pointerup', target, { button: 2 });
+      assert.equal(h.contextMenu(target).defaultPrevented, true);
+    });
+  }
 
-test('real app: Escape rolls back right pan and the following left drag still selects normally', async (t) => {
+  test(`real app: Escape rolls back right pan with contextmenu ${menuTiming}`, async (t) => {
+    const h = await mountCanvas(t);
+    h.pointer('pointerdown', h.viewport, { button: 2 });
+    if (menuTiming === 'before movement') assert.equal(h.contextMenu().defaultPrevented, true);
+    h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
+    assert.equal(h.world.style.transform, 'translate3d(40px, 30px, 0) scale(1)');
+    h.key('Escape');
+    h.pointer('pointerup', h.viewport, { button: 2 });
+    if (menuTiming === 'after pointerup') assert.equal(h.contextMenu().defaultPrevented, true);
+    assert.equal(h.world.style.transform, 'translate3d(0px, 0px, 0) scale(1)');
+    assert.equal(h.browser.localStorage.getItem('actions:canvas-camera:v1:test'), null);
+    h.pointer('pointerdown');
+    h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
+    h.pointer('pointerup');
+    assert.deepEqual(h.selected(), ['a', 'b']);
+    assert.equal(h.marquee.hidden, true);
+    assert.equal(h.writes.length, 0);
+  });
+}
+
+test('real app: right-pan menu interception excludes outside UI and editable controls', async (t) => {
   const h = await mountCanvas(t);
+  const outside = h.root.querySelector('[data-resource-editor-input]');
+  assert.equal(h.viewport.contains(outside), false);
   h.pointer('pointerdown', h.viewport, { button: 2 });
+  assert.equal(h.contextMenu(outside).defaultPrevented, false);
   h.pointer('pointermove', h.viewport, { clientX: 40, clientY: 30 });
-  h.key('Escape');
   h.pointer('pointerup', h.viewport, { button: 2 });
-  assert.equal(h.world.style.transform, 'translate3d(0px, 0px, 0) scale(1)');
-  assert.equal(h.browser.localStorage.getItem('actions:canvas-camera:v1:test'), null);
-  h.pointer('pointerdown');
-  h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
-  h.pointer('pointerup');
-  assert.deepEqual(h.selected(), ['a', 'b']);
-  assert.equal(h.marquee.hidden, true);
+  assert.equal(h.contextMenu(outside).defaultPrevented, false);
+  assert.equal(h.contextMenu().defaultPrevented, true);
+  const camera = h.world.style.transform;
+  const input = h.browser.document.createElement('input');
+  h.viewport.append(input);
+  for (const control of [input, h.card('a').querySelector('[data-card-open]'), outside]) {
+    h.pointer('pointerdown', control, { button: 2 });
+    assert.equal(h.contextMenu(control).defaultPrevented, false);
+    h.pointer('pointermove', control, { clientX: 90 });
+    h.pointer('pointerup', control, { button: 2 });
+    assert.equal(h.contextMenu(control).defaultPrevented, false);
+    assert.equal(h.world.style.transform, camera);
+  }
   assert.equal(h.writes.length, 0);
 });

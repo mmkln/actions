@@ -1650,6 +1650,7 @@ export function mountApp(root, {
     canHandleKeyboard: () => (
       elements.accountRoot.querySelector('[data-account-menu]').hidden
     ),
+    hasNavigationFocus: () => document.activeElement === elements.canvasViewport,
     getSelection: () => state.canvasSelection,
     onSelectionChange: updateCanvasSelection,
     getSelectableIds: () => getCanvasSelectionCards().map(({ id }) => id),
@@ -1667,7 +1668,7 @@ export function mountApp(root, {
     onItemClick: handleCanvasItemClick,
     getCamera: () => viewportController.getCamera(),
     onPanBy: (dx, dy) => viewportController.panBy(dx, dy),
-    onPanCommit: () => viewportController.commit(),
+    onCameraCommit: () => viewportController.commit(),
     onPanCancel: (camera) => viewportController.reset(camera, { persist: false }),
     onMarqueeStart: beginCanvasMarquee,
     onMarqueeMove: moveCanvasMarquee,
@@ -1676,7 +1677,7 @@ export function mountApp(root, {
       setGeometryInteraction({ hoveredVectorId: vectorItemId });
     },
     onWheelZoom: (deltaY, point) => {
-      viewportController.zoomByWheel(deltaY, point);
+      viewportController.zoomByWheel(deltaY, point, { persist: false });
     },
   });
 

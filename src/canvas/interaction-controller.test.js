@@ -12,6 +12,7 @@ function createEventSurface() {
   return {
     appendChild(target) { children.add(target); return target; },
     contains(target) { return target === this || children.has(target); },
+    getBoundingClientRect: () => ({ width: 800, height: 600 }),
     setPointerCapture(id) { captures.add(id); },
     hasPointerCapture(id) { return captures.has(id); },
     releasePointerCapture(id) { captures.delete(id); },
@@ -81,6 +82,27 @@ function cardTarget(itemId) {
 function createHarness(overrides = {}) {
   const viewport = createEventSurface();
   const eventTarget = createEventSurface();
+  const documentTarget = createEventSurface();
+  documentTarget.hidden = false;
+  let time = 0;
+  let nextId = 0;
+  const frames = new Map();
+  const timers = new Map();
+  const clock = {
+    advance(ms) {
+      time += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= time) { timers.delete(id); timer.callback(); }
+      }
+    },
+    frame(ms = 16) {
+      this.advance(ms);
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(time));
+    },
+    pending: () => ({ frames: frames.size, timers: timers.size }),
+  };
   const positions = new Map([
     ['card-1', { x: 100, y: 200 }],
     ['card-2', { x: 300, y: 200 }],
@@ -105,6 +127,13 @@ function createHarness(overrides = {}) {
   const options = {
     viewport,
     eventTarget,
+    documentTarget,
+    hasNavigationFocus: () => true,
+    now: () => time,
+    requestFrame: (callback) => { frames.set(++nextId, callback); return nextId; },
+    cancelFrame: (id) => frames.delete(id),
+    setTimer: (callback, delay) => { timers.set(++nextId, { callback, at: time + delay }); return nextId; },
+    clearTimer: (id) => timers.delete(id),
     clientToWorld: ({ x, y }) => ({ x, y }),
     hitTestVectorHandle: () => null,
     getSelection: () => selection,
@@ -140,7 +169,7 @@ function createHarness(overrides = {}) {
       camera.x += dx;
       camera.y += dy;
     },
-    onPanCommit: () => { calls.panCommits += 1; },
+    onCameraCommit: () => { calls.panCommits += 1; },
     onPanCancel(previous) {
       calls.panCancels.push(previous);
       camera = previous;
@@ -166,7 +195,7 @@ function createHarness(overrides = {}) {
   };
   const controller = createCanvasInteractionController(options);
   return {
-    viewport, eventTarget, positions, calls, controller,
+    viewport, eventTarget, documentTarget, clock, positions, calls, controller,
     selected: () => [...selection.selectedIds],
     select: (ids) => select(createCanvasSelection(ids)),
     camera: () => camera,
@@ -528,7 +557,7 @@ test('becoming blocked cancels an active drag and suppresses zoom during gesture
   const h = createHarness({ isBlocked: () => blocked });
   pointer(h, 'pointerdown', { target: cardTarget('card-1') });
   pointer(h, 'pointermove', { clientX: 10 });
-  h.viewport.emit('wheel', { ...pointerEvent({ ctrlKey: true }), deltaY: 20 });
+  h.viewport.emit('wheel', { ...pointerEvent({ ctrlKey: true }), deltaMode: 0, deltaX: 0, deltaY: 20 });
   assert.equal(h.calls.zooms.length, 0);
   blocked = true;
   pointer(h, 'pointerup');
@@ -731,4 +760,187 @@ test('destroy removes context-menu interception and cancels an active right pan'
   assert.deepEqual(h.camera(), { x: 0, y: 0, scale: 1 });
   pointer(h, 'pointerup', { button: 2 });
   assert.equal(h.calls.panCommits, 0);
+});
+
+function wheel(h, overrides = {}) {
+  const event = {
+    ...pointerEvent(), cancelable: true, deltaMode: 0, deltaX: 0, deltaY: 0,
+    ...overrides,
+  };
+  h.viewport.emit('wheel', event);
+  return event;
+}
+
+test('trackpad pans both axes, preserves cards/selection, and commits once after the burst', () => {
+  const h = createHarness();
+  h.select(['card-1']);
+  assert.equal(wheel(h, { deltaX: 20, deltaY: -10 }).defaultPrevented, true);
+  assert.deepEqual(h.camera(), { x: -20, y: 10, scale: 1 });
+  h.clock.advance(100);
+  wheel(h, { deltaX: 5, deltaY: 12 });
+  h.clock.advance(149);
+  assert.equal(h.calls.panCommits, 0);
+  h.clock.advance(1);
+  assert.equal(h.calls.panCommits, 1);
+  assert.deepEqual(h.camera(), { x: -25, y: -2, scale: 1 });
+  assert.deepEqual(h.positions.get('card-1'), { x: 100, y: 200 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.applied.length, 0);
+  assert.equal(h.calls.zooms.length, 0);
+});
+
+for (const modifier of ['ctrlKey', 'metaKey']) {
+  test(`wheel ${modifier} zooms at cursor and shares deferred camera persistence`, () => {
+    const h = createHarness();
+    wheel(h, { [modifier]: true, deltaY: 4, deltaMode: 1, clientX: 40, clientY: 50 });
+    assert.deepEqual(h.calls.zooms, [[64, { x: 40, y: 50 }]]);
+    assert.equal(h.calls.pans.length, 0);
+    assert.equal(h.calls.panCommits, 0);
+    h.clock.advance(150);
+    assert.equal(h.calls.panCommits, 1);
+  });
+}
+
+test('wheel leaves native controls, already-handled input and blocked overlays alone', () => {
+  const nativeTarget = { closest: (selector) => selector.includes('[data-native-scroll]') ? {} : null };
+  for (const overrides of [
+    { target: nativeTarget }, { defaultPrevented: true }, { altKey: true },
+  ]) {
+    const h = createHarness();
+    const event = wheel(h, { deltaY: 10, ...overrides });
+    assert.equal(h.calls.pans.length, 0);
+    assert.equal(event.defaultPrevented, Boolean(overrides.defaultPrevented));
+  }
+  const h = createHarness({ isBlocked: () => true });
+  assert.equal(wheel(h, { deltaY: 10 }).defaultPrevented, false);
+});
+
+test('wheel pans over card buttons without changing focus', () => {
+  const h = createHarness();
+  let focused = false;
+  h.viewport.focus = () => { focused = true; };
+  wheel(h, { deltaX: 10, target: { closest: (selector) => selector.startsWith('button') ? {} : null } });
+  assert.equal(h.camera().x, -10);
+  assert.equal(focused, false);
+});
+
+test('starting a pointer gesture commits wheel navigation before its rollback snapshot', () => {
+  const h = createHarness();
+  wheel(h, { deltaX: 30 });
+  pointer(h, 'pointerdown', { button: 2 });
+  assert.equal(h.calls.panCommits, 1);
+  assert.deepEqual(h.clock.pending(), { frames: 0, timers: 0 });
+  pointer(h, 'pointermove', { clientX: 50 });
+  assert.equal(wheel(h, { deltaX: 100 }).defaultPrevented, true);
+  key(h, 'Escape');
+  assert.deepEqual(h.camera(), { x: -30, y: 0, scale: 1 });
+  h.clock.advance(1000);
+  assert.equal(h.calls.panCommits, 1);
+});
+
+test('arrow tap moves immediately; held movement ignores OS repeats and commits on release', () => {
+  const h = createHarness();
+  h.select(['card-1']);
+  assert.equal(key(h, 'ArrowRight').defaultPrevented, true);
+  assert.equal(h.camera().x, -24);
+  key(h, 'ArrowRight', { repeat: true });
+  assert.equal(h.camera().x, -24);
+  assert.deepEqual(h.clock.pending(), { frames: 1, timers: 0 });
+  h.clock.frame(50);
+  assert.equal(h.camera().x, -48);
+  h.controller.handleKeyUp({ key: 'ArrowRight' });
+  h.clock.frame(100);
+  assert.equal(h.camera().x, -48);
+  assert.equal(h.calls.panCommits, 1);
+  assert.deepEqual(h.clock.pending(), { frames: 0, timers: 0 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.applied.length, 0);
+});
+
+test('Shift accelerates keyboard navigation and release restores normal speed', () => {
+  const h = createHarness();
+  key(h, 'ArrowDown', { shiftKey: true });
+  assert.equal(h.camera().y, -72);
+  h.clock.frame(50);
+  assert.equal(h.camera().y, -144);
+  h.controller.handleKeyUp({ key: 'Shift', shiftKey: false });
+  h.clock.frame(50);
+  assert.equal(h.camera().y, -168);
+});
+
+test('diagonal keyboard pan has constant speed and releasing one key keeps the other moving', () => {
+  const h = createHarness();
+  key(h, 'ArrowRight');
+  key(h, 'ArrowDown');
+  const before = { ...h.camera() };
+  h.clock.frame(50);
+  assert.ok(Math.abs(Math.hypot(h.camera().x - before.x, h.camera().y - before.y) - 24) < 1e-8);
+  h.controller.handleKeyUp({ key: 'ArrowDown' });
+  const y = h.camera().y;
+  h.clock.frame(50);
+  assert.equal(h.camera().y, y);
+  assert.equal(h.calls.panCommits, 0);
+});
+
+test('arrow shortcuts require canvas focus and ignore modifiers, editors, IME and gestures', () => {
+  for (const options of [
+    { hasNavigationFocus: () => false }, { isBlocked: () => true }, { canHandleKeyboard: () => false },
+  ]) {
+    const h = createHarness(options);
+    assert.equal(key(h, 'ArrowRight').defaultPrevented, false);
+    assert.equal(h.calls.pans.length, 0);
+  }
+  for (const options of [
+    { ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true },
+    { target: { closest: () => ({}) } },
+  ]) {
+    const h = createHarness();
+    assert.equal(key(h, 'ArrowRight', options).defaultPrevented, false);
+    assert.equal(h.calls.pans.length, 0);
+  }
+  const h = createHarness();
+  pointer(h, 'pointerdown', { target: cardTarget('card-1') });
+  key(h, 'ArrowRight');
+  wheel(h, { deltaX: 40 });
+  assert.equal(h.calls.pans.length, 0);
+});
+
+for (const stop of ['viewport blur', 'window blur', 'hidden', 'pagehide', 'reset', 'destroy']) {
+  test(`${stop} stops and flushes camera navigation with no stale callbacks`, () => {
+    for (const input of ['wheel', 'keyboard']) {
+      const h = createHarness();
+      if (input === 'wheel') wheel(h, { deltaX: 10 });
+      else key(h, 'ArrowRight');
+      const before = { ...h.camera() };
+      if (stop === 'viewport blur') h.viewport.emit('blur', {});
+      else if (stop === 'window blur') h.eventTarget.emit('blur', {});
+      else if (stop === 'pagehide') h.eventTarget.emit('pagehide', {});
+      else if (stop === 'hidden') {
+        h.documentTarget.hidden = true;
+        h.documentTarget.emit('visibilitychange', {});
+      } else h.controller[stop]();
+      h.clock.frame(1000);
+      assert.deepEqual(h.clock.pending(), { frames: 0, timers: 0 });
+      assert.deepEqual(h.camera(), before);
+      assert.equal(h.calls.panCommits, 1);
+    }
+  });
+}
+
+test('keyboard stops if canvas becomes blocked; wheel takes over without a second moving camera', () => {
+  let blocked = false;
+  const h = createHarness({ isBlocked: () => blocked });
+  key(h, 'ArrowRight');
+  blocked = true;
+  h.clock.frame();
+  assert.equal(h.camera().x, -24);
+  assert.equal(h.calls.panCommits, 1);
+  blocked = false;
+  key(h, 'ArrowRight');
+  wheel(h, { deltaY: 20 });
+  const after = { ...h.camera() };
+  h.clock.frame(50);
+  assert.deepEqual(h.camera(), after);
+  h.clock.advance(150);
+  assert.equal(h.calls.panCommits, 3);
 });

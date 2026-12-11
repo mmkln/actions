@@ -4,9 +4,14 @@ import {
   selectionForItemDrag,
   selectionRectangle,
 } from './selection.js';
+import { isNavigationArrow, keyboardPanDirection, normalizeWheelInput } from './navigation-input.js';
 
 const DRAG_THRESHOLD_PX = 6;
 const EDITABLE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"]';
+const NATIVE_SCROLL_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-native-scroll]';
+const WHEEL_COMMIT_DELAY_MS = 150;
+const KEYBOARD_PAN_SPEED = 480;
+const KEYBOARD_PAN_STEP = 24;
 
 function closest(target, selector) {
   return target?.closest?.(selector) ?? null;
@@ -20,6 +25,7 @@ export function createCanvasInteractionController({
   isBlocked = () => false,
   canSelect = () => true,
   canHandleKeyboard = () => true,
+  hasNavigationFocus = () => viewport.ownerDocument?.activeElement === viewport,
   getSelection,
   onSelectionChange,
   getSelectableIds,
@@ -36,13 +42,19 @@ export function createCanvasInteractionController({
   onInteractionReset = null,
   getCamera = () => null,
   onPanBy,
-  onPanCommit,
+  onCameraCommit,
   onPanCancel = null,
   onMarqueeStart,
   onMarqueeMove,
   onMarqueeFinish,
   onVectorHover = null,
   onWheelZoom,
+  requestFrame = globalThis.requestAnimationFrame,
+  cancelFrame = globalThis.cancelAnimationFrame,
+  setTimer = globalThis.setTimeout,
+  clearTimer = globalThis.clearTimeout,
+  now = () => performance.now(),
+  documentTarget = viewport.ownerDocument,
 }) {
   let gesture = null;
   let hoveredVectorId = null;
@@ -50,6 +62,70 @@ export function createCanvasInteractionController({
   // Claim the right-button menu from pointerdown, including a delayed menu
   // after pointerup has already cleared the gesture.
   let suppressContextMenu = false;
+  let wheelCommitTimer = null;
+  let keyboardFrame = null;
+  let keyboardLastTime = 0;
+  let keyboardAccelerated = false;
+  let cameraNavigationDirty = false;
+  const pressedArrowKeys = new Set();
+
+  function commitCameraNavigation() {
+    if (!cameraNavigationDirty) return;
+    cameraNavigationDirty = false;
+    onCameraCommit();
+  }
+
+  function finishCameraNavigation() {
+    if (wheelCommitTimer !== null) clearTimer(wheelCommitTimer);
+    if (keyboardFrame !== null) cancelFrame(keyboardFrame);
+    wheelCommitTimer = null;
+    keyboardFrame = null;
+    pressedArrowKeys.clear();
+    keyboardAccelerated = false;
+    commitCameraNavigation();
+  }
+
+  function scheduleCameraCommit() {
+    if (wheelCommitTimer !== null) clearTimer(wheelCommitTimer);
+    wheelCommitTimer = setTimer(() => {
+      wheelCommitTimer = null;
+      commitCameraNavigation();
+    }, WHEEL_COMMIT_DELAY_MS);
+  }
+
+  function panWithKeyboard(distance) {
+    const { x, y } = keyboardPanDirection(pressedArrowKeys);
+    if (!x && !y) return;
+    const speed = keyboardAccelerated ? 3 : 1;
+    onPanBy(x * distance * speed, y * distance * speed);
+    cameraNavigationDirty = true;
+  }
+
+  function tickKeyboardNavigation(timestamp) {
+    keyboardFrame = null;
+    if (isBlocked() || !canHandleKeyboard() || !hasNavigationFocus() || gesture) {
+      finishCameraNavigation();
+      return;
+    }
+    // Avoid a jump after a stalled frame; distance is independent of refresh rate.
+    const elapsed = Math.max(0, Math.min(timestamp - keyboardLastTime, 50));
+    keyboardLastTime = timestamp;
+    panWithKeyboard(KEYBOARD_PAN_SPEED * elapsed / 1000);
+    keyboardFrame = requestFrame(tickKeyboardNavigation);
+  }
+
+  function beginKeyboardNavigation(event) {
+    if (!pressedArrowKeys.size) finishCameraNavigation();
+    keyboardAccelerated = event.shiftKey;
+    if (pressedArrowKeys.has(event.key)) return;
+    pressedArrowKeys.add(event.key);
+    // A quick tap must work even when released before the first animation frame.
+    panWithKeyboard(KEYBOARD_PAN_STEP);
+    if (keyboardFrame === null) {
+      keyboardLastTime = now();
+      keyboardFrame = requestFrame(tickKeyboardNavigation);
+    }
+  }
 
   function setVectorHover(vectorId) {
     if (vectorId === hoveredVectorId) return;
@@ -101,12 +177,14 @@ export function createCanvasInteractionController({
   }
 
   function handlePointerStart() {
+    finishCameraNavigation();
     // A new click, even outside the viewport, must not inherit suppression.
     if (!gesture) suppressContextMenu = false;
   }
 
   function handlePointerDown(event) {
     if (gesture || isBlocked() || closest(event.target, EDITABLE_SELECTOR)) return;
+    finishCameraNavigation();
     if (event.button === 1 || event.button === 2 || (event.button === 0 && spacePressed)) {
       beginPan(event);
       return;
@@ -259,7 +337,7 @@ export function createCanvasInteractionController({
       viewport.classList.remove('is-panning');
       if (current.dragging) {
         if (cancelled) onPanCancel?.(current.camera);
-        else onPanCommit();
+        else onCameraCommit();
       }
     } else if (current.phase === 'active') {
       onMarqueeFinish(current.context, { cancelled });
@@ -291,13 +369,26 @@ export function createCanvasInteractionController({
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       suppressContextMenu = false;
     }
-    if (isBlocked() || !canHandleKeyboard(event) || closest(event.target, EDITABLE_SELECTOR)) return false;
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
+      if (pressedArrowKeys.size) finishCameraNavigation();
+    }
+    if (event.defaultPrevented || event.isComposing || isBlocked() || !canHandleKeyboard(event) || closest(event.target, EDITABLE_SELECTOR)) return false;
+    if (pressedArrowKeys.size) keyboardAccelerated = event.shiftKey;
+    if (isNavigationArrow(event.key)) {
+      if (gesture || !hasNavigationFocus() || event.ctrlKey || event.metaKey || event.altKey) return false;
+      event.preventDefault();
+      beginKeyboardNavigation(event);
+      return true;
+    }
     let handled = false;
     if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      finishCameraNavigation();
       setSpacePressed(true);
       handled = true;
     } else if (event.key === 'Escape') {
-      handled = cancelActiveGesture();
+      const wasNavigating = pressedArrowKeys.size > 0;
+      finishCameraNavigation();
+      handled = cancelActiveGesture() || wasNavigating;
       if (!handled && canSelect() && getSelection().selectedIds.size) {
         onInteractionReset?.();
         onSelectionChange(createCanvasSelection());
@@ -317,18 +408,39 @@ export function createCanvasInteractionController({
 
   function handleKeyUp(event) {
     if (event.code === 'Space') setSpacePressed(false);
+    keyboardAccelerated = Boolean(event.shiftKey);
+    if (pressedArrowKeys.delete(event.key) && !pressedArrowKeys.size) {
+      finishCameraNavigation();
+    }
   }
 
   function reset() {
+    finishCameraNavigation();
     setSpacePressed(false);
     cancelActiveGesture();
     setVectorHover(null);
   }
 
   function handleWheel(event) {
-    if (!event.ctrlKey || isBlocked()) return;
-    event.preventDefault();
-    if (!gesture) onWheelZoom(event.deltaY, { x: event.clientX, y: event.clientY });
+    if (event.defaultPrevented || isBlocked() || closest(event.target, NATIVE_SCROLL_SELECTOR)) return;
+    // Pixel-mode trackpads need no DOM measurement for input normalization.
+    const bounds = event.deltaMode === 2 ? viewport.getBoundingClientRect() : {};
+    const lineHeight = event.deltaMode === 1
+      ? Number.parseFloat(viewport.ownerDocument?.defaultView?.getComputedStyle(viewport).lineHeight) || 16
+      : 16;
+    const command = normalizeWheelInput(event, { width: bounds.width, height: bounds.height, lineHeight });
+    if (!command) return;
+    if (event.cancelable) event.preventDefault();
+    if (gesture) return;
+    if (pressedArrowKeys.size) finishCameraNavigation();
+    if (command.type === 'pan') onPanBy(command.dx, command.dy);
+    else onWheelZoom(command.delta, command.point);
+    cameraNavigationDirty = true;
+    scheduleCameraCommit();
+  }
+
+  function handleVisibilityChange() {
+    if (documentTarget.hidden) reset();
   }
 
   function handleContextMenu(event) {
@@ -349,6 +461,9 @@ export function createCanvasInteractionController({
   eventTarget.addEventListener('pointerup', handlePointerUp, true);
   eventTarget.addEventListener('pointercancel', handlePointerCancel, true);
   eventTarget.addEventListener('blur', reset);
+  eventTarget.addEventListener('pagehide', reset);
+  viewport.addEventListener('blur', finishCameraNavigation);
+  documentTarget?.addEventListener('visibilitychange', handleVisibilityChange);
   viewport.addEventListener('lostpointercapture', handlePointerCancel);
   viewport.addEventListener('pointerleave', handlePointerLeave);
   viewport.addEventListener('wheel', handleWheel, { passive: false });
@@ -364,6 +479,9 @@ export function createCanvasInteractionController({
       eventTarget.removeEventListener('pointerup', handlePointerUp, true);
       eventTarget.removeEventListener('pointercancel', handlePointerCancel, true);
       eventTarget.removeEventListener('blur', reset);
+      eventTarget.removeEventListener('pagehide', reset);
+      viewport.removeEventListener('blur', finishCameraNavigation);
+      documentTarget?.removeEventListener('visibilitychange', handleVisibilityChange);
       viewport.removeEventListener('lostpointercapture', handlePointerCancel);
       viewport.removeEventListener('pointerleave', handlePointerLeave);
       viewport.removeEventListener('wheel', handleWheel);

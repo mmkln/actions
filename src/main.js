@@ -1,6 +1,8 @@
 import './styles.css';
 import './features/resource-palette/resource-palette.css';
 import './features/decomposition-step-picker/decomposition-step-picker.css';
+import './features/vector-navigator/styles.css';
+import { createBoardWithVectorNavigator } from './features/vector-navigator/board-adapter.js';
 
 import { mountApp } from './app.js';
 import { resolveActionsApiUrl } from './config.js';
@@ -38,5 +40,6 @@ mountApp(root, {
   upstreamApi,
   authSession,
   themeController,
+  createBoard: createBoardWithVectorNavigator,
 });
 

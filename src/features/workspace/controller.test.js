@@ -51,3 +51,22 @@ test('destroys each registered workspace once', () => {
 
   assert.equal(calls.filter((call) => call === 'board:destroy').length, 1);
 });
+
+test('workspace receives keyup and open-overlay typing, but not unrelated text input', () => {
+  let open = false;
+  const events = [];
+  const controller = createWorkspaceController({ workspaces: {
+    board: {
+      isOverlayOpen: () => open,
+      handleKeyDown(event) { events.push(event.key); return true; },
+      handleKeyUp(event) { events.push(event.code); return true; },
+    },
+  } });
+  controller.activate({ mode: 'board' });
+  const input = { closest: () => true };
+  assert.equal(controller.handleKeyDown({ key: 'v', target: input }), false);
+  open = true;
+  assert.equal(controller.handleKeyDown({ key: 'Escape', target: input }), true);
+  assert.equal(controller.handleKeyUp({ code: 'KeyV' }), true);
+  assert.deepEqual(events, ['Escape', 'KeyV']);
+});

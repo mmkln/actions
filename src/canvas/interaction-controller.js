@@ -470,6 +470,10 @@ export function createCanvasInteractionController({
   eventTarget.addEventListener('contextmenu', handleContextMenu, true);
 
   return Object.freeze({
+    hasActiveInput: () => (
+      gesture !== null || spacePressed || pressedArrowKeys.size > 0
+      || keyboardFrame !== null || wheelCommitTimer !== null
+    ),
     handleKeyDown, handleKeyUp, cancelActiveGesture, reset,
     destroy() {
       reset();

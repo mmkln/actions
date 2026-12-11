@@ -63,5 +63,19 @@ export function createGeometryIndex() {
     };
   }
 
-  return Object.freeze({ setScene, hitTestVector, hitTestVectorHandle, getBounds });
+  function getVectorGeometry(vectorItemId) {
+    const region = scene.regions.find((entry) => entry.vectorItemId === vectorItemId);
+    if (!region) return null;
+    return {
+      vectorItemId,
+      isEmpty: region.isEmpty,
+      islands: region.islands.map((island) => ({
+        bounds: { ...island.bounds },
+        memberIds: [...island.memberIds],
+        label: island.label ? { ...island.label } : null,
+      })),
+    };
+  }
+
+  return Object.freeze({ setScene, hitTestVector, hitTestVectorHandle, getBounds, getVectorGeometry });
 }

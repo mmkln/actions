@@ -21,7 +21,13 @@ export function createWorkspaceController({ workspaces }) {
   }
 
   function handleKeyDown(event) {
+    const typing = event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (typing && !isOverlayOpen()) return false;
     return activeWorkspace?.handleKeyDown?.(event, activeView) === true;
+  }
+
+  function handleKeyUp(event) {
+    return activeWorkspace?.handleKeyUp?.(event, activeView) === true;
   }
 
   function isOverlayOpen() {
@@ -46,6 +52,7 @@ export function createWorkspaceController({ workspaces }) {
     closeOverlay,
     destroy,
     handleKeyDown,
+    handleKeyUp,
     isOverlayOpen,
     render,
   });

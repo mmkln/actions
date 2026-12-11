@@ -296,6 +296,7 @@ export function mountApp(root, {
   upstreamApi,
   authSession,
   themeController,
+  createBoard = createBoardWorkspace,
 }) {
   Object.entries({
     ...CANVAS_CARD_CSS_VARIABLES,
@@ -398,7 +399,7 @@ export function mountApp(root, {
 
   let decompositionUseCases = null;
   let decompositionWorkspace = null;
-  const boardWorkspace = createBoardWorkspace({
+  const boardWorkspace = createBoard({
     host: elements.resourcePaletteHost,
     catalogApi,
     getContext: resourcePaletteContext,
@@ -406,6 +407,33 @@ export function mountApp(root, {
       interactionController?.reset();
       account.close();
       decompositionWorkspace?.closeStepPicker({ restoreFocus: false });
+    },
+  }, {
+    mountPoint: root,
+    viewport: elements.canvasViewport,
+    storage: localStorage,
+    readContext: () => ({
+      accountId: state.user?.id ?? null,
+      canvasId: state.canvas?.id ?? null,
+      vectors: (state.canvas?.items ?? [])
+        .filter((item) => item.kind === CARD_TYPES.VECTOR)
+        .map((item) => ({ id: item.id, title: itemResource(item).title })),
+    }),
+    canOpen: () => (
+      state.workspaceView.mode === WORKSPACE_VIEW_MODES.BOARD
+      && Boolean(state.canvas)
+      && !canvasInteractionBlocked()
+      && interactionController !== null
+      && !interactionController.hasActiveInput()
+      && elements.accountRoot.querySelector('[data-account-menu]').hidden
+    ),
+    getVectorGeometry: (id) => (
+      itemById(id)?.kind === CARD_TYPES.VECTOR ? geometryIndex.getVectorGeometry(id) : null
+    ),
+    camera: {
+      read: () => viewportController.getCamera(),
+      fitBounds: (bounds) => viewportController.fitBounds(bounds, { padding: 96, persist: true }),
+      restore: (camera) => viewportController.reset(camera, { persist: true }),
     },
   });
 
@@ -629,6 +657,7 @@ export function mountApp(root, {
 
   function openEditor(resource) {
     if (!CARD_TYPE_CONFIG[resource.kind]?.editable) return;
+    workspaceController.closeOverlay({ restoreFocus: false });
     interactionController?.reset();
     state.resourceEditor = openResourceEditor(resource);
     renderResourceEditor();
@@ -2177,6 +2206,7 @@ export function mountApp(root, {
       return;
     }
     interactionController?.reset();
+    workspaceController.closeOverlay({ restoreFocus: false });
     state.canvasLoading = true;
     state.connectionEditor = null;
     connectionUpdates.clear();
@@ -2343,11 +2373,9 @@ export function mountApp(root, {
       closeConnectionEditor();
       return;
     }
-    const typing = event.target instanceof Element
-      && Boolean(event.target.closest('input, textarea, [contenteditable="true"]'));
     const resourceDialogOpen = workspaceController.isOverlayOpen();
+    if (workspaceController.handleKeyDown(event)) return;
     if (interactionController.handleKeyDown(event)) return;
-    if (!typing && workspaceController.handleKeyDown(event)) return;
     if (event.key === 'Escape') {
       if (resourceDialogOpen) return;
       account.close();
@@ -2355,7 +2383,10 @@ export function mountApp(root, {
     }
   });
 
-  document.addEventListener('keyup', (event) => interactionController.handleKeyUp(event));
+  document.addEventListener('keyup', (event) => {
+    workspaceController.handleKeyUp(event);
+    interactionController.handleKeyUp(event);
+  });
 
   elements.canvasSelectionClear.addEventListener('click', clearCanvasSelection);
   elements.canvasSelectionDone.addEventListener('click', clearCanvasSelection);

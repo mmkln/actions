@@ -86,7 +86,13 @@ export function createCanvasViewportController({
     onCommit?.(snapshot());
   }
 
+  function stopAnimation() {
+    if (scaleAnimationId !== null) cancelFrame(scaleAnimationId);
+    scaleAnimationId = null;
+  }
+
   function reset(nextCamera = null, { persist = false } = {}) {
+    stopAnimation();
     Object.assign(
       camera,
       normalizeCanvasCamera(nextCamera, { minimumScale, maximumScale }),
@@ -124,7 +130,7 @@ export function createCanvasViewportController({
   }
 
   function animateScale(targetScale, point = viewportCenter()) {
-    if (scaleAnimationId !== null) cancelFrame(scaleAnimationId);
+    stopAnimation();
     const startedAt = performance.now();
     const startScale = camera.scale;
     const finalScale = clamp(targetScale, minimumScale, maximumScale);
@@ -142,6 +148,7 @@ export function createCanvasViewportController({
   }
 
   function centerAtWorldPoint(point, { persist = true } = {}) {
+    stopAnimation();
     const bounds = viewport.getBoundingClientRect();
     camera.x = bounds.width / 2 - point.x * camera.scale;
     camera.y = bounds.height / 2 - point.y * camera.scale;
@@ -150,6 +157,7 @@ export function createCanvasViewportController({
   }
 
   function fitBounds(bounds, { padding = 96, persist = true } = {}) {
+    stopAnimation();
     const viewportBounds = viewport.getBoundingClientRect();
     Object.assign(
       camera,
@@ -164,6 +172,7 @@ export function createCanvasViewportController({
   }
 
   function panBy(dx, dy, { persist = false } = {}) {
+    stopAnimation();
     camera.x += dx;
     camera.y += dy;
     render();
@@ -171,10 +180,7 @@ export function createCanvasViewportController({
   }
 
   function zoomByWheel(deltaY, point, { persist = true } = {}) {
-    if (scaleAnimationId !== null) {
-      cancelFrame(scaleAnimationId);
-      scaleAnimationId = null;
-    }
+    stopAnimation();
     setScale(
       camera.scale * Math.exp(-deltaY * 0.0015),
       point,
@@ -204,7 +210,7 @@ export function createCanvasViewportController({
     setScale,
     zoomByWheel,
     destroy() {
-      if (scaleAnimationId !== null) cancelFrame(scaleAnimationId);
+      stopAnimation();
       zoomOutButton?.removeEventListener('click', handleZoomOut);
       zoomResetButton?.removeEventListener('click', handleZoomReset);
       zoomInButton?.removeEventListener('click', handleZoomIn);

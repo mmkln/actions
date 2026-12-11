@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  createCanvasViewportController,
   fitCameraToBounds,
   MAXIMUM_CANVAS_SCALE,
   MINIMUM_CANVAS_SCALE,
@@ -32,3 +33,26 @@ test('fits world bounds inside the viewport with screen-space padding', () => {
     { x: 100, y: 200, scale: 0.4 },
   );
 });
+
+for (const operation of ['fit', 'restore', 'pan', 'center']) {
+  test(`camera ${operation} cancels pending zoom animation before it can overwrite navigation`, () => {
+    const frames = new Map();
+    let id = 0;
+    const viewport = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) };
+    const controller = createCanvasViewportController({
+      viewport, world: { style: {} },
+      requestFrame(callback) { frames.set(++id, callback); return id; },
+      cancelFrame: (frame) => frames.delete(frame),
+    });
+    controller.animateScale(.5);
+    assert.equal(frames.size, 1);
+    if (operation === 'fit') controller.fitBounds({ x: 2000, y: 2000, width: 300, height: 200 });
+    if (operation === 'restore') controller.reset({ x: 10, y: 20, scale: .8 });
+    if (operation === 'pan') controller.panBy(20, 10);
+    if (operation === 'center') controller.centerAtWorldPoint({ x: 1000, y: 500 });
+    assert.equal(frames.size, 0);
+    const settled = controller.getCamera();
+    [...frames.values()].forEach((callback) => callback(performance.now() + 200));
+    assert.deepEqual(controller.getCamera(), settled);
+  });
+}

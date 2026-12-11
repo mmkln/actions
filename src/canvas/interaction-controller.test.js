@@ -4,6 +4,28 @@ import test from 'node:test';
 import { createCanvasInteractionController } from './interaction-controller.js';
 import { createCanvasSelection, selectCardsInRectangle } from './selection.js';
 
+test('active input includes pending pointer, Space, arrows and wheel commits without resetting them', () => {
+  const h = createHarness();
+  assert.equal(h.controller.hasActiveInput(), false);
+  h.viewport.emit('pointerdown', pointerEvent({ button: 2, target: h.viewport }));
+  assert.equal(h.controller.hasActiveInput(), true);
+  h.eventTarget.emit('pointerup', pointerEvent({ button: 2, target: h.viewport }));
+  assert.equal(h.controller.hasActiveInput(), false);
+  const key = (key, code = key) => ({ key, code, preventDefault() {} });
+  h.controller.handleKeyDown(key(' ', 'Space'));
+  assert.equal(h.controller.hasActiveInput(), true);
+  h.controller.handleKeyUp(key(' ', 'Space'));
+  h.controller.handleKeyDown(key('ArrowRight'));
+  assert.equal(h.controller.hasActiveInput(), true);
+  h.controller.handleKeyUp(key('ArrowRight'));
+  assert.equal(h.controller.hasActiveInput(), false);
+  h.viewport.emit('wheel', { deltaX: 0, deltaY: 10, deltaMode: 0, target: h.viewport, preventDefault() {} });
+  assert.equal(h.controller.hasActiveInput(), true);
+  h.clock.advance(151);
+  assert.equal(h.controller.hasActiveInput(), false);
+  h.controller.destroy();
+});
+
 function createEventSurface() {
   const listeners = new Map();
   const classes = new Set();

@@ -44,7 +44,7 @@ export const CARD_TYPE_CONFIG = Object.freeze({
   [CARD_TYPES.THOUGHT]: Object.freeze({
     label: 'Thought',
     pluralLabel: 'Thoughts',
-    icon: 'thought',
+    icon: 'lightbulb',
     source: 'flying-thoughts',
     sourceLabel: 'Flying Thoughts',
     searchable: true,

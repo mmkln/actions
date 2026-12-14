@@ -1,3 +1,4 @@
+import { CARD_TYPE_CONFIG, CARD_TYPES } from '../domain/card-types.js';
 import { normalizeThoughtKind } from '../domain/thought-kinds.js';
 import { resourceLink } from '../domain/resource-link.js';
 
@@ -25,7 +26,7 @@ export const THOUGHT_CARD_LAYOUT = Object.freeze({
 const SERIF = '"Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif';
 const SANS = 'Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const variants = Object.freeze({
-  thought: { label: 'Thought', icon: 'lightbulb', fontFamily: SERIF },
+  thought: { label: 'Thought', icon: CARD_TYPE_CONFIG[CARD_TYPES.THOUGHT].icon, fontFamily: SERIF },
   observation: { label: 'Observation', icon: 'eye' },
   excerpt: { label: 'Text excerpt', icon: 'document', fontFamily: SERIF, contentInset: 18 },
   question: { label: 'Question', icon: 'question', fontWeight: 600 },
@@ -33,8 +34,8 @@ const variants = Object.freeze({
   quote: { label: 'Quote', icon: 'quote', fontFamily: SERIF, fontStyle: 'italic' },
   link: { label: 'Link', icon: 'link', contentInset: 18 },
   research_result: { label: 'Research result', icon: 'chart', fontWeight: 600, contentInset: 18, markerHeight: 2, markerGap: 8 },
-  conclusion: { label: 'Conclusion', icon: 'conclusion', fontWeight: 600 },
-  decision: { label: 'Decision', icon: 'decision', fontWeight: 600 },
+  conclusion: { label: 'Conclusion', icon: 'fileCheck', fontWeight: 600 },
+  decision: { label: 'Decision', icon: 'signpost', fontWeight: 600 },
 });
 
 export function thoughtCardPresentation(value) {

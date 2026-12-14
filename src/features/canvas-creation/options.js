@@ -18,7 +18,7 @@ export function creationChoices(anchor, thoughts) {
     .map(kind => ({
       kind,
       label: CARD_TYPE_CONFIG[kind].label,
-      icon: kind === THOUGHT ? 'lightbulb' : CARD_TYPE_CONFIG[kind].icon,
+      icon: CARD_TYPE_CONFIG[kind].icon,
       submenu: kind === THOUGHT,
       divider: kind === ACHIEVEMENT,
     }));

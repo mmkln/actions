@@ -1,3 +1,5 @@
+import { icon } from '../../ui/icons.js';
+
 // The menu lives in screen coordinates. Only placement uses world coordinates.
 export function screenRect(plan, viewport, camera) {
   const { position, geometry } = plan;
@@ -13,6 +15,7 @@ export function screenRect(plan, viewport, camera) {
 export function paintOutline(element, geometry) {
   const { pathData, width, height } = geometry;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'creation-outline');
   svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
@@ -32,6 +35,7 @@ export function showPreview(layer, choice, plan, viewport, camera) {
   const box = screenRect(plan, viewport, camera);
   for (const [key, value] of Object.entries(box)) ghost.style[key] = value + 'px';
   paintOutline(ghost, plan.geometry);
-  ghost.append(choice.knowledgeKind === 'question' ? '?' : '+');
+  if (choice.kind === 'thought') ghost.insertAdjacentHTML('beforeend', icon(choice.icon));
+  else ghost.append('+');
   layer.prepend(ghost);
 }

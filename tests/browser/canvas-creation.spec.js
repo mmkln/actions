@@ -104,8 +104,14 @@ test('light theme: keyboard submenu, back, multiline question and cancel', async
   await page.screenshot({ path: testInfo.outputPath('light.png') });
   await page.keyboard.press('ArrowLeft');
   await menu(page).getByText('Thought').click();
-  await menu(page).getByText('Question').click();
+  const question = menu(page).getByRole('menuitem', { name: 'Question' });
+  const questionIcon = await question.locator('svg').innerHTML();
+  await question.hover();
+  expect(await page.locator('.creation-ghost .icon').innerHTML()).toBe(questionIcon);
+  await question.click();
   await draft(page).fill('Питання');
+  expect(await page.locator('.creation-editor .membrane-label svg').innerHTML()).toBe(questionIcon);
+  expect(await page.locator('[data-lens="text"] .membrane-content svg').first().innerHTML()).toBe(questionIcon);
   await page.keyboard.press('Shift+Enter');
   await page.keyboard.insertText('другий рядок');
   await expect(draft(page)).toHaveValue('Питання\nдругий рядок');

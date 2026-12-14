@@ -182,12 +182,12 @@ test('search distinguishes thought subtypes and preserves unknown source details
       kind: 'thought', resource_id: kind, title: 'Same title', knowledge_kind: kind, detail: kind,
     })),
   }));
-  for (const [kind, label] of [['conclusion', 'Conclusion'], ['decision', 'Decision']]) {
+  for (const [kind, label, iconName] of [['conclusion', 'Conclusion', 'fileCheck'], ['decision', 'Decision', 'signpost']]) {
     const option = host.querySelector(`[data-resource-command-key="thought:${kind}"]`);
     assert.equal(option.querySelector('small').textContent, label);
     assert.equal(option.getAttribute('aria-description'), label);
     const expected = document.createElement('span');
-    expected.innerHTML = icon(kind);
+    expected.innerHTML = icon(iconName);
     assert.equal(option.querySelector('.resource-search-popover__result-icon').innerHTML, expected.innerHTML);
   }
   assert.equal(host.querySelector('[data-resource-command-key="thought:future_kind"] small').textContent, 'future_kind');

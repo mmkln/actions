@@ -1,3 +1,4 @@
+import { CARD_TYPE_CONFIG, CARD_TYPES } from '../domain/card-types.js';
 import { icon } from './icons.js';
 
 export function guestLandingView() {
@@ -20,7 +21,7 @@ export function guestLandingView() {
           </svg>
 
           <div class="guest-preview__card is-thought">
-            <span class="guest-preview__icon">${icon('thought')}</span>
+            <span class="guest-preview__icon">${icon(CARD_TYPE_CONFIG[CARD_TYPES.THOUGHT].icon)}</span>
             <span class="guest-preview__card-copy">
               <small>Thought</small>
               <strong>Capture the idea</strong>

@@ -1,4 +1,5 @@
 import { CARD_TYPES, CARD_TYPE_CONFIG } from '../../domain/card-types.js';
+import { membraneLabelView } from '../../ui/membrane-node.js';
 import { paintOutline, screenRect } from './preview.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -6,12 +7,13 @@ const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 export function showInlineEditor(layer, choice, {
   viewport, getCamera, setDraftLens, close, plan, save,
 }) {
+  const emptyPlan = plan(choice.label);
   const editor = document.createElement('div');
   editor.className = 'creation-editor';
   editor.dataset.kind = choice.knowledgeKind || choice.kind;
   editor.innerHTML = `
     <div class="creation-editor__card">
-      <small></small>
+      ${membraneLabelView(emptyPlan.geometry.appearance)}
       <textarea rows="1" autocomplete="off"></textarea>
     </div>
     <div class="creation-editor__tools">
@@ -21,7 +23,7 @@ export function showInlineEditor(layer, choice, {
     </div>`;
   layer.append(editor);
   const card = editor.querySelector('.creation-editor__card');
-  const label = card.querySelector('small');
+  const label = card.querySelector('.membrane-label');
   const field = card.querySelector('textarea');
   const tools = editor.querySelector('.creation-editor__tools');
   const saveButton = tools.querySelector('[data-save]');
@@ -34,13 +36,13 @@ export function showInlineEditor(layer, choice, {
 
   function position() {
     const camera = getCamera();
-    const insertion = plan(field.value.trim() || choice.label);
+    const title = field.value.trim();
+    const insertion = title ? plan(title) : emptyPlan;
     const { geometry, position } = insertion;
     const rect = screenRect(insertion, viewport, camera);
     const { appearance } = geometry;
     const shape = appearance?.shape;
     card.dataset.lens = shape ?? 'card';
-    label.textContent = appearance?.label ?? '';
     // A very small card or an off-screen edge still needs a usable text field.
     const scale = clamp(camera.scale, .47, 1);
     const width = Math.min(innerWidth - 24, Math.max(appearance?.material ? 128 : 168, geometry.width * scale));
@@ -50,7 +52,7 @@ export function showInlineEditor(layer, choice, {
     const useGlass = appearance?.material && Math.abs(width - rect.width) < 1
       && Math.abs(height - rect.height) < 1 && Math.abs(x - rect.left) < 1 && Math.abs(y - rect.top) < 1;
     setDraftLens(useGlass ? { ...geometry, ...position, id: 'creation-preview' } : null);
-    card.querySelector('svg')?.remove();
+    card.querySelector('.creation-outline')?.remove();
     if (!useGlass && shape !== 'text') paintOutline(card, geometry);
     Object.assign(card.style, {
       left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
@@ -58,7 +60,7 @@ export function showInlineEditor(layer, choice, {
     });
     field.style.height = 'auto';
     field.style.height = Math.min(field.scrollHeight + 1,
-      height - label.offsetHeight - (shape === 'ellipse' ? height * .32 : 14)) + 'px';
+      height - (label?.offsetHeight ?? 0) - (shape === 'ellipse' ? height * .32 : 14)) + 'px';
     const toolsHeight = tools.offsetHeight;
     const below = y + height + 8;
     tools.style.left = clamp(x + width / 2 - tools.offsetWidth / 2, 8, innerWidth - tools.offsetWidth - 8) + 'px';

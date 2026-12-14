@@ -40,6 +40,17 @@
   text-align: center;
 }
 
+.membrane-label {
+  display: flex;
+  align-items: center;
+  gap: .25em;
+}
+
+.membrane-label .icon {
+  width: 1em;
+  height: 1em;
+}
+
 .membrane-content small {
   color: var(--membrane-hypothesis);
   font-size: 19px;

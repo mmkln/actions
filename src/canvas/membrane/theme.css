@@ -55,27 +55,6 @@
   pointer-events: none;
 }
 
-.canvas-theme:not([hidden]) {
-  display: grid;
-  place-items: center;
-  pointer-events: auto;
-  margin-inline: auto 10px;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid var(--composer-border);
-  border-radius: 50%;
-  color: var(--membrane-ink);
-  background: var(--composer-surface);
-  box-shadow: var(--shadow-control);
-  cursor: pointer;
-}
-.canvas-theme:hover { background: var(--surface-hover); }
-.canvas-theme .icon { width: 19px; height: 19px; }
-[data-theme="light"] .canvas-theme .icon:first-child,
-[data-theme="dark"] .canvas-theme .icon:last-child { display: none; }
-.is-membrane .topbar__actions { margin-inline-start: 0; }
-
 .is-membrane .vector-navigator__launcher {
   background: var(--composer-surface);
   border-color: var(--composer-border);

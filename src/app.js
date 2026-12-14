@@ -142,9 +142,6 @@ function shellView() {
     <main class="app-shell">
       <header class="topbar">
         <span class="topbar__brand" data-guest-brand hidden>Actions</span>
-        <button class="canvas-theme" data-canvas-theme type="button" hidden>
-          ${icon('sun')}${icon('moon')}
-        </button>
         <div class="topbar__actions" data-account-actions>
           <button class="account-trigger" type="button" aria-label="Account" aria-expanded="false" data-account-button disabled>
             <span class="account-avatar" data-account-avatar aria-hidden="true" hidden>M</span>
@@ -339,7 +336,6 @@ export function mountApp(root, {
     canvasWorld: root.querySelector('[data-canvas-world]'),
     geometryCanvas: root.querySelector('[data-geometry-canvas]'),
     glassCanvas: root.querySelector('[data-glass-canvas]'),
-    canvasTheme: root.querySelector('[data-canvas-theme]'),
     canvasSelectionMarquee: root.querySelector('[data-canvas-selection-marquee]'),
     canvasItems: root.querySelector('[data-canvas-items]'),
     navigationHud: root.querySelector('[data-navigation-hud]'),
@@ -1103,12 +1099,7 @@ export function mountApp(root, {
   const geometryResizeObserver = new ResizeObserver(resizeGeometryCanvas);
   geometryResizeObserver.observe(elements.canvasViewport);
   resizeGeometryCanvas();
-  elements.canvasTheme.addEventListener('click', () => {
-    themeController.setMode(themeController.getSnapshot().resolvedTheme === 'light' ? 'dark' : 'light');
-  });
-  themeController.subscribe(({ resolvedTheme }) => {
-    elements.canvasTheme.setAttribute('aria-label', resolvedTheme === 'light'
-      ? 'Switch to dark theme' : 'Switch to light theme');
+  themeController.subscribe(() => {
     renderScheduler.request({ repaintGeometry: true });
     canvasMinimap.render();
   });
@@ -1473,7 +1464,6 @@ export function mountApp(root, {
     const membrane = Boolean(measurements && surface.showBoardTools);
     root.classList.toggle('is-membrane', membrane);
     elements.glassCanvas.hidden = !membrane;
-    elements.canvasTheme.hidden = !membrane;
     elements.canvas.hidden = !surface.showCanvas;
     elements.upstream.hidden = !surface.showUpstream;
     elements.navigationHud.hidden = !surface.showCanvas;

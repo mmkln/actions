@@ -93,7 +93,9 @@ test('existing-only search places once, closes and restores ordinary creation', 
 
 test('light theme: keyboard submenu, back, multiline question and cancel', async ({ page }, testInfo) => {
   await open(page);
-  await page.locator('[data-canvas-theme]').click();
+  await page.locator('[data-account-button]').click();
+  await page.getByRole('radio', { name: 'Use light appearance' }).click();
+  await page.locator('[data-account-button]').click();
   await page.mouse.click(405, 380, { button: 'right' });
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');

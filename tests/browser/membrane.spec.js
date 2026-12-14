@@ -13,8 +13,14 @@ test('narrow viewport keeps navigation and search accessible', async ({ page }) 
   expect(upstream.y + upstream.height).toBeLessThan(search.y);
   expect(upstream.x + upstream.width).toBeLessThan(hud.x);
   expect(hud.y + hud.height).toBeLessThan(search.y);
-  await page.locator('[data-canvas-theme]').click();
+  await expect(page.locator('.topbar > button')).toHaveCount(0);
+  const account = page.locator('[data-account-button]');
+  expect((await account.boundingBox()).x).toBeGreaterThan(300);
+  await account.click();
+  await page.getByRole('radio', { name: 'Use light appearance' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('radio', { name: 'Use dark appearance' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('removing and restoring a wire repaints its pixels immediately', async ({ page }) => {
@@ -66,7 +72,9 @@ test('real board: typed nodes, theme, drag and pinned vectors', async ({ page },
   await expect(action.locator('.membrane-content')).toHaveText('Бідитися на Upwork');
   const before = await action.boundingBox();
   await page.screenshot({path: testInfo.outputPath('dark.png')});
-  await page.locator('[data-canvas-theme]').click();
+  await page.locator('[data-account-button]').click();
+  await page.getByRole('radio', { name: 'Use light appearance' }).click();
+  await page.locator('[data-account-button]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.mouse.move(10, 10);
   await page.screenshot({path: testInfo.outputPath('light.png')});

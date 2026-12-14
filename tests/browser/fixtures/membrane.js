@@ -1,0 +1,93 @@
+import '/src/styles.css';
+import '/src/features/resource-palette/resource-palette.css';
+import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
+import '/src/features/vector-navigator/styles.css';
+import '/src/canvas/membrane/theme.css';
+import '/src/canvas/membrane/nodes.css';
+import { createGlassRenderer } from '/src/canvas/membrane/glass-renderer.js';
+import { createBoardWithVectorNavigator } from '/src/features/vector-navigator/board-adapter.js';
+
+import { mountApp } from '/src/app.js';
+import { createThemeController } from '/src/data/theme-controller.js';
+
+localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify({ x: 90, y: 120, scale: 0.47 }));
+sessionStorage.setItem('actions:theme:v1', 'dark');
+
+const nodes = [
+  ['action', 20, 501, 'Бідитися на Upwork'],
+  ['question', 274, 217, 'На які проєкти бідитися?'],
+  ['hypothesis', 570, 187, 'Бідитися на будь-які джоби, які отримаю'],
+  ['question', 1034, 222, 'А бідинг не перетвориться на ще одну роботу без зростання погодинного доходу?'],
+  ['hypothesis', 1380, 187, 'Може й перетворитися'],
+  ['question', 1780, 217, 'А що в цьому поганого?'],
+  ['hypothesis', 2056, 163, 'Ще одна робота не приведе до 20к за тієї ж ставки'],
+  ['question', 2120, 459, 'Як мені вийти на 20к на автоматизації? Там є така можливість?'],
+  ['hypothesis', 978, 483, 'А як вирости, якщо не пробувати? Треба пробувати.'],
+  ['question', 253, 794, 'Навіщо бідитися на Upwork?'],
+  ['motive', 510, 764, 'Щоб отримати клієнта з автоматизації'],
+  ['question', 900, 794, 'Якого клієнта?'],
+  ['motive', 1125, 764, 'Будь-якого, який заплатить'],
+  ['question', 1502, 663, 'Заплатить скільки?'],
+  ['motive', 1725, 633, 'Від $200'],
+  ['question', 1509, 987, 'За який час?'],
+  ['motive', 1725, 957, 'До 4 днів'],
+  ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
+];
+const edges = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
+    [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
+    [15,16],[16,17],[14,17]];
+const items = nodes.map(([kind, x, y], i) => ({
+  id: 'item-' + i, resource_id: String(i), x, y, vector_item_id: 'u',
+  kind: ['hypothesis', 'question'].includes(kind) ? 'thought' : kind,
+}));
+items.push(
+  { id: 'u', kind: 'vector', resource_id: 'Upwork', x: 0, y: 0 },
+  { id: 'd', kind: 'vector', resource_id: 'Розвиток', x: 0, y: -1100 },
+);
+const connections = edges.map(([a, b], i) => ({
+  id: 'wire-' + i, source_item_id: 'item-' + a, target_item_id: 'item-' + b, kind: 'related',
+}));
+
+const layoutWrites = [];
+mountApp(document.querySelector('#app'), {
+  api: {
+    addItem: async item => ({ revision: 3, item: { ...item, id: 'new' } }),
+    replaceConnections: async ({ sourceItemId, targetItemIds, baseRevision }) => ({
+      revision: baseRevision + 1,
+      connections: targetItemIds.map(id => ({
+        id: sourceItemId + '-' + id, source_item_id: sourceItemId, target_item_id: id, kind: 'related',
+      })),
+    }),
+    getCanvas: async () => ({
+      id: 'navigation-board', revision: 1, items: structuredClone(items),
+      connections,
+    }),
+    updateLayout: async (payload) => {
+      layoutWrites.push(payload);
+      return { revision: layoutWrites.length + 1 };
+    },
+  },
+  catalogApi: {
+    create: async ({ kind, title }) => ({ resource: { kind, title, resource_id: 'created' } }),
+    resolve: async (references) => ({
+      results: references.map((reference) => ({
+        ...reference, title: nodes[reference.resource_id]?.[3] ?? reference.resource_id,
+        knowledge_kind: reference.kind === 'thought' ? nodes[reference.resource_id][0] : null,
+      })),
+    }),
+    search: async () => ({ results: [], unavailable_sources: [] }),
+    update: async ({ kind, resourceId, title }) => ({
+      resource: { kind, resource_id: resourceId, title },
+    }),
+  },
+  upstreamApi: { list: async () => ({ results: [] }) },
+  authSession: {
+    restore: async () => ({
+      status: 'authenticated', user: { id: 'navigation-test', email: 'navigation@example.test' },
+    }),
+  },
+  themeController: createThemeController({ storage: sessionStorage }),
+  createBoard: createBoardWithVectorNavigator,
+  createGlassRenderer: location.search === '?fallback' ? () => null : createGlassRenderer,
+});
+window.layoutWrites = layoutWrites;

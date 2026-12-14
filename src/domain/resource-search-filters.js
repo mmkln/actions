@@ -20,6 +20,11 @@ export const RESOURCE_SEARCH_FILTERS = Object.freeze([
     kinds: Object.freeze(['thought']),
   }),
   Object.freeze({
+    id: 'motives',
+    label: 'Motives',
+    kinds: Object.freeze(['motive']),
+  }),
+  Object.freeze({
     id: 'skopos',
     label: 'Skopos',
     kinds: Object.freeze(['achievement', 'requirement', 'gap']),

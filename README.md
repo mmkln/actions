@@ -1,14 +1,21 @@
 # Actions
 
-A focused single-board canvas for three first-class card types:
+A single-board canvas backed by the Actions Django BFF.
 
-- thoughts;
-- goals;
-- Majom tasks.
+The board uses the Membrane renderer by default. Actions, motives and thoughts
+of kind `hypothesis` or `question` use the new geometry. Motives are independent
+catalog resources (`kind: "motive"`); deploy the backend with the motives
+migration before enabling their creation. Other resources, Decomposition,
+Sequence and Upstream retain their existing views.
 
-The frontend now persists canvas resource references and positions through the
-Actions Django BFF. Source hydration from Flying Thoughts and Majom remains a
-separate integration step.
+The DOM owns text and interaction, Canvas 2D owns vector outlines and wires,
+and WebGL 2 draws the glass. If WebGL is unavailable the same geometry is
+painted on the 2D layer. To run the previous board renderer, set
+`VITE_CANVAS_RENDERER=classic` before starting Vite or building. Neither mode
+rewrites existing positions when the board opens.
+
+With the dev server running, `/tests/browser/fixtures/membrane.html` opens
+the app with an isolated example board. Add `?fallback` to preview Canvas 2D.
 
 ## Development
 

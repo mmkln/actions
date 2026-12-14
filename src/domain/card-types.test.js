@@ -12,6 +12,7 @@ import {
 test('recognizes every supported canvas card type', () => {
   assert.equal(isCardType(CARD_TYPES.ACTION), true);
   assert.equal(isCardType(CARD_TYPES.VECTOR), true);
+  assert.equal(isCardType(CARD_TYPES.MOTIVE), true);
   assert.equal(isCardType(CARD_TYPES.THOUGHT), true);
   assert.equal(isCardType(CARD_TYPES.GOAL), true);
   assert.equal(isCardType(CARD_TYPES.TASK), true);
@@ -27,6 +28,7 @@ test('derives searchable, creatable, and external types from one registry', () =
     CARD_TYPES.TASK,
     CARD_TYPES.THOUGHT,
     CARD_TYPES.VECTOR,
+    CARD_TYPES.MOTIVE,
     CARD_TYPES.ACHIEVEMENT,
     CARD_TYPES.REQUIREMENT,
     CARD_TYPES.GAP,
@@ -36,12 +38,14 @@ test('derives searchable, creatable, and external types from one registry', () =
     CARD_TYPES.TASK,
     CARD_TYPES.THOUGHT,
     CARD_TYPES.VECTOR,
+    CARD_TYPES.MOTIVE,
     CARD_TYPES.ACHIEVEMENT,
     CARD_TYPES.REQUIREMENT,
     CARD_TYPES.GAP,
   ]);
   assert.equal(isExternalCardType(CARD_TYPES.ACTION), true);
   assert.equal(isExternalCardType(CARD_TYPES.VECTOR), true);
+  assert.equal(isExternalCardType(CARD_TYPES.MOTIVE), true);
   assert.equal(isExternalCardType(CARD_TYPES.ACHIEVEMENT), true);
   assert.equal(isExternalCardType(CARD_TYPES.REQUIREMENT), true);
   assert.equal(isExternalCardType(CARD_TYPES.GAP), true);

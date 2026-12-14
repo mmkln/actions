@@ -1,7 +1,7 @@
 import { normalizeThoughtKind } from '../../domain/thought-kinds.js';
 
 const appearances = {
-  action: { shape: 'arrow', material: 'coral', label: 'Дія' },
+  action: { shape: 'arrow', material: 'coral' },
   motive: { shape: 'ellipse', material: 'teal', label: 'Мотив' },
   question: { shape: 'text', material: null, label: '?' },
   hypothesis: { shape: 'hexagon', material: 'blue', label: 'Гіпотеза' },

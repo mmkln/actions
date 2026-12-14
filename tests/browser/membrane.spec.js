@@ -63,7 +63,7 @@ test('real board: typed nodes, theme, drag and pinned vectors', async ({ page },
   await expect(page.locator('[data-lens="ellipse"]')).toHaveCount(4);
   await expect(page.locator('[data-lens="text"]')).toHaveCount(9);
   const action = page.locator('[data-lens="arrow"]');
-  await expect(action).toContainText('Upwork');
+  await expect(action.locator('.membrane-content')).toHaveText('Бідитися на Upwork');
   const before = await action.boundingBox();
   await page.screenshot({path: testInfo.outputPath('dark.png')});
   await page.locator('[data-canvas-theme]').click();

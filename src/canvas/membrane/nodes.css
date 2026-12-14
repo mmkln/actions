@@ -61,7 +61,6 @@
 
 [data-lens="ellipse"] .membrane-content { max-width: 254px; }
 [data-lens="ellipse"] .membrane-content small { color: var(--membrane-motive); }
-[data-lens="arrow"] .membrane-content small { color: var(--membrane-action); }
 [data-lens="arrow"] .membrane-content {
   max-width: 236px;
   transform: translateX(-16px);

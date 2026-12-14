@@ -324,8 +324,9 @@ export function createGeometryCanvasRenderer({
       drawRegionBorder(context, region, interaction, palette, scale, scene.membrane);
     });
     scene.regions.forEach((region) => drawRegionLabels(context, region, palette));
-    if (scene.membrane && !glass?.draw(scene.lenses, camera, palette.light, emphasis)) {
-      drawFallback(context, scene.lenses, palette.light, emphasis);
+    const lenses = interaction.draftLens ? [...scene.lenses, interaction.draftLens] : scene.lenses;
+    if (scene.membrane && !glass?.draw(lenses, camera, palette.light, emphasis)) {
+      drawFallback(context, lenses, palette.light, emphasis);
     }
   }
 

@@ -8,8 +8,7 @@ import { buildSequenceGeometry } from './sequence-geometry.js';
 import { routeConnection } from './membrane/connection-routing.js';
 import { buildMembraneRegions } from './membrane/region-geometry.js';
 
-const EMPTY_VECTOR_WIDTH = 176;
-const EMPTY_VECTOR_HEIGHT = 54;
+export const EMPTY_VECTOR_GEOMETRY = Object.freeze({ width: 176, height: 54 });
 
 function centeredCard(rectangle) {
   return {
@@ -75,8 +74,7 @@ export function buildGeometryScene({
             id: vectorItem.id,
             x: vectorItem.x,
             y: vectorItem.y,
-            width: EMPTY_VECTOR_WIDTH,
-            height: EMPTY_VECTOR_HEIGHT,
+            ...EMPTY_VECTOR_GEOMETRY,
           }]
         : memberRectangles;
       const title = getVectorTitle(vectorItem);

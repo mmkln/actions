@@ -3167,6 +3167,7 @@ button.sequence-card__status:focus-visible {
 }
 
 .canvas__empty {
+  pointer-events: none;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -3212,6 +3213,7 @@ button.sequence-card__status:focus-visible {
 }
 
 .canvas__empty-action {
+  pointer-events: auto;
   min-height: 44px;
   padding: 0 18px;
   border: 0;

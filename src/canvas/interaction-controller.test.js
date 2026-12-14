@@ -670,6 +670,30 @@ for (const menuTiming of ['before movement', 'before pointerup', 'after pointeru
   });
 }
 
+test('a right click requests creation once at pointerdown coordinates, regardless of native menu timing', () => {
+  for (const early of [true, false]) {
+    const requests = [];
+    const h = createHarness({
+      clientToWorld: ({ x, y }) => ({ x: x * 2, y: y * 2 }),
+      onContextRequest: request => requests.push(request),
+    });
+    const target = backgroundTarget();
+    pointer(h, 'pointerdown', { button: 2, clientX: 10, clientY: 15, target });
+    if (early) assert.equal(contextMenu(h).defaultPrevented, true);
+    assert.deepEqual(requests, []);
+    pointer(h, 'pointerup', { button: 2, clientX: 12, clientY: 17, target });
+    if (!early) assert.equal(contextMenu(h).defaultPrevented, true);
+    assert.deepEqual(requests, [{
+      cardId: null, clientPoint: { x: 10, y: 15 }, worldPoint: { x: 20, y: 30 },
+    }]);
+    pointer(h, 'pointerdown', { button: 2, target });
+    pointer(h, 'pointerup', { button: 2, clientX: 6, target });
+    pointer(h, 'pointerdown', { button: 2, target });
+    pointer(h, 'pointercancel', { button: 2, target });
+    assert.equal(requests.length, 1);
+  }
+});
+
 test('early contextmenu preserves the pending right pan and its six-pixel threshold', () => {
   const h = createHarness();
   h.select(['card-2']);

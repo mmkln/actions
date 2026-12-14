@@ -30,6 +30,7 @@ import {
 } from './state.js';
 import { createResourcePaletteView } from './view.js';
 import { createResourceSearchSession } from '../resource-search/session.js';
+import { createAndPlaceResource } from '../resource-creation/use-cases.js';
 
 const SEARCH_DEBOUNCE_MS = 180;
 const RECENT_PLACEMENT_MS = 1_200;
@@ -91,6 +92,7 @@ export function createResourcePalette({
   }
 
   function creationOptions() {
+    if (context?.existingOnly) return [];
     const allowed = new Set(allowedKinds());
     return getResourceCreationOptions({ title: state.query })
       .filter(({ kind }) => allowed.has(kind));
@@ -174,14 +176,12 @@ export function createResourcePalette({
     );
   }
 
-  function open() {
-    if (disabled) return;
-    const nextContext = getContext();
+  function open({ placement = null } = {}) {
+    if (disabled || state.open) return;
+    const nextContext = getContext(placement);
     if (!nextContext) return;
-    const contextChanged = context?.key !== nextContext.key;
     context = nextContext;
     state = openResourcePalette(state, context.key);
-    if (contextChanged) state = changeResourceQuery(state, state.query);
     onOpen();
     render();
 
@@ -196,8 +196,12 @@ export function createResourcePalette({
     if (!state.open) return;
     state = setResourcePaletteScroll(state, view.readScrollTop());
     state = closeResourcePalette(state);
-    search.cancel();
-    render();
+    if (context?.existingOnly) {
+      reset();
+    } else {
+      search.cancel();
+      render();
+    }
     if (restoreFocus) view.focusLauncher();
   }
 
@@ -277,18 +281,22 @@ export function createResourcePalette({
 
   async function placeExisting(resource) {
     if (!context || state.placement.pendingKey || state.creation.status === 'saving') return;
+    const activeContext = context;
     const key = resourceKey(resource);
     state = beginResourcePlacement(state, key);
     render();
     try {
-      await context.place(resource);
+      await activeContext.place(resource);
+      if (context !== activeContext) return;
       state = completeResourcePalettePlacement(
         state,
         RESOURCE_PLACEMENT_INTENTS.EXISTING,
         key,
       );
-      scheduleRecentClear(key);
+      if (context.existingOnly) close();
+      else scheduleRecentClear(key);
     } catch (error) {
+      if (context !== activeContext) return;
       state = failResourceAction(cancelResourcePlacement(state), error);
     }
     render();
@@ -303,15 +311,16 @@ export function createResourcePalette({
     render();
     let resource = null;
     try {
-      const payload = await catalogApi.create({
-        kind: proposal.kind,
-        title: proposal.title,
-        parent: null,
+      await createAndPlaceResource({
+        catalogApi,
+        proposal,
+        onCreated(created) {
+          resource = created;
+          state = beginResourcePlacement(state, resourceKey(resource));
+          render();
+        },
+        place: context.place,
       });
-      resource = payload.resource;
-      state = beginResourcePlacement(state, resourceKey(resource));
-      render();
-      await context.place(resource);
       const key = resourceKey(resource);
       state = completeResourcePalettePlacement(
         state,
@@ -366,6 +375,7 @@ export function createResourcePalette({
     open,
     close,
     refresh: render,
+    invalidateSearch: search.reset,
     reset,
     destroy,
     setDisabled,

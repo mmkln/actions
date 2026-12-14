@@ -19,7 +19,7 @@ import {
   readGeometryPalette,
 } from './canvas/geometry-canvas-renderer.js';
 import { createGeometryIndex } from './canvas/geometry-index.js';
-import { buildGeometryScene } from './canvas/geometry-scene.js';
+import { buildGeometryScene, EMPTY_VECTOR_GEOMETRY } from './canvas/geometry-scene.js';
 import { resolveNodeAppearance } from './canvas/membrane/appearance.js';
 import { createNodeMeasurements } from './canvas/membrane/measurements.js';
 import {
@@ -32,7 +32,7 @@ import {
 import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
 import { createCanvasMinimap } from './canvas/minimap.js';
-import { planCanvasInsertion } from './canvas/placement.js';
+import { planCanvasInsertion, resolveCollisionFreePosition } from './canvas/placement.js';
 import {
   createBoardPresentation,
   resolvePresentationConnections,
@@ -51,6 +51,7 @@ import {
 } from './domain/demo-resources.js';
 import {
   CARD_TYPES,
+  SEARCHABLE_CARD_TYPES,
   CARD_TYPE_CONFIG,
   isExternalCardType,
 } from './domain/card-types.js';
@@ -412,6 +413,13 @@ export function mountApp(root, {
     host: elements.resourcePaletteHost,
     catalogApi,
     getContext: resourcePaletteContext,
+    creationOptions: {
+      viewport: elements.canvasViewport,
+      getCamera: () => viewportController.getCamera(),
+      plan: planResourceInsertion,
+      place: placeCanvasResource,
+      setDraftLens: (draftLens) => setGeometryInteraction({ draftLens }),
+    },
     onOpen() {
       interactionController?.reset();
       account.close();
@@ -1398,17 +1406,43 @@ export function mountApp(root, {
     toggleConnectionCandidate(item);
   }
 
-  function planResourceInsertion(resource) {
-    const bounds = elements.canvasViewport.getBoundingClientRect();
+  function insertionGeometry(resource, anchor) {
+    if (anchor && resource.kind === CARD_TYPES.VECTOR) return EMPTY_VECTOR_GEOMETRY;
     const appearance = useMembrane() && resolveNodeAppearance(resource.kind, resource.knowledge_kind);
-    const candidateGeometry = appearance
+    return appearance
       ? measurements.candidate(resource, appearance)
       : canvasCardGeometry(resource.kind, resource.title, {
           knowledgeKind: resource.knowledge_kind,
           link: resource.link,
         });
-    const obstacles = (state.canvas?.items ?? []).map(item =>
-      getCardRect(item.id) ?? { ...item, ...presentationCardGeometry(item) });
+  }
+
+  function planResourceInsertion(resource, anchor = null) {
+    const bounds = elements.canvasViewport.getBoundingClientRect();
+    const candidateGeometry = insertionGeometry(resource, anchor);
+    const obstacles = (state.canvas?.items ?? [])
+      .filter(item => !anchor || item.kind !== CARD_TYPES.VECTOR)
+      .map(item => getCardRect(item.id) ?? { ...item, ...presentationCardGeometry(item) });
+    if (anchor) {
+      const { width, height } = candidateGeometry;
+      const source = anchor.sourceItemId && getCardRect(anchor.sourceItemId);
+      let left = anchor.worldPoint.x - width / 2;
+      if (source) {
+        const rightEdge = viewportController.clientToWorld({ x: bounds.right, y: bounds.top }).x;
+        const after = source.x + source.width + 80;
+        left = after + width <= rightEdge ? after : source.x - 80 - width;
+      }
+      const { x, y } = resolveCollisionFreePosition({
+        candidate: {
+          width, height,
+          x: left,
+          y: (source ? source.y + source.height / 2 : anchor.worldPoint.y) - height / 2,
+        },
+        obstacles,
+        gap: CANVAS_INSERTION_GAP,
+      });
+      return { position: { x, y }, geometry: candidateGeometry, movedExisting: [] };
+    }
     const center = viewportController.clientToWorld({
       x: bounds.left + bounds.width / 2,
       y: bounds.top + bounds.height / 2,
@@ -1714,6 +1748,24 @@ export function mountApp(root, {
     },
     onItemFinish: finishCanvasItemsDrag,
     onItemClick: handleCanvasItemClick,
+    onContextRequest({ clientPoint, worldPoint, cardId }) {
+      if (state.workspaceView.mode !== WORKSPACE_VIEW_MODES.BOARD) return;
+      const source = cardId && itemById(cardId);
+      if (source && getOutgoingTargetIds(state.connections, source.id, ConnectionKind.RELATED)
+        .length >= MAX_CONNECTIONS_PER_ITEM) {
+        showCanvasActionToast(`You can create up to ${MAX_CONNECTIONS_PER_ITEM} connections.`);
+        return;
+      }
+      const vectorItemId = source
+        ? source.vector_item_id
+        : geometryIndex.hitTestVector(worldPoint)?.vectorItemId;
+      const vector = vectorItemId && itemById(vectorItemId);
+      boardWorkspace.openCreationMenu({
+        clientPoint, worldPoint, vectorItemId,
+        vectorTitle: vector && itemResource(vector).title,
+        sourceItemId: source?.id,
+      });
+    },
     getCamera: () => viewportController.getCamera(),
     onPanBy: (dx, dy) => viewportController.panBy(dx, dy),
     onCameraCommit: () => viewportController.commit(),
@@ -1745,17 +1797,21 @@ export function mountApp(root, {
     )) ?? null;
   }
 
-  function resourcePaletteContext() {
+  function resourcePaletteContext(anchor = null) {
     return {
-      key: 'board',
+      key: anchor ? 'board:existing' : 'board',
+      existingOnly: Boolean(anchor),
+      allowedKinds: anchor?.vectorItemId || anchor?.sourceItemId
+        ? SEARCHABLE_CARD_TYPES.filter(kind => kind !== CARD_TYPES.VECTOR)
+        : SEARCHABLE_CARD_TYPES,
       addedLabel: 'Added',
       isAdded: resourceIsOnCanvas,
       placeLabel: (resource) => `Add ${resource.title} to canvas`,
-      place: placeCanvasResource,
+      place: (resource) => placeCanvasResource(resource, anchor),
     };
   }
 
-  async function placeCanvasResource(resource) {
+  async function placeCanvasResource(resource, anchor = null) {
     if (!resource) return null;
     const existing = canvasItemForResource(resource);
     if (existing) return existing;
@@ -1763,7 +1819,7 @@ export function mountApp(root, {
 
     setCanvasSaving(true);
     try {
-      const insertion = planResourceInsertion(resource);
+      const insertion = planResourceInsertion(resource, anchor);
       if (insertion.movedExisting.length > 0) {
         const layoutResult = await api.updateLayout({
           baseRevision: state.canvas.revision,
@@ -1781,9 +1837,12 @@ export function mountApp(root, {
         resource_id: resource.resource_id,
         x: insertion.position.x,
         y: insertion.position.y,
+        ...(anchor?.vectorItemId ? { vector_item_id: anchor.vectorItemId } : {}),
+        ...(anchor?.sourceItemId ? { source_item_id: anchor.sourceItemId } : {}),
       });
       state.canvas.revision = result.revision;
       state.canvas.items.push(result.item);
+      if (result.connection) state.connections.push(normalizeConnection(result.connection));
       state.resourceHydration = upsertHydratedResource(
         state.resourceHydration,
         resource,

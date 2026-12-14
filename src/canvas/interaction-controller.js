@@ -39,6 +39,7 @@ export function createCanvasInteractionController({
   onItemCancel = null,
   onItemFinish = null,
   onItemClick = null,
+  onContextRequest = null,
   onInteractionReset = null,
   getCamera = () => null,
   onPanBy,
@@ -168,6 +169,7 @@ export function createCanvasInteractionController({
     onInteractionReset?.();
     startGesture(event, {
       type: 'pan',
+      cardId: closest(event.target, '.canvas-card-position')?.dataset.itemId ?? null,
       dragging: event.button !== 2,
       lastClient: { x: event.clientX, y: event.clientY },
       camera: getCamera(),
@@ -215,10 +217,10 @@ export function createCanvasInteractionController({
     startGesture(event, { type: 'marquee', phase: 'pending', context: null });
   }
 
-  function passedThreshold(event) {
+  function passedThreshold(event, current = gesture) {
     return Math.hypot(
-      event.clientX - gesture.startClient.x,
-      event.clientY - gesture.startClient.y,
+      event.clientX - current.startClient.x,
+      event.clientY - current.startClient.y,
     ) >= DRAG_THRESHOLD_PX;
   }
 
@@ -338,6 +340,13 @@ export function createCanvasInteractionController({
       if (current.dragging) {
         if (cancelled) onPanCancel?.(current.camera);
         else onCameraCommit();
+      } else if (!cancelled && current.button === 2 && onContextRequest
+        && !passedThreshold(event, current) && viewport.contains(event.target)) {
+        onContextRequest({
+          clientPoint: current.startClient,
+          worldPoint: current.startWorld,
+          cardId: current.cardId,
+        });
       }
     } else if (current.phase === 'active') {
       onMarqueeFinish(current.context, { cancelled });

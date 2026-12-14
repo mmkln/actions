@@ -10,13 +10,14 @@ export function createResourceCatalogApi({ request }) {
       );
     },
 
-    create({ kind, title, parent = null }) {
+    create({ kind, title, parent = null, knowledgeKind = null }) {
       return request('/catalog/resources/', {
         method: 'POST',
         body: JSON.stringify({
           kind,
           title,
           ...(parent ? { parent } : {}),
+          ...(knowledgeKind != null ? { knowledge_kind: knowledgeKind } : {}),
         }),
       });
     },

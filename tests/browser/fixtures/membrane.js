@@ -1,4 +1,5 @@
 import '/src/styles.css';
+import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
 import '/src/features/vector-navigator/styles.css';
@@ -49,9 +50,20 @@ const connections = edges.map(([a, b], i) => ({
 }));
 
 const layoutWrites = [];
+const writes = { creates: [], placements: [], layouts: layoutWrites };
+window.creationWrites = writes;
 mountApp(document.querySelector('#app'), {
   api: {
-    addItem: async item => ({ revision: 3, item: { ...item, id: 'new' } }),
+    addItem: async item => {
+      writes.placements.push(item);
+      if (location.search === '?retry' && writes.placements.length === 1) throw new Error('Try again');
+      return {
+        revision: 3, item: { ...item, id: 'new' },
+        connection: item.source_item_id && {
+          id: 'wire-new', source_item_id: item.source_item_id, target_item_id: 'new', kind: 'related',
+        },
+      };
+    },
     replaceConnections: async ({ sourceItemId, targetItemIds, baseRevision }) => ({
       revision: baseRevision + 1,
       connections: targetItemIds.map(id => ({
@@ -68,14 +80,23 @@ mountApp(document.querySelector('#app'), {
     },
   },
   catalogApi: {
-    create: async ({ kind, title }) => ({ resource: { kind, title, resource_id: 'created' } }),
+    create: async input => {
+      writes.creates.push(input);
+      return { resource: {
+        kind: input.kind, title: input.title, knowledge_kind: input.knowledgeKind, resource_id: 'created',
+      } };
+    },
     resolve: async (references) => ({
       results: references.map((reference) => ({
         ...reference, title: nodes[reference.resource_id]?.[3] ?? reference.resource_id,
         knowledge_kind: reference.kind === 'thought' ? nodes[reference.resource_id][0] : null,
       })),
     }),
-    search: async () => ({ results: [], unavailable_sources: [] }),
+    search: async () => ({
+      results: location.search === '?existing'
+        ? [{ kind: 'action', title: 'From catalog', resource_id: 'existing' }] : [],
+      unavailable_sources: [],
+    }),
     update: async ({ kind, resourceId, title }) => ({
       resource: { kind, resource_id: resourceId, title },
     }),

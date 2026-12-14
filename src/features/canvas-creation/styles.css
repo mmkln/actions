@@ -1,0 +1,195 @@
+.canvas-creation {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  color: var(--membrane-ink, var(--text-primary));
+  --menu-bg: #19151ef7;
+  --draft-bg: #0c0a12;
+  --hint: #c9c1d1;
+  --row-hover: #dbc5fa24;
+  --accent: #c6b6d6;
+  --blue: #81bfff;
+  --coral: #ff917a;
+  --teal: #4be7d5;
+  --amber: #ffca76;
+  --green: #94e5a5;
+}
+
+[data-theme="light"] .canvas-creation {
+  --menu-bg: #fffffff7;
+  --draft-bg: #fff;
+  --hint: #524d64;
+  --row-hover: #7862ae17;
+  --accent: #7246a7;
+  --blue: #256ac5;
+  --coral: #c74a30;
+  --teal: #007f78;
+  --amber: #a15a00;
+  --green: #15783a;
+}
+
+.canvas-creation :is([data-kind="action"], [data-kind="task"]) { --accent: var(--coral); }
+.canvas-creation :is([data-kind="gap"], [data-kind="thought"], [data-kind="question"]) { --accent: var(--amber); }
+.canvas-creation :is([data-kind="hypothesis"], [data-kind="requirement"], [data-kind="vector"]) { --accent: var(--blue); }
+.canvas-creation [data-kind="motive"] { --accent: var(--teal); }
+.canvas-creation [data-kind="achievement"] { --accent: var(--green); }
+
+.canvas-creation button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+}
+
+.canvas-creation button:is(:hover, :focus-visible),
+.creation-menu__item:focus {
+  background: var(--row-hover);
+  outline: none;
+}
+
+.creation-menu {
+  position: absolute;
+  width: min(246px, calc(100vw - 20px));
+  padding: 7px;
+  overflow: auto;
+  max-height: calc(100dvh - 20px);
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  background: var(--menu-bg);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 38px #05041333, 0 2px 6px #05041312;
+  font-size: 15px;
+}
+
+.creation-menu button { width: 100%; height: 37px; font-weight: 500; }
+.creation-menu .icon { width: 21px; height: 21px; color: var(--accent); }
+.creation-menu__item .icon + .icon { width: 16px; margin-left: auto; color: var(--hint); }
+.creation-menu__item[data-kind="action"] .icon { transform: rotate(45deg) scale(1.33); }
+.creation-menu__item[data-kind="motive"] .icon {
+  border: 1.8px solid;
+  border-radius: 50%;
+  height: 13px;
+}
+.creation-menu__item[data-kind="motive"] path { display: none; }
+.creation-menu .creation-menu__heading {
+  font-size: 13px;
+  padding: 6px 11px 10px;
+  color: var(--hint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.creation-menu div.creation-menu__heading::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 10px 2px 2px;
+  background: var(--blue);
+  border-radius: 50%;
+}
+.creation-menu__heading .icon { transform: rotate(180deg); width: 16px; }
+.creation-menu hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--border-subtle); }
+.canvas:has(.canvas-creation) .canvas__empty { display: none; }
+
+.creation-ghost, .creation-editor__card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+}
+.creation-ghost {
+  color: var(--accent);
+  font-size: 27px;
+  font-weight: 400;
+  pointer-events: none;
+}
+.creation-ghost svg, .creation-editor__card svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: -1;
+  stroke: var(--accent);
+  fill: color-mix(in srgb, var(--accent) 10%, var(--draft-bg));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 32%, transparent));
+}
+.creation-ghost svg {
+  stroke-dasharray: 6 5;
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.creation-ghost svg > *, .creation-editor__card svg > * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+}
+.creation-editor__card {
+  gap: .22em;
+  font: 600 16px/1.16 "Segoe UI Variable", "Segoe UI", sans-serif;
+  letter-spacing: -.025em;
+}
+.creation-editor__card small {
+  color: var(--accent);
+  text-transform: uppercase;
+  font-size: .64em;
+  letter-spacing: .025em;
+  line-height: 1;
+}
+.creation-editor__card small:empty { display: none; }
+.creation-editor__card[data-lens="text"] small { font-size: 1.2em; }
+.creation-editor__card textarea {
+  width: 77%;
+  resize: none;
+  background: transparent;
+  text-align: center;
+  padding: 0;
+  border: none;
+  outline: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  caret-color: var(--accent);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.creation-editor__card textarea::placeholder { color: var(--hint); }
+.creation-editor__card[data-lens="arrow"] textarea {
+  width: 66%;
+  text-align: left;
+  transform: translateX(-.52em);
+}
+.creation-editor__tools {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(264px, calc(100vw - 16px));
+  flex-wrap: wrap;
+  color: var(--hint);
+  font-size: 13px;
+}
+.creation-editor__tools button { padding: 4px 6px; gap: 6px; background: var(--menu-bg); }
+.creation-editor__tools button:disabled { opacity: .6; cursor: default; }
+.creation-editor__tools kbd {
+  background: var(--row-hover);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 5px;
+  font: 600 12px/1.4 "Segoe UI", sans-serif;
+  border-radius: 5px;
+}
+.creation-editor__tools [role="alert"]:not(:empty) {
+  padding: 6px 10px;
+  text-align: center;
+  background: var(--menu-bg);
+  color: var(--coral);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}

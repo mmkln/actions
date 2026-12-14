@@ -1,0 +1,111 @@
+import { test, expect } from '@playwright/test';
+
+test.use({ viewport: { width: 1400, height: 900 } });
+const writes = page => page.evaluate(() => window.creationWrites);
+const menu = page => page.locator('.creation-menu');
+const draft = page => page.locator('.creation-editor textarea');
+const created = page => page.locator('[data-item-id="new"]');
+
+async function open(page, query = '') {
+  await page.goto('/tests/browser/fixtures/membrane.html' + query);
+  await expect(page.locator('[data-lens="arrow"]')).toBeVisible();
+}
+
+test('right pan stays a pan; canceling a card or closing the menu never writes', async ({ page }) => {
+  await open(page);
+  await page.mouse.move(400, 370);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(450, 410, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await expect(menu(page)).toHaveCount(0);
+  await page.mouse.click(1360, 100, { button: 'right' });
+  await expect(menu(page)).toBeInViewport({ ratio: 1 });
+  await expect(menu(page).getByText('Vector')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await draft(page).fill('Unsaved action');
+  await page.keyboard.press('Escape');
+  await expect(draft(page)).toHaveCount(0);
+  await page.mouse.click(1360, 100, { button: 'right' });
+  await page.mouse.click(200, 200);
+  await expect(menu(page)).toHaveCount(0);
+  expect(await writes(page)).toEqual({ creates: [], placements: [], layouts: [] });
+});
+
+test('in-vector quick create keeps the cursor anchor at 47% zoom', async ({ page }, testInfo) => {
+  await open(page);
+  await page.mouse.click(405, 380, { button: 'right' });
+  await expect(menu(page)).toContainText('Create in Upwork');
+  const iconPositions = await menu(page).locator('button .icon:first-child')
+    .evaluateAll(icons => icons.map(icon => icon.getBoundingClientRect().x + icon.getBoundingClientRect().width / 2));
+  expect(Math.max(...iconPositions) - Math.min(...iconPositions)).toBeLessThan(1);
+  await expect(menu(page).getByText('Vector')).toHaveCount(0);
+  await expect(page.locator('.creation-ghost')).toHaveAttribute('data-kind', 'action');
+  await page.screenshot({ path: testInfo.outputPath('menu.png') });
+  await menu(page).getByText('Action').click();
+  await draft(page).fill('Підготувати портфоліо');
+  await page.screenshot({ path: testInfo.outputPath('draft.png') });
+  await page.keyboard.press('Enter');
+  await expect(created(page)).toContainText('Підготувати портфоліо');
+  const bounds = await created(page).boundingBox();
+  expect(Math.abs(bounds.x + bounds.width / 2 - 405)).toBeLessThan(2);
+  expect(Math.abs(bounds.y + bounds.height / 2 - 380)).toBeLessThan(2);
+  const { placements, layouts } = await writes(page);
+  expect(placements[0]).toMatchObject({ kind: 'action', vector_item_id: 'u' });
+  expect(layouts).toEqual([]);
+});
+
+test('related typed thought retries only placement and inherits membership', async ({ page }) => {
+  await open(page, '?retry');
+  await page.mouse.click(174, 390, { button: 'right' });
+  await expect(menu(page)).toContainText('Create related');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await menu(page).getByText('Hypothesis').click();
+  await draft(page).fill('Test hypothesis');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.creation-editor [role="alert"]')).toContainText('not placed');
+  await page.keyboard.press('Enter');
+  await expect(created(page)).toHaveAttribute('data-lens', 'hexagon');
+  const { creates, placements } = await writes(page);
+  expect(creates).toEqual([{ kind: 'thought', title: 'Test hypothesis', parent: null, knowledgeKind: 'hypothesis' }]);
+  expect(placements).toHaveLength(2);
+  expect(placements[1]).toMatchObject({ source_item_id: 'item-0', vector_item_id: 'u' });
+});
+
+test('existing-only search places once, closes and restores ordinary creation', async ({ page }) => {
+  await open(page, '?existing');
+  await page.mouse.click(405, 380, { button: 'right' });
+  await menu(page).getByText('Add existing…').click();
+  const input = page.locator('[data-resource-palette-input]');
+  await input.fill('From catalog');
+  await expect(page.locator('.resource-palette__create-entry')).toBeHidden();
+  await page.getByRole('option', { name: 'Add From catalog to canvas' }).click();
+  await expect(created(page)).toContainText('From catalog');
+  await expect(input).toBeHidden();
+  const { creates, placements } = await writes(page);
+  expect(creates).toEqual([]);
+  expect(placements).toMatchObject([{ resource_id: 'existing', vector_item_id: 'u' }]);
+  await page.locator('[data-resource-palette-launcher]').click();
+  await expect(input).toHaveValue('');
+  await input.fill('Other resource');
+  await expect(page.locator('.resource-palette__create-entry')).toBeVisible();
+});
+
+test('light theme: keyboard submenu, back, multiline question and cancel', async ({ page }, testInfo) => {
+  await open(page);
+  await page.locator('[data-canvas-theme]').click();
+  await page.mouse.click(405, 380, { button: 'right' });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(menu(page).getByRole('menuitem')).toHaveCount(8);
+  await page.screenshot({ path: testInfo.outputPath('light.png') });
+  await page.keyboard.press('ArrowLeft');
+  await menu(page).getByText('Thought').click();
+  await menu(page).getByText('Question').click();
+  await draft(page).fill('Питання');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.insertText('другий рядок');
+  await expect(draft(page)).toHaveValue('Питання\nдругий рядок');
+  await page.keyboard.press('Escape');
+  expect((await writes(page)).creates).toHaveLength(0);
+});

@@ -24,14 +24,14 @@ function projectDotGeometry(scale, pixelRatio) {
   };
 }
 
-export function projectCanvasGrid(camera, pixelRatio = 1) {
+export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = GRID_WORLD_SPACING) {
   const scale = Number.isFinite(camera?.scale) && camera.scale > 0
     ? camera.scale
     : 1;
   const ratio = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
   const spacing = Math.max(
     1 / ratio,
-    snapToDevicePixel(GRID_WORLD_SPACING * scale, ratio),
+    snapToDevicePixel(spacingWorld * scale, ratio),
   );
   const dot = projectDotGeometry(scale, ratio);
 
@@ -50,8 +50,8 @@ export function projectCanvasGrid(camera, pixelRatio = 1) {
   };
 }
 
-export function syncCanvasGrid(viewport, camera, pixelRatio = globalThis.devicePixelRatio || 1) {
-  const grid = projectCanvasGrid(camera, pixelRatio);
+export function syncCanvasGrid(viewport, camera, pixelRatio = globalThis.devicePixelRatio || 1, spacingWorld) {
+  const grid = projectCanvasGrid(camera, pixelRatio, spacingWorld);
 
   viewport.style.setProperty('--canvas-grid-size', `${grid.spacing}px`);
   viewport.style.setProperty('--canvas-grid-x', `${grid.offsetX}px`);

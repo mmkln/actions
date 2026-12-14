@@ -1,0 +1,110 @@
+.is-membrane .canvas-card-position[data-lens] {
+  --card-control-surface: var(--surface-elevated);
+  --card-control-ink: var(--membrane-ink);
+  --card-control-accent: var(--membrane-hypothesis);
+  width: max-content;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* The contour is painted below the DOM. Only its clipped area and the
+   existing sibling controls should intercept a pointer. */
+.is-membrane .canvas-card-position[data-lens] .canvas-card.membrane-node {
+  display: grid;
+  position: relative;
+  grid-template-columns: max-content;
+  place-content: center;
+  align-items: center;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: auto;
+  color: var(--membrane-ink);
+  font: 600 30px/1.16 "Segoe UI Variable", "Segoe UI", sans-serif;
+  letter-spacing: -.025em;
+  text-shadow: var(--membrane-shadow);
+}
+
+.membrane-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 290px;
+  padding: 4px 8px;
+  gap: .22em;
+  text-align: center;
+}
+
+.membrane-content small {
+  color: var(--membrane-hypothesis);
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: .025em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.membrane-title {
+  max-width: 100%;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+}
+
+[data-lens="ellipse"] .membrane-content { max-width: 254px; }
+[data-lens="ellipse"] .membrane-content small { color: var(--membrane-motive); }
+[data-lens="arrow"] .membrane-content small { color: var(--membrane-action); }
+[data-lens="arrow"] .membrane-content {
+  max-width: 236px;
+  transform: translateX(-16px);
+  align-items: flex-start;
+  text-align: left;
+}
+[data-lens="text"] .membrane-content small {
+  color: var(--membrane-question);
+  font-size: 38px;
+}
+[data-lens="hexagon"] .membrane-content,
+[data-lens="text"] .membrane-content { font-weight: 500; }
+[data-lens="text"] .membrane-content { max-width: 224px; }
+[data-lens="text"] .membrane-content:has(.membrane-title[data-long]) { max-width: 320px; }
+[data-lens="text"] .membrane-title { -webkit-line-clamp: 7; }
+
+.membrane-open {
+  display: grid;
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--membrane-ink);
+  color: var(--membrane-page);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s;
+}
+.membrane-open .icon { width: 24px; height: 24px; }
+.canvas-card-position:is(:hover, :focus-within, .is-canvas-selected) .membrane-open { opacity: 1; }
+@media (hover: none) { .membrane-open { opacity: 1; } }
+
+.is-membrane [data-lens]:is(.is-canvas-selected, .is-connection-source, .is-connection-selected, .is-dragging) .canvas-card.membrane-node {
+  background: color-mix(in srgb, var(--membrane-hypothesis) 18%, transparent);
+}
+
+[data-lens]:not([data-lens="text"]) .connection-button { left: 10%; top: 0; }
+[data-lens]:not([data-lens="text"]) .canvas-card-remove { right: 10%; top: 0; }
+[data-lens="ellipse"] .connection-button { left: 13%; top: 4%; }
+[data-lens="ellipse"] .canvas-card-remove { right: 13%; top: 4%; }

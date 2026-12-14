@@ -12,6 +12,7 @@ export function createVectorNavigatorView(mountPoint, handlers) {
     <button class="vector-navigator__launcher" type="button" aria-haspopup="dialog" aria-expanded="false" hidden>
       ${icon('vector')}<span>Vectors</span><kbd>V</kbd>
     </button>
+    <nav class="vector-shortcuts" aria-label="Pinned vectors" hidden></nav>
     <dialog class="vector-navigator__dialog" aria-label="Vector navigator" tabindex="-1">
       <section class="vector-navigator__panel">
         <div class="vector-navigator__ring" aria-label="Vector shortcuts"></div>
@@ -38,6 +39,8 @@ export function createVectorNavigatorView(mountPoint, handlers) {
   mountPoint.append(host);
   const find = (selector) => host.querySelector(selector);
   const launcher = find('.vector-navigator__launcher');
+  const shortcuts = find('.vector-shortcuts');
+  let shortcutSignature = '';
   const dialog = find('dialog');
   const panel = find('.vector-navigator__panel');
   const ring = find('.vector-navigator__ring');
@@ -107,7 +110,33 @@ export function createVectorNavigatorView(mountPoint, handlers) {
     return button;
   }
 
+  function renderShortcuts(model) {
+    const pinned = model.slots.map(id => model.vectors.find(v => v.id === id)).filter(Boolean);
+    shortcuts.hidden = !model.active || !pinned.length;
+    if (shortcuts.hidden) return;
+    const signature = JSON.stringify(pinned.map(({ id, title }) => [id, title]));
+    if (signature !== shortcutSignature) {
+      shortcutSignature = signature;
+      shortcuts.replaceChildren(...[{ id: null, title: 'Show entire canvas' }, ...pinned].map(({ id, title }) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = title;
+        if (id === null) {
+          button.innerHTML = icon('overview');
+          button.setAttribute('aria-label', title);
+        } else button.textContent = title;
+        button.addEventListener('click', () => handlers.onShortcut(id));
+        return button;
+      }));
+    }
+    Array.from(shortcuts.children).forEach((button, i) => {
+      button.disabled = model.disabled;
+      button.setAttribute('aria-current', String((pinned[i - 1]?.id ?? null) === model.lastVisited));
+    });
+  }
+
   function render(model) {
+    renderShortcuts(model);
     launcher.hidden = !model.active;
     launcher.disabled = model.disabled;
     launcher.setAttribute('aria-expanded', String(model.mode !== 'closed'));

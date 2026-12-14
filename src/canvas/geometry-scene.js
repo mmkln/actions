@@ -5,6 +5,8 @@ import {
 } from './vector-region-geometry.js';
 import { buildDecompositionTreeGeometry } from './decomposition-geometry.js';
 import { buildSequenceGeometry } from './sequence-geometry.js';
+import { routeConnection } from './membrane/connection-routing.js';
+import { buildMembraneRegions } from './membrane/region-geometry.js';
 
 const EMPTY_VECTOR_WIDTH = 176;
 const EMPTY_VECTOR_HEIGHT = 54;
@@ -26,6 +28,7 @@ export function buildGeometryScene({
   vectorKind = 'vector',
   decomposition = null,
   sequence = null,
+  membrane = false,
 }) {
   const safeItems = items ?? [];
   const cards = safeItems
@@ -37,6 +40,26 @@ export function buildGeometryScene({
         : null;
     })
     .filter(Boolean);
+  const cardsById = new Map(cards.map(card => [card.id, card]));
+  const edges = (connections ?? [])
+    .map((connection) => {
+      const source = cardsById.get(connection.sourceId);
+      const target = cardsById.get(connection.targetId);
+      if (!source || !target) return null;
+      if (membrane) {
+        return {
+          ...connection,
+          motive: source.kind === 'motive' || target.kind === 'motive',
+          geometry: routeConnection(source, target, cards),
+        };
+      }
+      return {
+        ...connection,
+        geometry: getConnectionPathGeometry(centeredCard(source), centeredCard(target)),
+      };
+    })
+    .filter(Boolean);
+
   const regions = safeItems
     .filter(({ kind }) => kind === vectorKind)
     .map((vectorItem) => {
@@ -44,7 +67,7 @@ export function buildGeometryScene({
         item.vector_item_id === vectorItem.id
       ));
       const memberRectangles = members
-        .map(({ id }) => getCardRect(id))
+        .map(({ id }) => cardsById.get(id))
         .filter(Boolean);
       const isEmpty = memberRectangles.length === 0;
       const rectangles = isEmpty
@@ -65,25 +88,11 @@ export function buildGeometryScene({
         allMemberIds: isEmpty
           ? [vectorItem.id]
           : [vectorItem.id, ...members.map(({ id }) => id)],
-        islands: attachVectorLabels(title, buildVectorRegion(rectangles)),
+        islands: membrane
+          ? attachVectorLabels(title, buildMembraneRegions(rectangles, edges), 1.5)
+          : attachVectorLabels(title, buildVectorRegion(rectangles)),
       };
     });
-
-  const edges = (connections ?? [])
-    .map((connection) => {
-      const source = getCardRect(connection.sourceId);
-      const target = getCardRect(connection.targetId);
-      if (!source || !target) return null;
-
-      return {
-        ...connection,
-        geometry: getConnectionPathGeometry(
-          centeredCard(source),
-          centeredCard(target),
-        ),
-      };
-    })
-    .filter(Boolean);
 
   let decompositionTree = null;
   if (decomposition) {
@@ -102,5 +111,5 @@ export function buildGeometryScene({
       })
     : null;
 
-  return { cards, regions, edges, decompositionTree, sequencePath };
+  return { cards, regions, edges, decompositionTree, sequencePath, membrane };
 }

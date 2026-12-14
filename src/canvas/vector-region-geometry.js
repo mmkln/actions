@@ -334,13 +334,13 @@ function labelOverlapsMembers(label, members) {
   ));
 }
 
-function labelForIsland(title, island, primary) {
-  const fontSize = primary ? 16 : 13;
-  const dotRadius = primary ? 4 : 3;
+function labelForIsland(title, island, primary, scale) {
+  const fontSize = (primary ? 16 : 13) * scale;
+  const dotRadius = (primary ? 4 : 3) * scale;
   const width = Math.max(72, title.length * fontSize * 0.57)
     + dotRadius * 2
     + 12;
-  const height = primary ? 34 : 28;
+  const height = (primary ? 34 : 28) * scale;
   const { bounds, polygon, members } = island;
 
   for (const position of [0.28, 0.5, 0.72]) {
@@ -388,6 +388,17 @@ function labelForIsland(title, island, primary) {
   };
 }
 
+export function createVectorIsland(members, polygon) {
+  return {
+    memberIds: members.map(({ id }) => id),
+    members,
+    polygon,
+    pathData: pathData(polygon),
+    bounds: polygonBounds(polygon),
+    area: polygonArea(polygon),
+  };
+}
+
 export function buildVectorRegion(members) {
   if (!members.length) return [];
   const islands = densityLoops(members)
@@ -397,24 +408,17 @@ export function buildVectorRegion(members) {
         pointInPolygon(center(member), polygon)
       ));
       if (!islandMembers.length) return null;
-      return {
-        memberIds: islandMembers.map(({ id }) => id),
-        members: islandMembers,
-        polygon,
-        pathData: pathData(polygon),
-        bounds: polygonBounds(polygon),
-        area: polygonArea(polygon),
-      };
+      return createVectorIsland(islandMembers, polygon);
     })
     .filter(Boolean)
     .sort((first, second) => second.area - first.area);
   return islands;
 }
 
-export function attachVectorLabels(title, islands) {
+export function attachVectorLabels(title, islands, scale = 1) {
   return islands.map((island, index) => ({
     ...island,
-    label: labelForIsland(title, island, index === 0),
+    label: labelForIsland(title, island, index === 0, scale),
   }));
 }
 

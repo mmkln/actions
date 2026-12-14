@@ -1,3 +1,7 @@
+import { drawMembrane } from './membrane/region-paint.js';
+import { drawFallback } from './membrane/fallback-renderer.js';
+import { nodeEmphasis } from './membrane/emphasis.js';
+
 function cssVariable(styles, name, fallback) {
   return styles.getPropertyValue(name).trim() || fallback;
 }
@@ -5,6 +9,10 @@ function cssVariable(styles, name, fallback) {
 export function readGeometryPalette(element) {
   const styles = getComputedStyle(element);
   return {
+    light: element.ownerDocument.documentElement.dataset.theme === 'light',
+    wire: cssVariable(styles, '--membrane-wire', '#a9d2ff'),
+    motiveWire: cssVariable(styles, '--membrane-motive-wire', '#98ebfa'),
+    activeWire: cssVariable(styles, '--membrane-active-wire', '#58ffeb'),
     accent: cssVariable(styles, '--accent', '#8661c7'),
     vectorAccent: cssVariable(styles, '--vector-color', '#8fb9f5'),
     decompositionAccent: cssVariable(
@@ -47,6 +55,9 @@ export function readGeometryPalette(element) {
 
 function renderableScene(scene, createPath) {
   return {
+    membrane: scene?.membrane,
+    lenses: (scene?.cards ?? []).filter(card => card.appearance?.material)
+      .sort((a, b) => a.zIndex - b.zIndex),
     edges: scene?.edges ?? [],
     decompositionTree: scene?.decompositionTree ?? null,
     sequencePath: scene?.sequencePath ?? null,
@@ -148,8 +159,8 @@ function drawArrow(context, geometry, size) {
   context.fill();
 }
 
-function drawConnections(context, edges, palette, scale) {
-  edges.forEach((edge) => {
+function drawConnections(context, scene, palette, scale, emphasis) {
+  scene.edges.forEach((edge) => {
     const {
       start,
       firstControl,
@@ -159,13 +170,15 @@ function drawConnections(context, edges, palette, scale) {
       lastControl,
       end,
     } = edge.geometry;
-    const opacity = edge.draft ? 0.9 : 0.46;
+    const level = Math.min(emphasis(edge.sourceId), emphasis(edge.targetId));
+    const active = edge.draft || level > .8;
+    const color = active ? palette.activeWire : edge.motive ? palette.motiveWire : palette.wire;
 
     context.save();
-    context.globalAlpha = opacity;
-    context.strokeStyle = palette.accent;
-    context.fillStyle = palette.accent;
-    context.lineWidth = (edge.draft ? 2.2 : 1.6) / scale;
+    context.globalAlpha = scene.membrane ? (active ? 1 : level + .25) : (edge.draft ? .9 : .46);
+    context.strokeStyle = scene.membrane ? color : palette.accent;
+    context.fillStyle = context.strokeStyle;
+    context.lineWidth = (edge.draft ? 2.2 : scene.membrane ? 1.48 : 1.6) / scale;
     context.lineCap = 'round';
     context.beginPath();
     context.moveTo(start.x, start.y);
@@ -186,7 +199,15 @@ function drawConnections(context, edges, palette, scale) {
       end.y,
     );
     context.stroke();
-    drawArrow(context, edge.geometry, 8 / scale);
+    if (scene.membrane) {
+      const radius = Math.max(1.8, Math.min(4, 5.7 * scale)) / scale;
+      for (const point of [start, end]) {
+        context.beginPath();
+        context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    if (!scene.membrane || active) drawArrow(context, edge.geometry, 8 / scale);
     context.restore();
   });
 }
@@ -205,7 +226,7 @@ function drawRegionFill(context, region, interaction, palette) {
   region.islands.forEach(({ renderPath }) => context.fill(renderPath));
 }
 
-function strokeWithLabelGap(context, island) {
+function strokeWithLabelGap(context, island, draw) {
   const labelPadding = 9;
   const clipPath = new Path2D();
   clipPath.rect(-1000000, -1000000, 2000000, 2000000);
@@ -217,11 +238,11 @@ function strokeWithLabelGap(context, island) {
   );
   context.save();
   context.clip(clipPath, 'evenodd');
-  context.stroke(island.renderPath);
+  draw();
   context.restore();
 }
 
-function drawRegionBorder(context, region, interaction, palette, scale) {
+function drawRegionBorder(context, region, interaction, palette, scale, membrane) {
   const highlighted = (
     interaction.activeVectorId === region.vectorItemId
     || interaction.dropTargetVectorId === region.vectorItemId
@@ -230,7 +251,10 @@ function drawRegionBorder(context, region, interaction, palette, scale) {
     ? palette.vectorAccent
     : palette.regionStroke;
   context.lineWidth = (highlighted ? 1.9 : 1.2) / scale;
-  region.islands.forEach((island) => strokeWithLabelGap(context, island));
+  region.islands.forEach((island) => strokeWithLabelGap(context, island, () => {
+    if (membrane) drawMembrane(context, island, palette.light, scale, highlighted);
+    else context.stroke(island.renderPath);
+  }));
 }
 
 function drawRegionLabels(context, region, palette) {
@@ -253,6 +277,7 @@ function drawRegionLabels(context, region, palette) {
 
 export function createGeometryCanvasRenderer({
   canvas,
+  glass = null,
   getPalette = () => readGeometryPalette(canvas),
   createPath = (pathData) => new Path2D(pathData),
 }) {
@@ -293,11 +318,15 @@ export function createGeometryCanvasRenderer({
       scale,
     );
     drawSequencePath(context, scene.sequencePath, palette, scale);
-    drawConnections(context, scene.edges, palette, scale);
+    const emphasis = nodeEmphasis(scene.edges, interaction.activeIds);
+    drawConnections(context, scene, palette, scale, emphasis);
     scene.regions.forEach((region) => {
-      drawRegionBorder(context, region, interaction, palette, scale);
+      drawRegionBorder(context, region, interaction, palette, scale, scene.membrane);
     });
     scene.regions.forEach((region) => drawRegionLabels(context, region, palette));
+    if (scene.membrane && !glass?.draw(scene.lenses, camera, palette.light, emphasis)) {
+      drawFallback(context, scene.lenses, palette.light, emphasis);
+    }
   }
 
   function resize(width, height, dpr = globalThis.devicePixelRatio || 1) {
@@ -308,6 +337,7 @@ export function createGeometryCanvasRenderer({
     canvas.height = Math.round(cssHeight * pixelRatio);
     canvas.style.width = `${cssWidth}px`;
     canvas.style.height = `${cssHeight}px`;
+    glass?.resize(cssWidth, cssHeight, pixelRatio);
     render();
   }
 

@@ -1,4 +1,45 @@
 .vector-navigator [hidden] { display: none !important; }
+.vector-shortcuts { display: none; }
+@media (min-width: 760px) {
+  .is-membrane .vector-shortcuts {
+    position: fixed;
+    top: max(24px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    max-width: calc(100vw - 396px);
+    padding: 4px;
+    gap: 2px;
+    border: 1px solid var(--composer-border);
+    background: var(--composer-surface);
+    box-shadow: var(--shadow-control);
+    border-radius: 22px;
+    backdrop-filter: blur(20px);
+  }
+  .vector-navigator .vector-shortcuts button {
+    height: 34px;
+    min-width: 0;
+    max-width: 158px;
+    padding-inline: 14px;
+    border: 0;
+    border-radius: 17px;
+    color: var(--text-secondary);
+    background: none;
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vector-shortcuts button:first-child { flex: none; display: grid; place-items: center; padding-inline: 10px; }
+  .vector-shortcuts .icon { width: 17px; height: 17px; }
+  .vector-shortcuts button:hover,
+  .vector-shortcuts button[aria-current="true"] {
+    background: color-mix(in srgb, var(--membrane-hypothesis) 18%, transparent);
+    color: var(--membrane-ink);
+  }
+}
 .vector-navigator button, .vector-navigator input { font: inherit; }
 .vector-navigator button { cursor: pointer; }
 .vector-navigator button:disabled { opacity: .4; cursor: default; }

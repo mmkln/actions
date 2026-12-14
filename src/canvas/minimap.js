@@ -40,6 +40,11 @@ function readPalette(canvas) {
       'rgba(174, 206, 252, 0.92)',
     ),
     card: {
+      coral: cssVariable(styles, '--membrane-action', '#ff7658'),
+      teal: cssVariable(styles, '--membrane-motive', '#23c9b0'),
+      blue: cssVariable(styles, '--membrane-hypothesis', '#469aff'),
+      question: cssVariable(styles, '--membrane-question', '#ffca66'),
+      motive: '#23c9b0',
       action: cssVariable(styles, '--action-card-paper-light', '#3b82f6'),
       thought: cssVariable(styles, '--thought-card-paper', '#fff7d6'),
       achievement: cssVariable(styles, '--achievement-card-paper-light', '#eef7e4'),
@@ -127,9 +132,23 @@ function drawCards(context, scene, projection, palette) {
     const width = Math.max(MIN_CARD_WIDTH, card.width * projection.scale);
     const height = Math.max(MIN_CARD_HEIGHT, card.height * projection.scale);
     const radius = Math.min(2.5, width / 3, height / 3);
-    context.fillStyle = palette.card[card.kind] ?? palette.cardFallback;
+    const shape = card.appearance?.shape;
+    context.fillStyle = palette.card[shape === 'text' ? 'question' : card.appearance?.material ?? card.kind] ?? palette.cardFallback;
     context.beginPath();
-    context.roundRect(point.x, point.y, width, height, radius);
+    if (shape === 'text' || shape === 'ellipse') {
+      const rx = shape === 'text' ? 1.65 : width / 2;
+      const ry = shape === 'text' ? 1.65 : height / 2;
+      context.ellipse(point.x + width / 2, point.y + height / 2, rx, ry, 0, 0, Math.PI * 2);
+    } else if (card.pathData) {
+      context.save();
+      context.translate(point.x, point.y);
+      context.scale(width / card.width, height / card.height);
+      context.fill(new Path2D(card.pathData));
+      context.restore();
+      return;
+    } else {
+      context.roundRect(point.x, point.y, width, height, radius);
+    }
     context.fill();
   });
 }

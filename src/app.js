@@ -20,6 +20,8 @@ import {
 } from './canvas/geometry-canvas-renderer.js';
 import { createGeometryIndex } from './canvas/geometry-index.js';
 import { buildGeometryScene } from './canvas/geometry-scene.js';
+import { resolveNodeAppearance } from './canvas/membrane/appearance.js';
+import { createNodeMeasurements } from './canvas/membrane/measurements.js';
 import {
   DECOMPOSITION_CARD_CSS_VARIABLES,
   DECOMPOSITION_CARD_SIZE,
@@ -139,6 +141,9 @@ function shellView() {
     <main class="app-shell">
       <header class="topbar">
         <span class="topbar__brand" data-guest-brand hidden>Actions</span>
+        <button class="canvas-theme" data-canvas-theme type="button" hidden>
+          ${icon('sun')}${icon('moon')}
+        </button>
         <div class="topbar__actions" data-account-actions>
           <button class="account-trigger" type="button" aria-label="Account" aria-expanded="false" data-account-button disabled>
             <span class="account-avatar" data-account-avatar aria-hidden="true" hidden>M</span>
@@ -186,6 +191,7 @@ function shellView() {
         </header>
         <div class="board-viewport" data-canvas-viewport tabindex="0" aria-label="Canvas">
           <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
+          <canvas class="glass-canvas" data-glass-canvas aria-hidden="true" hidden></canvas>
           <div class="canvas-world" data-canvas-world>
             <div class="canvas-selection-marquee" data-canvas-selection-marquee aria-hidden="true" hidden></div>
             <div class="canvas__items" data-canvas-items></div>
@@ -297,6 +303,7 @@ export function mountApp(root, {
   authSession,
   themeController,
   createBoard = createBoardWorkspace,
+  createGlassRenderer = null,
 }) {
   Object.entries({
     ...CANVAS_CARD_CSS_VARIABLES,
@@ -330,6 +337,8 @@ export function mountApp(root, {
     canvasViewport: root.querySelector('[data-canvas-viewport]'),
     canvasWorld: root.querySelector('[data-canvas-world]'),
     geometryCanvas: root.querySelector('[data-geometry-canvas]'),
+    glassCanvas: root.querySelector('[data-glass-canvas]'),
+    canvasTheme: root.querySelector('[data-canvas-theme]'),
     canvasSelectionMarquee: root.querySelector('[data-canvas-selection-marquee]'),
     canvasItems: root.querySelector('[data-canvas-items]'),
     navigationHud: root.querySelector('[data-navigation-hud]'),
@@ -431,6 +440,7 @@ export function mountApp(root, {
       itemById(id)?.kind === CARD_TYPES.VECTOR ? geometryIndex.getVectorGeometry(id) : null
     ),
     camera: {
+      fitAll: () => fitCanvasContent(),
       read: () => viewportController.getCamera(),
       fitBounds: (bounds) => viewportController.fitBounds(bounds, { padding: 96, persist: true }),
       restore: (camera) => viewportController.reset(camera, { persist: true }),
@@ -438,6 +448,10 @@ export function mountApp(root, {
   });
 
   const cardElements = new Map();
+  const measurements = createGlassRenderer
+    ? createNodeMeasurements(elements.canvasItems, () => renderScheduler.request({ rebuildGeometry: true }))
+    : null;
+  const useMembrane = () => Boolean(measurements && state.workspaceView.mode === WORKSPACE_VIEW_MODES.BOARD);
   const upstreamBoard = mountUpstreamBoard(elements.upstreamBoard, {
     onMove: moveUpstreamAction,
   });
@@ -774,6 +788,8 @@ export function mountApp(root, {
   }
 
   function presentationCardGeometry(item) {
+    const shape = measurements?.get(item.id);
+    if (shape) return shape;
     if (canvasPresentation?.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION) {
       return item.id === canvasPresentation.rootId
         ? DECOMPOSITION_CARD_SIZE.root
@@ -793,16 +809,8 @@ export function mountApp(root, {
   function getCanvasSelectionCards() {
     return (canvasPresentation?.items ?? state.canvas?.items ?? [])
       .filter(({ kind }) => kind !== CARD_TYPES.VECTOR)
-      .map((item) => {
-        const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-        const geometry = presentationCardGeometry(item);
-        return {
-          id: item.id,
-          ...presentationPosition(item),
-          width: card?.offsetWidth || geometry.width,
-          height: card?.offsetHeight || geometry.height,
-        };
-      });
+      .map(item => getCardRect(item.id))
+      .filter(Boolean);
   }
 
   function renderCanvasSelectionMarquee(rectangle) {
@@ -832,6 +840,7 @@ export function mountApp(root, {
     );
 
     const count = state.canvasSelection.selectedIds.size;
+    syncNodeEmphasis();
     root.classList.toggle('is-canvas-selection-active', count > 0);
     root.classList.toggle('is-canvas-multiselection-active', count > 1);
     elements.canvasSelectionToolbar.hidden = count === 0;
@@ -851,19 +860,7 @@ export function mountApp(root, {
   }
 
   function canvasContentBounds() {
-    const items = (canvasPresentation?.items ?? state.canvas?.items ?? []).filter(
-      ({ kind }) => kind !== CARD_TYPES.VECTOR,
-    );
-
-    const boxes = items.map((item) => {
-      const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = presentationCardGeometry(item);
-      return {
-        ...presentationPosition(item),
-        width: card?.offsetWidth || geometry.width,
-        height: card?.offsetHeight || geometry.height,
-      };
-    });
+    const boxes = getCanvasSelectionCards();
     if (canvasPresentation?.addStep) {
       boxes.push(canvasPresentation.addStep);
     }
@@ -955,9 +952,13 @@ export function mountApp(root, {
   function getCardRect(itemId) {
     const item = itemById(itemId);
     if (!item || item.kind === CARD_TYPES.VECTOR) return null;
-    const card = cardElements.get(itemId)?.querySelector('.canvas-card');
-    const geometry = presentationCardGeometry(item);
     const position = presentationPosition(item);
+    const element = cardElements.get(itemId);
+    const geometry = presentationCardGeometry(item);
+    if (geometry.appearance) {
+      return { id: itemId, ...position, ...geometry, zIndex: Number(element?.style.zIndex || 2) };
+    }
+    const card = element?.querySelector('.canvas-card');
     return {
       id: item.id,
       x: position.x,
@@ -970,6 +971,8 @@ export function mountApp(root, {
   const geometryIndex = createGeometryIndex();
   const geometryRenderer = createGeometryCanvasRenderer({
     canvas: elements.geometryCanvas,
+    glass: createGlassRenderer?.(elements.glassCanvas, () =>
+      renderScheduler.request({ repaintGeometry: true })),
     getPalette: () => readGeometryPalette(elements.canvas),
   });
   const canvasMinimap = createCanvasMinimap({
@@ -990,6 +993,15 @@ export function mountApp(root, {
     renderScheduler.request({ repaintGeometry: true });
   }
 
+  let hoveredId = null;
+  function syncNodeEmphasis() {
+    if (!useMembrane()) return;
+    const activeIds = new Set(state.canvasSelection.selectedIds);
+    if (hoveredId) activeIds.add(hoveredId);
+    if (state.connectionEditor) activeIds.add(state.connectionEditor.sourceId);
+    setGeometryInteraction({ activeIds });
+  }
+
   function renderableConnections() {
     const mountedItemIds = new Set((state.canvas?.items ?? []).map(({ id }) => id));
     return buildRenderableConnections(
@@ -1007,6 +1019,7 @@ export function mountApp(root, {
       renderableConnections(),
     );
     const scene = buildGeometryScene({
+      membrane: useMembrane(),
       items: presentation.items,
       connections,
       getCardRect,
@@ -1052,7 +1065,7 @@ export function mountApp(root, {
     viewport: elements.canvasViewport,
     world: elements.canvasWorld,
     onRender(camera) {
-      syncCanvasGrid(elements.canvasViewport, camera);
+      syncCanvasGrid(elements.canvasViewport, camera, window.devicePixelRatio, useMembrane() ? 30 : undefined);
       geometryRenderer.setCamera(camera);
       const bounds = elements.canvasViewport.getBoundingClientRect();
       canvasMinimap.setView({
@@ -1071,6 +1084,7 @@ export function mountApp(root, {
 
   function resizeGeometryCanvas() {
     const bounds = elements.canvasViewport.getBoundingClientRect();
+    canvasMinimap.setView({ viewport: { width: bounds.width, height: bounds.height } });
     geometryRenderer.resize(
       bounds.width,
       bounds.height,
@@ -1081,7 +1095,12 @@ export function mountApp(root, {
   const geometryResizeObserver = new ResizeObserver(resizeGeometryCanvas);
   geometryResizeObserver.observe(elements.canvasViewport);
   resizeGeometryCanvas();
-  themeController.subscribe(() => {
+  elements.canvasTheme.addEventListener('click', () => {
+    themeController.setMode(themeController.getSnapshot().resolvedTheme === 'light' ? 'dark' : 'light');
+  });
+  themeController.subscribe(({ resolvedTheme }) => {
+    elements.canvasTheme.setAttribute('aria-label', resolvedTheme === 'light'
+      ? 'Switch to dark theme' : 'Switch to light theme');
     renderScheduler.request({ repaintGeometry: true });
     canvasMinimap.render();
   });
@@ -1280,6 +1299,7 @@ export function mountApp(root, {
 
   function renderConnectionUi() {
     const editor = state.connectionEditor;
+    syncNodeEmphasis();
     root.classList.toggle('is-connection-editing', Boolean(editor));
 
     cardElements.forEach((position, itemId) => {
@@ -1380,29 +1400,24 @@ export function mountApp(root, {
 
   function planResourceInsertion(resource) {
     const bounds = elements.canvasViewport.getBoundingClientRect();
-    const candidateGeometry = canvasCardGeometry(resource.kind, resource.title, {
-      knowledgeKind: resource.knowledge_kind,
-      link: resource.link,
-    });
-    const obstacles = (state.canvas?.items ?? []).map((item) => {
-      const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-      const geometry = presentationCardGeometry(item);
-      return {
-        id: item.id,
-        x: item.x,
-        y: item.y,
-        width: card?.offsetWidth || geometry.width,
-        height: card?.offsetHeight || geometry.height,
-      };
-    });
-    const desired = viewportController.clientToWorld({
-      x: bounds.left + (bounds.width / 2) - (candidateGeometry.width / 2),
-      y: bounds.top + (bounds.height / 2) - (candidateGeometry.height / 2),
+    const appearance = useMembrane() && resolveNodeAppearance(resource.kind, resource.knowledge_kind);
+    const candidateGeometry = appearance
+      ? measurements.candidate(resource, appearance)
+      : canvasCardGeometry(resource.kind, resource.title, {
+          knowledgeKind: resource.knowledge_kind,
+          link: resource.link,
+        });
+    const obstacles = (state.canvas?.items ?? []).map(item =>
+      getCardRect(item.id) ?? { ...item, ...presentationCardGeometry(item) });
+    const center = viewportController.clientToWorld({
+      x: bounds.left + bounds.width / 2,
+      y: bounds.top + bounds.height / 2,
     });
     const insertion = planCanvasInsertion({
       candidate: {
         id: resourceKey(resource.kind, resource.resource_id),
-        ...desired,
+        x: center.x - candidateGeometry.width / 2,
+        y: center.y - candidateGeometry.height / 2,
         width: candidateGeometry.width,
         height: candidateGeometry.height,
       },
@@ -1421,6 +1436,10 @@ export function mountApp(root, {
   }
 
   function syncWorkspaceChrome(surface = currentWorkspaceSurface()) {
+    const membrane = Boolean(measurements && surface.showBoardTools);
+    root.classList.toggle('is-membrane', membrane);
+    elements.glassCanvas.hidden = !membrane;
+    elements.canvasTheme.hidden = !membrane;
     elements.canvas.hidden = !surface.showCanvas;
     elements.upstream.hidden = !surface.showUpstream;
     elements.navigationHud.hidden = !surface.showCanvas;
@@ -1545,12 +1564,12 @@ export function mountApp(root, {
   }
 
   function findCardDropTarget(item) {
-    const card = cardElements.get(item.id)?.querySelector('.canvas-card');
-    const geometry = presentationCardGeometry(item);
+    const rect = getCardRect(item.id);
+    if (!rect) return null;
     return geometryIndex.hitTestVector(
       {
-        x: item.x + (card?.offsetWidth || geometry.width) / 2,
-        y: item.y + (card?.offsetHeight || geometry.height) / 2,
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
       },
       { excludeVectorItemId: item.vector_item_id },
     );
@@ -2018,6 +2037,8 @@ export function mountApp(root, {
 
   function renderCanvas() {
     const authenticated = state.sessionStatus === 'authenticated';
+    measurements?.clear();
+    hoveredId = null;
     renderConnectionStatus();
     elements.canvasItems.replaceChildren();
     cardElements.clear();
@@ -2042,6 +2063,7 @@ export function mountApp(root, {
         workspaceViewUrl(window.location, state.workspaceView),
       );
       canvasPresentation = buildCanvasPresentation();
+      syncWorkspaceChrome();
     }
     const items = canvasPresentation.items;
     const decomposition = (
@@ -2106,7 +2128,9 @@ export function mountApp(root, {
             canOpen: canOpenAction,
           });
       } else {
+        const appearance = useMembrane() && resolveNodeAppearance(item.kind, resource.knowledge_kind);
         position.innerHTML = cardView({
+            appearance,
             type: item.kind,
             title: resource.title,
             knowledgeKind: resource.knowledge_kind,
@@ -2115,6 +2139,20 @@ export function mountApp(root, {
             canOpen: canOpenAction,
             controls: true,
           });
+        if (appearance) {
+          position.dataset.lens = appearance.shape;
+          measurements.add(item.id, position, appearance);
+        }
+        if (useMembrane()) {
+          const highlight = active => {
+            hoveredId = active ? item.id : null;
+            syncNodeEmphasis();
+          };
+          position.addEventListener('pointerenter', () => highlight(true));
+          position.addEventListener('pointerleave', () => highlight(false));
+          position.addEventListener('focusin', () => highlight(true));
+          position.addEventListener('focusout', () => highlight(false));
+        }
       }
       position.classList.toggle(
         'is-decomposition-root',
@@ -2151,6 +2189,7 @@ export function mountApp(root, {
       cardElements.set(item.id, position);
       elements.canvasItems.append(position);
     }
+    measurements?.sync();
     if (sequence && canvasPresentation.context) {
       const contextElement = document.createElement('button');
       contextElement.type = 'button';

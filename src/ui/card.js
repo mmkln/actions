@@ -6,6 +6,7 @@ import {
 } from './card-primitives.js';
 import { icon } from './icons.js';
 import { thoughtCardView } from './thought-card.js';
+import { membraneNodeView } from './membrane-node.js';
 
 function cardTitleView({
   tag = 'p',
@@ -135,6 +136,7 @@ export function cardView({
   loading = false,
   canOpen = false,
   controls = true,
+  appearance = null,
 }) {
   if (!isCardType(type)) {
     throw new TypeError(`Unsupported card type: ${type}`);
@@ -149,7 +151,9 @@ export function cardView({
     requirement: requirementArticleView,
     gap: gapArticleView,
   }[type] ?? regularArticleView;
-  const article = articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
+  const article = appearance
+    ? membraneNodeView({ type, title, appearance, loading, canOpen })
+    : articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
 
   return `${article}${controls ? cardControlsView() : ''}`;
 }

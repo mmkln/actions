@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildGeometryScene } from './geometry-scene.js';
+import { createGeometryIndex } from './geometry-index.js';
+import { resolveNodeAppearance } from './membrane/appearance.js';
+import { measureNode, getNodeAnchor } from './membrane/node-geometry.js';
+import { routeConnection } from './membrane/connection-routing.js';
+import { nodeEmphasis } from './membrane/emphasis.js';
+import { cardView } from '../ui/card.js';
+
+function lens(id, kind, x, y, knowledgeKind) {
+  const appearance = resolveNodeAppearance(kind, knowledgeKind);
+  return { id, kind, x, y, ...measureNode(appearance, 170, 90) };
+}
+
+test('motive is a resource; hypothesis and question are thought presentations', () => {
+  assert.equal(resolveNodeAppearance('motive').shape, 'ellipse');
+  assert.equal(resolveNodeAppearance('thought', 'motive'), null);
+  assert.equal(resolveNodeAppearance('thought', 'link'), null);
+  assert.equal(resolveNodeAppearance('task'), null);
+  assert.equal(resolveNodeAppearance('thought', 'question').shape, 'text');
+  assert.equal(resolveNodeAppearance('thought', 'hypothesis').shape, 'hexagon');
+  const view = cardView({
+    type: 'action', title: '<script> & "x"', canOpen: true,
+    appearance: resolveNodeAppearance('action'),
+  });
+  assert.doesNotMatch(view, /<script>/);
+  assert.match(view, /data-card-open/);
+  assert.match(view, /connection-button/);
+  assert.match(view, /canvas-card-remove/);
+});
+
+test('wire ports lie on the curved outline plus a small gap', () => {
+  const oval = lens('m', 'motive', 20, -40);
+  const a = getNodeAnchor(oval, 3, 4);
+  const dx = a.x - oval.x - oval.rx - 7 * .6;
+  const dy = a.y - oval.y - oval.ry - 7 * .8;
+  assert.ok(Math.abs(Math.hypot(dx / oval.rx, dy / oval.ry) - 1) < 1e-6);
+  for (const shape of [lens('a', 'action', 1, 0), lens('h', 'thought', 3, 0, 'hypothesis')]) {
+    const right = getNodeAnchor(shape, 1, 0);
+    assert.ok(Math.abs(right.x - shape.x - shape.width - 7) < .1);
+    assert.equal(right.y, shape.ry);
+    assert.ok(shape.pathData.endsWith('Z'));
+  }
+});
+
+test('a wire bows around a third card and uses the existing cubic format', () => {
+  const start = lens('a', 'action', 0, 0);
+  const end = lens('h', 'thought', 980, 0, 'hypothesis');
+  const obstacle = lens('q', 'thought', 550, 28, 'question');
+  const curve = routeConnection(start, end, [start, end, obstacle]);
+  assert.equal(curve.blocked, false);
+  assert.ok(curve.midpoint.y < obstacle.y || curve.midpoint.y > obstacle.y + obstacle.height);
+  assert.ok(curve.start.x > start.width);
+  assert.ok(curve.end.x < end.x);
+});
+
+test('one vector can have distant islands; moving a member rebuilds wires and hit targets', () => {
+  const a = lens('a', 'action', 0, 0);
+  const m = lens('m', 'motive', 450, 0);
+  const far = lens('q', 'thought', 90000, -70000, 'question');
+  const nodes = [a, m, far];
+  const index = createGeometryIndex();
+  function rebuild() {
+    const scene = buildGeometryScene({
+      membrane: true,
+      items: [
+        { id: 'v', kind: 'vector' },
+        ...nodes.map(node => ({ ...node, vector_item_id: 'v' })),
+      ],
+      getCardRect: id => nodes.find(n => n.id === id),
+      getVectorTitle: () => 'Upwork',
+      connections: [{ id: 'wire', sourceId: a.id, targetId: m.id }],
+    });
+    index.setScene(scene);
+    return scene;
+  }
+  const first = rebuild();
+  assert.equal(first.regions[0].islands.length, 2);
+  assert.equal(index.hitTestVector({ x: far.x + 10, y: far.y + 10 }).vectorItemId, 'v');
+  assert.equal(index.hitTestVector({ x: 9000, y: -7000 }), null);
+  assert.equal(first.edges[0].motive, true);
+  const emphasis = nodeEmphasis(first.edges, new Set(['a']));
+  assert.ok(emphasis('a') > emphasis('m') && emphasis('m') > emphasis('q'));
+  m.x += 1200;
+  const moved = rebuild();
+  assert.equal(moved.regions[0].islands.length, 3);
+  assert.ok(moved.edges[0].geometry.end.x > first.edges[0].geometry.end.x + 1100);
+  assert.equal(index.hitTestVector({ x: 550, y: 80 }), null);
+  assert.deepEqual(index.hitTestVector({ x: m.x + 80, y: 80 }).islandMemberIds, ['m']);
+});

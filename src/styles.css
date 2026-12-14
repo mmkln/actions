@@ -76,6 +76,8 @@
   --thought-quote-accent: #826b58;
   --thought-link-accent: #4d70a5;
   --thought-result-accent: #7f926b;
+  --thought-conclusion-accent: #8062b0;
+  --thought-decision-accent: #258568;
   --thought-card-radius: 16px;
   --thought-card-shadow: 0 2px 6px rgba(60, 45, 50, 0.05);
   --thought-card-shadow-hover: 0 3px 10px rgba(60, 45, 50, 0.09);
@@ -278,6 +280,8 @@
   --thought-quote-accent: #c9b8a5;
   --thought-link-accent: #96bfc2;
   --thought-result-accent: #a1b58a;
+  --thought-conclusion-accent: #bf9aff;
+  --thought-decision-accent: #61d9a7;
   --thought-card-radius: 16px;
   --thought-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   --thought-card-shadow-hover: 0 3px 10px rgba(0, 0, 0, 0.22);
@@ -1644,6 +1648,14 @@ button.sequence-card__status:focus-visible {
 
 :is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="research_result"] {
   --thought-card-accent: var(--thought-result-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="conclusion"] {
+  --thought-card-accent: var(--thought-conclusion-accent);
+}
+
+:is(.canvas-card-position[data-card-type="thought"], .canvas-card--thought)[data-knowledge-kind="decision"] {
+  --thought-card-accent: var(--thought-decision-accent);
 }
 
 .canvas-card-position[data-card-type="achievement"] {

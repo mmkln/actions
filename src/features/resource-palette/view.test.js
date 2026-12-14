@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
+import { icon } from '../../ui/icons.js';
 
 import { createResourcePaletteView } from './view.js';
 import { RESOURCE_PALETTE_SCREENS } from './state.js';
@@ -172,6 +173,25 @@ function setupView(t) {
   });
   return { browser, host, view, calls };
 }
+
+test('search distinguishes thought subtypes and preserves unknown source details', (t) => {
+  const { host, view } = setupView(t);
+  const kinds = ['conclusion', 'decision', 'future_kind'];
+  view.render(renderModel({
+    results: kinds.map(kind => ({
+      kind: 'thought', resource_id: kind, title: 'Same title', knowledge_kind: kind, detail: kind,
+    })),
+  }));
+  for (const [kind, label] of [['conclusion', 'Conclusion'], ['decision', 'Decision']]) {
+    const option = host.querySelector(`[data-resource-command-key="thought:${kind}"]`);
+    assert.equal(option.querySelector('small').textContent, label);
+    assert.equal(option.getAttribute('aria-description'), label);
+    const expected = document.createElement('span');
+    expected.innerHTML = icon(kind);
+    assert.equal(option.querySelector('.resource-search-popover__result-icon').innerHTML, expected.innerHTML);
+  }
+  assert.equal(host.querySelector('[data-resource-command-key="thought:future_kind"] small').textContent, 'future_kind');
+});
 
 test('one persistent bottom input is shared by search and type selection', (t) => {
   const { host, view } = setupView(t);

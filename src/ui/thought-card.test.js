@@ -54,9 +54,9 @@ for (const kind of THOUGHT_KINDS) {
   });
 }
 
-test('all eight subtypes have distinct icons', (t) => {
+test('all thought subtypes have distinct icons', (t) => {
   const icons = THOUGHT_KINDS.map((kind) => render(t, kind).article.querySelector('svg').innerHTML);
-  assert.equal(new Set(icons).size, 8);
+  assert.equal(new Set(icons).size, THOUGHT_KINDS.length);
 });
 
 test('untrusted content and subtype names cannot inject markup or style', (t) => {

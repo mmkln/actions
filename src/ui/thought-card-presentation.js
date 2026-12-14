@@ -33,6 +33,8 @@ const variants = Object.freeze({
   quote: { label: 'Quote', icon: 'quote', fontFamily: SERIF, fontStyle: 'italic' },
   link: { label: 'Link', icon: 'link', contentInset: 18 },
   research_result: { label: 'Research result', icon: 'chart', fontWeight: 600, contentInset: 18, markerHeight: 2, markerGap: 8 },
+  conclusion: { label: 'Conclusion', icon: 'conclusion', fontWeight: 600 },
+  decision: { label: 'Decision', icon: 'decision', fontWeight: 600 },
 });
 
 export function thoughtCardPresentation(value) {

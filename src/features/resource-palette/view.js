@@ -4,7 +4,9 @@ import {
   SEARCHABLE_CARD_TYPES,
 } from '../../domain/card-types.js';
 import { RESOURCE_SEARCH_FILTERS } from '../../domain/resource-search-filters.js';
+import { isThoughtKind } from '../../domain/thought-kinds.js';
 import { icon } from '../../ui/icons.js';
+import { thoughtCardPresentation } from '../../ui/thought-card-presentation.js';
 import { findSpatialNeighbor } from '../../ui/spatial-focus.js';
 import { CHOOSE_RESOURCE_TYPE_COMMAND_KEY } from './commands.js';
 import { RESOURCE_PALETTE_SCREENS } from './state.js';
@@ -280,15 +282,19 @@ export function createResourcePaletteView(host, handlers) {
         button.disabled = added || model.busy;
         button.setAttribute('aria-busy', String(pending));
 
+        const thought = kind === 'thought' && isThoughtKind(resource.knowledge_kind)
+          ? thoughtCardPresentation(resource.knowledge_kind)
+          : null;
+        if (thought) button.setAttribute('aria-description', thought.label);
         const resourceIcon = document.createElement('span');
         resourceIcon.className = `resource-search-popover__result-icon is-${resource.kind}`;
-        resourceIcon.innerHTML = icon(config.icon);
+        resourceIcon.innerHTML = icon(thought?.icon ?? config.icon);
         const copy = document.createElement('span');
         copy.className = 'resource-search-popover__result-copy';
         const title = document.createElement('strong');
         title.textContent = resource.title;
         const meta = document.createElement('small');
-        meta.textContent = resource.detail;
+        meta.textContent = thought?.label ?? resource.detail;
         copy.append(title, meta);
         const action = document.createElement('span');
         action.className = 'resource-search-popover__result-action';

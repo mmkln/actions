@@ -171,7 +171,7 @@ for (const theme of ['light', 'dark']) {
     assert.equal(css(backdrop.querySelector('textarea')).fontSize, '20px');
     assert.equal(css(backdrop.querySelector('.resource-editor__save')).backgroundColor, '#7950a6');
     picker.querySelector('button').click();
-    assert.equal(picker.querySelectorAll('[role="option"]').length, 8);
+    assert.equal(picker.querySelectorAll('[role="option"]').length, THOUGHT_KINDS.length);
   });
 }
 

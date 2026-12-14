@@ -7,6 +7,8 @@ const paths = {
   quote: '<path d="M9 17H4v-5a5 5 0 0 1 5-5v3a2 2 0 0 0-2 2h2ZM21 17h-5v-5a5 5 0 0 1 5-5v3a2 2 0 0 0-2 2h2Z"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1"/>',
   chart: '<path d="M3 14h4v7H3ZM10 9h4v12h-4ZM17 3h4v18h-4Z"/>',
+  conclusion: '<path d="M4 5h16M4 10h16M4 15h7m2 2 3 3 5-6"/>',
+  decision: '<path d="m12 2 10 10-10 10L2 12Z"/><path d="m8 12 3 3 5-6"/>',
   action: '<path d="M7 17 17 7M10 7h7v7"/>',
   motive: '<path d="M12 20C7 16 3 13 3 8a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5-4 8-9 12Z"/>',
   overview: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',

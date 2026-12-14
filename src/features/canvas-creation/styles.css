@@ -33,6 +33,8 @@
 .canvas-creation :is([data-kind="hypothesis"], [data-kind="requirement"], [data-kind="vector"]) { --accent: var(--blue); }
 .canvas-creation [data-kind="motive"] { --accent: var(--teal); }
 .canvas-creation [data-kind="achievement"] { --accent: var(--green); }
+.canvas-creation [data-kind="conclusion"] { --accent: var(--thought-conclusion-accent); }
+.canvas-creation [data-kind="decision"] { --accent: var(--thought-decision-accent); }
 
 .canvas-creation button {
   display: flex;

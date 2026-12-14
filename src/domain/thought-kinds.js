@@ -7,6 +7,8 @@ export const THOUGHT_KINDS = Object.freeze([
   'quote',
   'link',
   'research_result',
+  'conclusion',
+  'decision',
 ]);
 
 const supportedKinds = new Set(THOUGHT_KINDS);

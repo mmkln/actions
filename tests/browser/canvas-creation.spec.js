@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { THOUGHT_KINDS } from '../../src/domain/thought-kinds.js';
 
 test.use({ viewport: { width: 1400, height: 900 } });
 const writes = page => page.evaluate(() => window.creationWrites);
@@ -99,7 +100,7 @@ test('light theme: keyboard submenu, back, multiline question and cancel', async
   await page.mouse.click(405, 380, { button: 'right' });
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(menu(page).getByRole('menuitem')).toHaveCount(8);
+  await expect(menu(page).getByRole('menuitem')).toHaveCount(THOUGHT_KINDS.length);
   await page.screenshot({ path: testInfo.outputPath('light.png') });
   await page.keyboard.press('ArrowLeft');
   await menu(page).getByText('Thought').click();
@@ -111,3 +112,23 @@ test('light theme: keyboard submenu, back, multiline question and cancel', async
   await page.keyboard.press('Escape');
   expect((await writes(page)).creates).toHaveLength(0);
 });
+
+for (const [kind, label] of [['conclusion', 'Conclusion'], ['decision', 'Decision']]) {
+  test(`context menu creates a ${kind} as a typed thought`, async ({ page }) => {
+    await open(page);
+    await page.mouse.click(405, 380, { button: 'right' });
+    await menu(page).getByText('Thought').click();
+    const option = menu(page).getByRole('menuitem', { name: label });
+    await option.hover();
+    await expect(page.locator('.creation-ghost')).toHaveAttribute('data-kind', kind);
+    const accent = await option.locator('svg').evaluate(el => getComputedStyle(el).color);
+    await option.click();
+    await draft(page).fill('Test ' + label);
+    await page.keyboard.press('Enter');
+    await expect(created(page)).toHaveAttribute('data-knowledge-kind', kind);
+    await expect(created(page).getByRole('img', { name: label })).toHaveCSS('color', accent);
+    const { creates, placements } = await writes(page);
+    expect(creates).toMatchObject([{ kind: 'thought', knowledgeKind: kind }]);
+    expect(placements).toMatchObject([{ kind: 'thought', vector_item_id: 'u' }]);
+  });
+}

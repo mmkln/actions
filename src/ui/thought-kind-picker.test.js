@@ -22,9 +22,9 @@ function mount(t, value = 'hypothesis') {
   return { browser, root, picker, trigger, options, changes, key };
 }
 
-test('picker reuses all eight card presentations and marks only the selected type', (t) => {
+test('picker reuses all card presentations and marks only the selected type', (t) => {
   const h = mount(t);
-  assert.equal(h.options.length, 8);
+  assert.equal(h.options.length, THOUGHT_KINDS.length);
   for (const [index, kind] of THOUGHT_KINDS.entries()) {
     const option = h.options[index];
     assert.equal(option.dataset.thoughtKind, kind);
@@ -53,15 +53,15 @@ test('keyboard navigation selects a draft; Escape closes only the picker and res
   h.key('Home');
   assert.equal(h.browser.document.activeElement, h.options[0]);
   h.key('End');
-  assert.equal(h.browser.document.activeElement, h.options[7]);
+  assert.equal(h.browser.document.activeElement, h.options.at(-1));
   h.key('Enter');
-  assert.deepEqual(h.changes, ['research_result']);
+  assert.deepEqual(h.changes, [THOUGHT_KINDS.at(-1)]);
   h.trigger.click();
   h.key('Escape');
   assert.equal(h.picker.isOpen(), false);
   assert.equal(escapedToParent, false);
   assert.equal(h.browser.document.activeElement, h.trigger);
-  assert.deepEqual(h.changes, ['research_result']);
+  assert.deepEqual(h.changes, [THOUGHT_KINDS.at(-1)]);
 });
 
 test('outside click and tab-away close without selecting; busy and destroyed pickers cannot reopen', (t) => {

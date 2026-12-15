@@ -16,28 +16,40 @@ function roundedPolygon(vertices, radius, rx, ry) {
   return commands.join(' ') + ` A${radius} ${radius} 0 0 1 ${edges[0][0].join(' ')} Z`;
 }
 
+function measureAutoSize({ shape }, width, height) {
+  if (shape === 'text') return { width, height: height + 12 };
+  if (shape === 'ellipse') {
+    return {
+      width: 2 * Math.ceil(Math.max(138, width * .59 + 11)),
+      height: 2 * Math.ceil(Math.max(77, height * .705 + 12)),
+    };
+  }
+  const ry = Math.ceil(Math.max(79, height / 2 + 29));
+  const rx = shape === 'capsule'
+    ? Math.max(152, width / 2 + ry * .62, ry + 30)
+    : Math.max(152, width / 2 + (shape === 'arrow' ? 57 : 36));
+  return { width: 2 * Math.ceil(rx), height: 2 * ry };
+}
+
 export function measureNode(appearance, width, height) {
+  return buildNodeGeometry(appearance, measureAutoSize(appearance, width, height));
+}
+
+export function buildNodeGeometry(appearance, { width, height }) {
   const { shape } = appearance;
-  const w = width / 2;
-  const h = height / 2;
-  let rx = w, ry = h + 6, radius = 0, pathData = null;
+  const rx = width / 2, ry = height / 2;
+  let radius = 0, pathData = null;
   const vertices = [];
   if (shape === 'ellipse') {
-    rx = Math.ceil(Math.max(138, w * 1.18 + 11));
-    ry = Math.ceil(Math.max(77, h * 1.41 + 12));
     pathData = `M0 ${ry}a${rx} ${ry} 0 1 1 ${rx * 2} 0a${rx} ${ry} 0 1 1 ${-rx * 2} 0Z`;
   } else if (shape === 'capsule') {
-    ry = Math.ceil(Math.max(79, h + 29));
-    rx = Math.ceil(Math.max(152, w + ry * .62, ry + 30));
     // Keep four distinct arc centres for the shader and wire hit tests.
-    radius = ry * .88;
+    radius = Math.min(rx, ry) * .88;
     const x = rx - radius, y = ry - radius;
     vertices.push([-x, -y], [x, -y], [x, y], [-x, y]);
     pathData = roundedPolygon(vertices, radius, rx, ry);
   } else if (shape !== 'text') {
     const arrow = shape === 'arrow';
-    rx = Math.ceil(Math.max(152, w + (arrow ? 57 : 36)));
-    ry = Math.ceil(Math.max(79, h + 29));
     radius = Math.min(47, ry * 0.49);
     const x = rx - radius, y = ry - radius;
     const left = -x + (arrow ? 0 : 30);
@@ -49,6 +61,22 @@ export function measureNode(appearance, width, height) {
     width: rx * 2, height: ry * 2, appearance, rx, ry, radius, pathData,
     vertices: new Float32Array(vertices.flat()),
   };
+}
+
+// A manual lens must fit its text inside the contour, not the bounding box.
+export function contentBounds({ appearance, width, height, radius }) {
+  switch (appearance.shape) {
+    case 'ellipse':
+      return { width: width * .74, height: height * .66 };
+    case 'capsule':
+      return { width: width - 2 * Math.ceil(radius * .37), height: height - 32 };
+    case 'hexagon':
+      return { width: width - 80, height: height - 36 };
+    case 'arrow':
+      return { width: width - 114, height: height - 36 };
+    default:
+      return { width, height: height - 12 };
+  }
 }
 
 function insideRoundedPolygon(node, x, y) {

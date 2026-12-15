@@ -5,6 +5,7 @@ import {
   selectionRectangle,
 } from './selection.js';
 import { isNavigationArrow, keyboardPanDirection, normalizeWheelInput } from './navigation-input.js';
+import { resizeCard } from './card-resize.js';
 
 const DRAG_THRESHOLD_PX = 6;
 const EDITABLE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"]';
@@ -41,6 +42,7 @@ export function createCanvasInteractionController({
   onItemClick = null,
   onContextRequest = null,
   links = null,
+  resize = null,
   onInteractionReset = null,
   getCamera = () => null,
   onPanBy,
@@ -188,7 +190,8 @@ export function createCanvasInteractionController({
   function handlePointerDown(event) {
     if (gesture || isBlocked()) return;
     const handle = links && closest(event.target, '[data-connection-handle]');
-    if (!handle && closest(event.target, EDITABLE_SELECTOR)) return;
+    const grip = resize && closest(event.target, '[data-resize-handle]');
+    if (!handle && !grip && closest(event.target, EDITABLE_SELECTOR)) return;
     finishCameraNavigation();
     if (event.button === 1 || event.button === 2 || (event.button === 0 && spacePressed)) {
       beginPan(event);
@@ -197,6 +200,12 @@ export function createCanvasInteractionController({
     if (event.button !== 0) return;
 
     const cardId = closest(event.target, '.canvas-card-position')?.dataset.itemId;
+    if (grip) {
+      if (!canSelect() || links?.active()) return;
+      const origin = resize.describe(cardId);
+      if (origin) startGesture(event, { type: 'resize', cardId, origin, dragging: false });
+      return;
+    }
     if (links?.active()) {
       startGesture(event, { type: 'link-target', cardId, dragging: false });
       return;
@@ -236,6 +245,32 @@ export function createCanvasInteractionController({
       event.clientX - current.startClient.x,
       event.clientY - current.startClient.y,
     ) >= DRAG_THRESHOLD_PX;
+  }
+
+  function resizeAt(current, event) {
+    const point = clientToWorld({ x: event.clientX, y: event.clientY });
+    return resizeCard(current.origin, {
+      x: point.x - current.startWorld.x,
+      y: point.y - current.startWorld.y,
+    }, current.origin.appearance);
+  }
+
+  function finishResize(current, event, cancelled) {
+    if (cancelled) {
+      resize.cancel(current.cardId);
+    } else if (current.dragging || passedThreshold(event, current)) {
+      const size = resizeAt(current, event);
+      onInteractionReset?.();
+      if (size.width === current.origin.width && size.height === current.origin.height) {
+        resize.cancel(current.cardId);
+      } else {
+        resize.commit(current.cardId, size);
+      }
+    } else {
+      // Capture retargets pointerup to the viewport, so a native dblclick on
+      // the button isn't reliable. Track clicks independently of card editing.
+      resize.click(current.cardId, event.timeStamp);
+    }
   }
 
   function moveItems(event) {
@@ -337,7 +372,10 @@ export function createCanvasInteractionController({
     if (gesture) {
       if (event.pointerId !== gesture.pointerId) return;
       if (isBlocked()) { cancelActiveGesture(); return; }
-      if (gesture.type === 'link' || gesture.type === 'link-target') {
+      if (gesture.type === 'resize') {
+        gesture.dragging ||= passedThreshold(event);
+        if (gesture.dragging) resize.preview(gesture.cardId, resizeAt(gesture, event));
+      } else if (gesture.type === 'link' || gesture.type === 'link-target') {
         gesture.dragging ||= passedThreshold(event);
         if (gesture.dragging) links.preview(gesture.type === 'link' ? linkHit(event) : null);
       } else if (gesture.type === 'items') moveItems(event);
@@ -393,7 +431,8 @@ export function createCanvasInteractionController({
       viewport.releasePointerCapture(current.pointerId);
     }
     if (cancelled) onInteractionReset?.();
-    if (current.type === 'link' || current.type === 'link-target') finishLink(current, event, cancelled);
+    if (current.type === 'resize') finishResize(current, event, cancelled);
+    else if (current.type === 'link' || current.type === 'link-target') finishLink(current, event, cancelled);
     else if (current.type === 'items') finishItems(current, event, cancelled);
     else if (current.type === 'pan') {
       viewport.classList.remove('is-panning');
@@ -444,7 +483,27 @@ export function createCanvasInteractionController({
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
       if (pressedArrowKeys.size) finishCameraNavigation();
     }
-    if (event.defaultPrevented || event.isComposing || isBlocked() || !canHandleKeyboard(event) || closest(event.target, EDITABLE_SELECTOR)) return false;
+    if (event.defaultPrevented || event.isComposing || isBlocked() || !canHandleKeyboard(event)) return false;
+    const grip = resize && closest(event.target, '[data-resize-handle]');
+    if (grip && !gesture && canSelect() && event.key !== 'Escape') {
+      if (event.ctrlKey || event.metaKey || event.altKey) return false;
+      const id = closest(event.target, '.canvas-card-position')?.dataset.itemId;
+      const origin = resize.describe(id);
+      if (!origin) return false;
+      if (isNavigationArrow(event.key)) {
+        const step = event.shiftKey ? 32 : 8;
+        const delta = {
+          x: event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
+          y: event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0,
+        };
+        resize.commit(id, resizeCard(origin, delta, origin.appearance));
+      } else if (event.key === 'Enter' || event.code === 'Space') {
+        if (!event.repeat) resize.commit(id, null);
+      } else return false;
+      event.preventDefault();
+      return true;
+    }
+    if (!(grip && event.key === 'Escape') && closest(event.target, EDITABLE_SELECTOR)) return false;
     if (pressedArrowKeys.size) keyboardAccelerated = event.shiftKey;
     if (isNavigationArrow(event.key)) {
       if (gesture || !hasNavigationFocus() || event.ctrlKey || event.metaKey || event.altKey) return false;

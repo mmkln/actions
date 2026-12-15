@@ -123,6 +123,13 @@ function regularArticleView({ type, title, config, loading }) {
 function cardControlsView() {
   return `
     ${connectionHandlesView()}
+    <button type="button" class="card-resize-handle" data-resize-handle
+      title="Drag to resize. Double-click to fit content."
+      aria-label="Resize card" aria-description="Use arrow keys to resize. Press Enter to reset.">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13L13 3M8 13L13 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
     <button class="canvas-card-remove" type="button" title="Remove from this Board" aria-label="Remove from this Board">
       ${icon('minus')}
     </button>

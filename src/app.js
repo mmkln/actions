@@ -22,6 +22,8 @@ import { createGeometryIndex } from './canvas/geometry-index.js';
 import { buildGeometryScene, EMPTY_VECTOR_GEOMETRY } from './canvas/geometry-scene.js';
 import { resolveNodeAppearance } from './canvas/membrane/appearance.js';
 import { createNodeMeasurements } from './canvas/membrane/measurements.js';
+import { manualSize, resizeCard } from './canvas/card-resize.js';
+import { sizeRectangularCard } from './ui/card-resize.js';
 import {
   DECOMPOSITION_CARD_CSS_VARIABLES,
   DECOMPOSITION_CARD_SIZE,
@@ -450,6 +452,7 @@ export function mountApp(root, {
   });
 
   const cardElements = new Map();
+  const pendingSizes = new Map();
   const measurements = createGlassRenderer
     ? createNodeMeasurements(elements.canvasItems, () => renderScheduler.request({ rebuildGeometry: true }))
     : null;
@@ -1052,6 +1055,9 @@ export function mountApp(root, {
       rebuildGeometry,
       repaintGeometry,
     }) {
+      // Apply the last pointer sample before reading contours for links and regions.
+      pendingSizes.forEach((size, id) => applyCardSize(id, size));
+      pendingSizes.clear();
       if (allItems) {
         (canvasPresentation?.items ?? state.canvas?.items ?? [])
           .forEach(({ id }) => renderItemPosition(id));
@@ -1540,17 +1546,18 @@ export function mountApp(root, {
     account.setSession({ status: state.sessionStatus, user: state.user });
   }
 
-  function registerCardClick(itemId, timestamp) {
+  function registerCardClick(itemId, timestamp, control = 'card') {
     const previous = previousCardClick;
     const isDoubleClick = Boolean(
       previous
       && previous.itemId === itemId
+      && previous.control === control
       && timestamp - previous.timestamp <= CARD_DOUBLE_CLICK_WINDOW_MS
     );
 
     previousCardClick = isDoubleClick
       ? null
-      : { itemId, timestamp };
+      : { itemId, timestamp, control };
     return isDoubleClick;
   }
 
@@ -1680,11 +1687,54 @@ export function mountApp(root, {
     if (resource && CARD_TYPE_CONFIG[item.kind]?.editable) openEditor(resource);
   }
 
+  function applyCardSize(id, size) {
+    const position = cardElements.get(id);
+    if (!position || isStructuredView()) return;
+    position.toggleAttribute('data-manual-size', Boolean(size));
+    if (position.dataset.lens) measurements.setSize(id, size);
+    else sizeRectangularCard(position, size);
+  }
+
+  function scheduleSize(id, size, dragging) {
+    cardElements.get(id)?.classList.toggle('is-resizing', dragging);
+    pendingSizes.set(id, size);
+    renderScheduler.request({ rebuildGeometry: true });
+  }
+
+  function commitSize(id, size) {
+    const item = itemById(id);
+    if (!item) return;
+    const width = size?.width ?? null;
+    const height = size?.height ?? null;
+    scheduleSize(id, size, false);
+    if ((item.width ?? null) === width && (item.height ?? null) === height) return;
+    Object.assign(item, { width, height });
+    layoutUpdates.enqueue({ itemId: id, x: item.x, y: item.y, width, height });
+  }
+
   interactionController = createCanvasInteractionController({
     viewport: elements.canvasViewport,
     clientToWorld: (point) => viewportController.clientToWorld(point),
     hitTestVectorHandle: (point) => geometryIndex.hitTestVectorHandle(point),
     links,
+    resize: {
+      describe(id) {
+        const selected = state.canvasSelection.selectedIds;
+        if (state.workspaceView.mode !== WORKSPACE_VIEW_MODES.BOARD
+          || selected.size !== 1 || !selected.has(id)) return null;
+        const rect = getCardRect(id);
+        return rect && { ...rect, ...pendingSizes.get(id) };
+      },
+      preview: (id, size) => scheduleSize(id, size, true),
+      cancel(id) {
+        const item = itemById(id);
+        if (item) scheduleSize(id, manualSize(item), false);
+      },
+      commit: commitSize,
+      click(id, timestamp) {
+        if (registerCardClick(id, timestamp, 'resize')) commitSize(id, null);
+      },
+    },
     isBlocked: canvasNavigationBlocked,
     canSelect: () => !isStructuredView() && !links.active() && !state.connectionSaving,
     canHandleKeyboard: () => (
@@ -2054,6 +2104,7 @@ export function mountApp(root, {
 
   function renderCanvas() {
     const authenticated = state.sessionStatus === 'authenticated';
+    pendingSizes.clear();
     measurements?.clear();
     hoveredId = null;
     renderConnectionStatus();
@@ -2128,6 +2179,7 @@ export function mountApp(root, {
       }
       position.dataset.itemId = item.id;
       position.style.zIndex = '2';
+      const appearance = useMembrane() && resolveNodeAppearance(item.kind, resource.knowledge_kind);
       if (sequence) {
         const step = canvasPresentation.stepById.get(item.id);
         position.innerHTML = sequenceCardView({
@@ -2145,7 +2197,6 @@ export function mountApp(root, {
             canOpen: canOpenAction,
           });
       } else {
-        const appearance = useMembrane() && resolveNodeAppearance(item.kind, resource.knowledge_kind);
         position.innerHTML = cardView({
             appearance,
             type: item.kind,
@@ -2200,6 +2251,10 @@ export function mountApp(root, {
       });
       cardElements.set(item.id, position);
       elements.canvasItems.append(position);
+      const size = manualSize(item);
+      if (size && !sequence && !decomposition) {
+        applyCardSize(item.id, resizeCard(size, { x: 0, y: 0 }, appearance));
+      }
     }
     measurements?.sync();
     if (sequence && canvasPresentation.context) {

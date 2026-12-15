@@ -28,6 +28,21 @@ test('serializes writes without blocking newer drag results', async () => {
   ]);
 });
 
+test('pending moves preserve size, resets and vector changes in either order', async () => {
+  const batches = [];
+  const queue = createLayoutUpdateQueue({ persist: async changes => batches.push(changes) });
+  queue.enqueue({ itemId: 'busy', x: 0, y: 0 });
+  queue.enqueue({ itemId: 'a', x: 0, y: 0, width: 450, height: 240 });
+  queue.enqueue({ itemId: 'a', x: 1, y: 2 });
+  queue.enqueue({ itemId: 'b', x: 3, y: 4, vectorItemId: 'vector' });
+  queue.enqueue({ itemId: 'b', x: 3, y: 4, width: null, height: null });
+  await queue.whenIdle();
+  assert.deepEqual(batches[1], [
+    { itemId: 'a', x: 1, y: 2, width: 450, height: 240 },
+    { itemId: 'b', x: 3, y: 4, vectorItemId: 'vector', width: null, height: null },
+  ]);
+});
+
 test('reports busy state around the complete queue', async () => {
   const busyStates = [];
   const queue = createLayoutUpdateQueue({

@@ -224,6 +224,43 @@ function createHarness(overrides = {}) {
   };
 }
 
+test('resize uses world deltas, rolls back pointercancel and commits only the final sample', () => {
+  const calls = [];
+  const h = createHarness({
+    clientToWorld: ({ x, y }) => ({ x: x / 2 - 100, y: y / 2 + 30 }),
+    resize: {
+      describe: () => ({ width: 320, height: 180 }),
+      preview: (...args) => calls.push(['preview', ...args]),
+      cancel: id => calls.push(['cancel', id]),
+      commit: (...args) => calls.push(['commit', ...args]),
+    },
+  });
+  const target = {
+    closest(selector) {
+      return selector === '[data-resize-handle]' ? this : cardTarget('card-1').closest(selector);
+    },
+  };
+  const start = () => h.viewport.emit('pointerdown', pointerEvent({ target, clientX: 20, clientY: 40 }));
+  start();
+  h.eventTarget.emit('pointermove', pointerEvent({ clientX: 22, clientY: 41 }));
+  h.eventTarget.emit('pointermove', pointerEvent({ clientX: 60, clientY: 20 }));
+  h.eventTarget.emit('pointercancel', pointerEvent());
+  h.eventTarget.emit('pointerup', pointerEvent());
+  assert.equal(h.viewport.hasPointerCapture(1), false);
+  start();
+  h.eventTarget.emit('pointermove', pointerEvent({ clientX: 80, clientY: 80 }));
+  h.eventTarget.emit('pointerup', pointerEvent({ clientX: 90, clientY: 96 }));
+  assert.deepEqual(calls, [
+    ['preview', 'card-1', { width: 340, height: 170 }],
+    ['cancel', 'card-1'],
+    ['preview', 'card-1', { width: 350, height: 200 }],
+    ['commit', 'card-1', { width: 355, height: 208 }],
+  ]);
+  assert.deepEqual(h.calls.drops, []);
+  assert.deepEqual(h.calls.clicks, []);
+  h.controller.destroy();
+});
+
 test('routes card dragging through one six-pixel interaction threshold', () => {
   const harness = createHarness();
   harness.viewport.emit('pointerdown', pointerEvent({

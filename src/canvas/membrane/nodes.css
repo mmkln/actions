@@ -157,3 +157,17 @@
 
 [data-lens]:not([data-lens="text"]) .canvas-card-remove { right: 10%; top: 0; }
 [data-lens="ellipse"] .canvas-card-remove { right: 13%; top: 4%; }
+
+.canvas-card-position[data-manual-size] .membrane-node .membrane-content {
+  box-sizing: border-box;
+  width: var(--content-width);
+  max-width: none;
+}
+.canvas-card-position[data-manual-size] .membrane-title {
+  -webkit-line-clamp: var(--visible-lines);
+}
+[data-manual-size] .membrane-domain {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

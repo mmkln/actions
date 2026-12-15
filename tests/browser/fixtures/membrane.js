@@ -1,5 +1,6 @@
 import '/src/styles.css';
 import '/src/ui/connection-controls.css';
+import '/src/ui/card-resize.css';
 import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
@@ -20,7 +21,11 @@ localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify(
 sessionStorage.setItem('actions:theme:v1', 'dark');
 
 const linking = params.has('links');
-const nodes = linking ? [
+const resizing = params.get('resize');
+const nodes = resizing ? [
+  [resizing, 100, 110, 'Якщо показати результат одразу, глядачі швидше зрозуміють, чим корисне відео, і частіше додивлятимуться його до кінця.'],
+  ['question', 1100, 170, 'З чого почати відео?'],
+] : linking ? [
   ['action', 50, 250, 'відео на ютуб'],
   ['action', 790, 20, 'Копірайтинг сторітелінг'],
   ['action', 790, 250, 'мій голос'],
@@ -57,7 +62,7 @@ const nodes = linking ? [
   ['motive', 1725, 957, 'До 4 днів'],
   ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
 ];
-const edges = linking ? [[0, 1], [0, 2]] : showcase
+const edges = resizing ? [[0, 1]] : linking ? [[0, 1], [0, 2]] : showcase
   ? [[0,1],[1,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6],[6,7],[7,8],[8,9],[9,10]]
   : [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
@@ -75,6 +80,7 @@ const connections = edges.map(([a, b], i) => ({
 }));
 
 const layoutWrites = [];
+if (resizing) Object.assign(items[0], JSON.parse(sessionStorage.getItem('saved-size') ?? '{}'));
 const writes = { creates: [], placements: [], layouts: layoutWrites };
 window.creationWrites = writes;
 window.linkWrites = [];
@@ -107,6 +113,12 @@ mountApp(document.querySelector('#app'), {
     }),
     updateLayout: async (payload) => {
       layoutWrites.push(payload);
+      if (resizing) {
+        const change = payload.changes[0];
+        if ('width' in change) {
+          sessionStorage.setItem('saved-size', JSON.stringify({ width: change.width, height: change.height }));
+        }
+      }
       return { revision: layoutWrites.length + 1 };
     },
   },

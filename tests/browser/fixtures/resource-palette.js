@@ -1,5 +1,6 @@
 import '/src/styles.css';
 import '/src/ui/connection-controls.css';
+import '/src/ui/card-resize.css';
 import '/src/features/resource-palette/resource-palette.css';
 import './resource-palette.css';
 import { createResourcePalette } from '/src/features/resource-palette/controller.js';

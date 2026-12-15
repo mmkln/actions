@@ -20,6 +20,9 @@ export function createActionsApi({ request }) {
             item_id: change.itemId,
             x: change.x,
             y: change.y,
+            ...(Object.hasOwn(change, 'width')
+              ? { width: change.width, height: change.height }
+              : {}),
             ...(Object.hasOwn(change, 'vectorItemId')
               ? { vector_item_id: change.vectorItemId }
               : {}),

@@ -68,6 +68,20 @@ test('maps frontend layout fields to the backend contract', async () => {
   });
 });
 
+test('layout distinguishes resize, reset and ordinary movement', async () => {
+  const api = createActionsApi({ request: (_, options) => JSON.parse(options.body) });
+  const { changes } = await api.updateLayout({ baseRevision: 7, changes: [
+    { itemId: 'a', x: 10, y: 25, width: 350, height: 220 },
+    { itemId: 'b', x: 0, y: 0, width: null, height: null },
+    { itemId: 'c', x: 0, y: 0 },
+  ] });
+  assert.deepEqual(changes, [
+    { item_id: 'a', x: 10, y: 25, width: 350, height: 220 },
+    { item_id: 'b', x: 0, y: 0, width: null, height: null },
+    { item_id: 'c', x: 0, y: 0 },
+  ]);
+});
+
 test('replaces one item’s connections with the backend revision contract', async () => {
   let requestUrl;
   let requestMethod;

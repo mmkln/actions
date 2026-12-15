@@ -50,7 +50,8 @@ export function createLayoutUpdateQueue({
     let added = false;
     for (const change of changes ?? []) {
       if (!validChange(change)) continue;
-      pendingByItem.set(change.itemId, { ...change });
+      // Moving, resizing and changing vector membership are partial updates.
+      pendingByItem.set(change.itemId, { ...pendingByItem.get(change.itemId), ...change });
       added = true;
     }
 

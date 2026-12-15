@@ -16,7 +16,6 @@ test('normalizes backend connection fields for the canvas engine', () => {
   assert.deepEqual(connection, {
     id: 'connection-id',
     sourceId: 'source-id',
-    origin: 'actions',
     targetId: 'target-id',
     kind: 'related',
     spacing: 'normal',

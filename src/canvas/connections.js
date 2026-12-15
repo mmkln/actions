@@ -14,7 +14,6 @@ export const ConnectionSpacing = Object.freeze({
 export function normalizeConnection(connection) {
   return Object.freeze({
     id: String(connection.id),
-    origin: connection.origin ?? 'actions',
     sourceId: String(connection.source_item_id ?? connection.sourceId),
     targetId: String(connection.target_item_id ?? connection.targetId),
     kind: connection.kind ?? ConnectionKind.RELATED,

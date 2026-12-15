@@ -15,49 +15,6 @@ async function start(page) {
   await expect(count(page)).toHaveText('2');
 }
 
-test('thought pairs use fresh thought versions while mixed links use canvas revisions', async ({ page }) => {
-  await page.goto(board + '&shared');
-  await start(page);
-  await expect(card(page, 1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(card(page, 2)).toHaveAttribute('aria-pressed', 'true');
-  await card(page, 3).click();
-  await card(page, 2).click();
-  await card(page, 1).click();
-  await expect(count(page)).toHaveText('1');
-  await expect(card(page, 3)).toHaveAttribute('aria-pressed', 'true');
-  expect(await writes(page)).toEqual([
-    { sourceItemId: 'item-0', targetItemId: 'item-3', connected: true, baseRevision: 1, sourceVersion: 9 },
-    { sourceItemId: 'item-0', targetItemId: 'item-2', connected: false, baseRevision: 1, sourceVersion: undefined },
-    { sourceItemId: 'item-0', targetItemId: 'item-1', connected: false, baseRevision: 2, sourceVersion: 10 },
-  ]);
-});
-
-for (const reject of [false, true]) {
-  test('drag to add a thought places once even when shared linking ' + (reject ? 'fails' : 'succeeds'), async ({ page }) => {
-    await page.goto(board + '&shared' + (reject ? '&rejectLinks' : ''));
-    await card(page, 0).hover();
-    await port(page).hover();
-    await page.mouse.down();
-    await page.mouse.move(650, 200, { steps: 4 });
-    await page.mouse.up();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowRight');
-    await page.locator('.creation-menu').getByText('Hypothesis').click();
-    await page.locator('.creation-editor textarea').fill('Нова гіпотеза');
-    await page.keyboard.press('Enter');
-    const added = page.locator('[data-item-id="new"]');
-    await expect(added).toBeVisible();
-    await expect.poll(() => writes(page)).toEqual([{
-      sourceItemId: 'item-0', targetItemId: 'new', connected: true, baseRevision: 3, sourceVersion: 9,
-    }]);
-    if (reject) await expect(page.locator('[data-canvas-action-message]')).toContainText('Card added. Links failed');
-    await card(page, 0).hover();
-    await port(page).click();
-    await expect(added).toHaveAttribute('aria-pressed', String(!reject));
-    expect(await page.evaluate(() => window.creationWrites.placements)).toHaveLength(1);
-  });
-}
-
 test('pin once, preview on hover and toggle multiple whole cards', async ({ page }, testInfo) => {
   await page.goto(board);
   await start(page);
@@ -78,7 +35,7 @@ test('pin once, preview on hover and toggle multiple whole cards', async ({ page
   await expect(bar(page)).toBeHidden();
   await expect(page.locator('[data-resource-palette-launcher]')).toBeVisible();
   await expect(page.locator('[data-canvas-minimap]')).toBeVisible();
-  expect((await writes(page)).at(-1)).toMatchObject({ targetItemId: 'item-1', connected: false });
+  expect((await writes(page)).at(-1).targetItemIds).toEqual(['item-2', 'item-3']);
   expect(await page.evaluate(() => window.layoutWrites)).toEqual([]);
 });
 
@@ -99,7 +56,7 @@ test('drag adds one link, ignores duplicates and Shift keeps the origin pinned',
   await expect(card(page, 3)).toHaveClass(/is-link-target/);
   await page.mouse.up();
   await expect(bar(page)).toBeHidden();
-  expect((await writes(page))[0]).toMatchObject({ targetItemId: 'item-3', connected: true });
+  expect((await writes(page))[0].targetItemIds).toEqual(['item-1', 'item-2', 'item-3']);
   await dragTo(page, card(page, 3));
   await page.keyboard.down('Shift');
   await page.mouse.up();
@@ -155,7 +112,7 @@ test('latest edit stays painted after Done while several writes are pending', as
   await page.evaluate(() => window.release());
   await expect(page.locator('[data-connection-saving]')).toHaveCount(0);
   expect((await writes(page)).at(-1)).toEqual({
-    sourceItemId: 'item-0', targetItemId: 'item-2', connected: false, baseRevision: 3,
+    sourceItemId: 'item-0', targetItemIds: ['item-3'], baseRevision: 2,
   });
   await expect.poll(middleWire).toBe(false);
 });

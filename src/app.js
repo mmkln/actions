@@ -1,7 +1,6 @@
 import { loadCanvasCamera, saveCanvasCamera } from './canvas/camera-store.js';
 import { buildRenderableConnections } from './canvas/connection-render-state.js';
 import { createConnectionUpdateQueue } from './canvas/connection-update-queue.js';
-import { applyThoughtConnection, projectThoughtConnections } from './canvas/thought-connections.js';
 import { shouldShowCanvasEmptyState } from './canvas/content-state.js';
 import {
   ConnectionKind,
@@ -662,7 +661,6 @@ export function mountApp(root, {
       renderResourceDeletion();
       renderCanvas();
       showCanvasActionToast('Deleted permanently');
-      if (resource.kind === CARD_TYPES.THOUGHT) void loadResources();
     } catch (error) {
       state.resourceDeletion = failResourceDeletion(
         state.resourceDeletion,
@@ -1217,48 +1215,26 @@ export function mountApp(root, {
     },
   });
 
-  function refreshThoughtConnections() {
-    state.connections = projectThoughtConnections(
-      state.connections, state.canvas?.items ?? [], itemResource,
-    );
-  }
-
   const connectionUpdates = createConnectionUpdateQueue({
-    async persist(update) {
+    async persist({ sourceItemId, targetItemIds }) {
       if (!state.canvas) return null;
-      const source = itemById(update.sourceItemId);
-      const target = itemById(update.targetItemId);
-      const thoughtPair = source?.kind === CARD_TYPES.THOUGHT && target?.kind === CARD_TYPES.THOUGHT;
-      return api.setConnection({
-        ...update,
+      return api.replaceConnections({
+        sourceItemId,
         baseRevision: state.canvas.revision,
-        ...(thoughtPair && { sourceVersion: itemResource(source).version }),
+        targetItemIds,
       });
     },
 
-    onCommit(result, { sourceItemId, targetItemId }) {
+    onCommit(result, { sourceItemId }) {
       if (!state.canvas || !result) return;
-      const source = itemById(sourceItemId);
-      const target = itemById(targetItemId);
-      if (!source || !target) return;
-      if (result.origin === 'flying-thoughts') {
-        state.resourceHydration = upsertHydratedResource(
-          state.resourceHydration,
-          applyThoughtConnection(itemResource(source), target.resource_id, result),
-        );
-      } else {
-        state.canvas.revision = result.revision;
-        state.connections = state.connections.filter(edge => !(
-          edge.sourceId === sourceItemId && edge.targetId === targetItemId
-          && edge.kind === ConnectionKind.RELATED
-        ));
-        if (result.connection) state.connections.push(normalizeConnection(result.connection));
-      }
-      refreshThoughtConnections();
-      if (!result.connection && result.origin === 'actions' && state.connections.some(edge =>
-        edge.sourceId === sourceItemId && edge.targetId === targetItemId && edge.origin === 'flying-thoughts'
-      )) showCanvasActionToast('Local link removed. The Flying Thoughts link is still visible.');
-      if (!links.renderState) rebuildConnectionLayer();
+      state.canvas.revision = result.revision;
+      state.connections = [
+        ...state.connections.filter((connection) => (
+          connection.sourceId !== sourceItemId
+          || connection.kind !== ConnectionKind.RELATED
+        )),
+        ...(result.connections ?? []).map(normalizeConnection),
+      ];
     },
 
     onBusyChange(busy) {
@@ -1268,19 +1244,16 @@ export function mountApp(root, {
       syncResourceControls();
     },
 
-    async onError(error, update) {
+    async onError(error) {
       if (error.status === 409) {
         await loadCanvas();
         showCanvasActionToast(
-          'Canvas or thought changed elsewhere. Refreshing connections. Please retry.',
+          'Canvas changed elsewhere. Connections were refreshed.',
         );
         return;
       }
 
-      const message = error.status === 503
-        ? 'Flying Thoughts is unavailable. Please retry the connection.'
-        : error.message || 'Couldn’t update connections.';
-      showCanvasActionToast(update.afterPlacement ? 'Card added. ' + message : message);
+      showCanvasActionToast(error.message || 'Couldn’t update connections.');
     },
   });
 
@@ -1883,13 +1856,6 @@ export function mountApp(root, {
         resource,
       );
       renderCanvas();
-      if (result.connect_separately) {
-        await connectionUpdates.enqueue({
-          sourceItemId: anchor.sourceItemId, targetItemId: result.item.id,
-          connected: true, afterPlacement: true,
-        });
-      }
-      if (resource.kind === CARD_TYPES.THOUGHT) void loadResources();
       return result.item;
     } finally {
       setCanvasSaving(false);
@@ -1979,7 +1945,6 @@ export function mountApp(root, {
       );
       elements.canvasActionToast.hidden = true;
       renderCanvas();
-      if (result.item.kind === CARD_TYPES.THOUGHT) void loadResources();
     } catch (error) {
       await loadCanvas();
       showCanvasActionToast(error.message || 'Couldn’t restore the card.');
@@ -2154,7 +2119,6 @@ export function mountApp(root, {
       return;
     }
 
-    refreshThoughtConnections();
     canvasPresentation = buildCanvasPresentation();
     if (
       isStructuredView()

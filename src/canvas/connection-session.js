@@ -36,7 +36,7 @@ export function createConnectionSession({
     }
     showPreview(null);
     pending = { sourceId, selectedTargetIds: new Set(selectedTargetIds), pending: true };
-    save({ sourceItemId: sourceId, targetItemId: targetId, connected: selectedTargetIds.has(targetId) });
+    save({ sourceItemId: sourceId, targetItemIds: [...selectedTargetIds] });
     onChange();
   }
 

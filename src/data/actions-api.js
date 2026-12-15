@@ -31,14 +31,12 @@ export function createActionsApi({ request }) {
       });
     },
 
-    setConnection({ sourceItemId, targetItemId, connected, baseRevision, sourceVersion }) {
+    replaceConnections({ sourceItemId, baseRevision, targetItemIds }) {
       return request(`/canvas/items/${sourceItemId}/connections/`, {
-        method: 'PATCH',
+        method: 'PUT',
         body: JSON.stringify({
           base_revision: baseRevision,
-          target_item_id: targetItemId,
-          connected,
-          source_version: sourceVersion,
+          target_item_ids: targetItemIds,
         }),
       });
     },

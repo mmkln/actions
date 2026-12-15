@@ -21,14 +21,8 @@ localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify(
 sessionStorage.setItem('actions:theme:v1', 'dark');
 
 const linking = params.has('links');
-const shared = params.has('shared');
 const resizing = params.get('resize');
-const nodes = shared ? [
-  ['question', 50, 250, 'З чого почати?'],
-  ['hypothesis', 790, 20, 'Перші секунди вирішують'],
-  ['action', 790, 250, 'мій голос'],
-  ['observation', 790, 480, 'Глядачі пропускають вступ'],
-] : resizing ? [
+const nodes = resizing ? [
   [resizing, 100, 110, 'Якщо показати результат одразу, глядачі швидше зрозуміють, чим корисне відео, і частіше додивлятимуться його до кінця.'],
   ['question', 1100, 170, 'З чого почати відео?'],
 ] : linking ? [
@@ -68,7 +62,7 @@ const nodes = shared ? [
   ['motive', 1725, 957, 'До 4 днів'],
   ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
 ];
-const edges = shared ? [[0, 2]] : resizing ? [[0, 1]] : linking ? [[0, 1], [0, 2]] : showcase
+const edges = resizing ? [[0, 1]] : linking ? [[0, 1], [0, 2]] : showcase
   ? [[0,1],[1,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6],[6,7],[7,8],[8,9],[9,10]]
   : [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
@@ -90,15 +84,10 @@ if (resizing) Object.assign(items[0], JSON.parse(sessionStorage.getItem('saved-s
 const writes = { creates: [], placements: [], layouts: layoutWrites };
 window.creationWrites = writes;
 window.linkWrites = [];
-const sharedTargets = new Set(['1', 'off-board']);
-let thoughtVersion = 9;
 mountApp(document.querySelector('#app'), {
   api: {
     addItem: async item => {
       writes.placements.push(item);
-      if (shared && item.kind === 'thought' && item.source_item_id) {
-        return { revision: 3, item: { ...item, id: 'new' }, connect_separately: true };
-      }
       if (location.search === '?retry' && writes.placements.length === 1) throw new Error('Try again');
       return {
         revision: 3, item: { ...item, id: 'new' },
@@ -107,25 +96,15 @@ mountApp(document.querySelector('#app'), {
         },
       };
     },
-    async setConnection({ sourceItemId, targetItemId, connected, baseRevision, sourceVersion }) {
-      window.linkWrites.push({ sourceItemId, targetItemId, connected, baseRevision, sourceVersion });
+    async replaceConnections({ sourceItemId, targetItemIds, baseRevision }) {
+      window.linkWrites.push({ sourceItemId, targetItemIds, baseRevision });
       await window.holdLinks;
       if (params.has('rejectLinks')) throw new Error('Links failed');
-      const remote = shared && sourceVersion != null;
-      if (remote) {
-        const target = targetItemId === 'new' ? 'created' : targetItemId.slice(5);
-        if (connected) sharedTargets.add(target);
-        else sharedTargets.delete(target);
-        thoughtVersion++;
-      }
       return {
-        revision: remote ? baseRevision : baseRevision + 1,
-        origin: remote ? 'flying-thoughts' : 'actions',
-        source_version: remote ? thoughtVersion : null,
-        connection: connected ? {
-          id: sourceItemId + '-' + targetItemId, source_item_id: sourceItemId,
-          target_item_id: targetItemId, kind: 'related', spacing: 'normal',
-        } : null,
+        revision: baseRevision + 1,
+        connections: targetItemIds.map(id => ({
+          id: sourceItemId + '-' + id, source_item_id: sourceItemId, target_item_id: id, kind: 'related',
+        })),
       };
     },
     getCanvas: async () => ({
@@ -152,17 +131,8 @@ mountApp(document.querySelector('#app'), {
     },
     resolve: async (references) => ({
       results: references.map((reference) => ({
-        ...reference,
-        title: reference.resource_id === 'created'
-          ? writes.creates.at(-1).title : nodes[reference.resource_id]?.[3] ?? reference.resource_id,
-        knowledge_kind: reference.kind === 'thought'
-          ? nodes[reference.resource_id]?.[0] ?? writes.creates.at(-1)?.knowledgeKind : null,
-        ...(shared && reference.resource_id === '0' && {
-          version: thoughtVersion,
-          connections: [...sharedTargets].map(id => ({
-            id: 'shared-' + id, target_id: id, kind: 'related', spacing: 'normal',
-          })),
-        }),
+        ...reference, title: nodes[reference.resource_id]?.[3] ?? reference.resource_id,
+        knowledge_kind: reference.kind === 'thought' ? nodes[reference.resource_id][0] : null,
         link: nodes[reference.resource_id]?.[4],
       })),
     }),

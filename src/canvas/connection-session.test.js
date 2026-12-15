@@ -34,10 +34,7 @@ test('linking only previews eligible cards, never creates a self-link or a dupli
   session.toggle('new');
   assert.equal(previews.at(-1), null);
   session.toggle('existing');
-  assert.deepEqual(writes, [
-    { sourceItemId: 'source', targetItemId: 'new', connected: true },
-    { sourceItemId: 'source', targetItemId: 'existing', connected: false },
-  ]);
+  assert.deepEqual(writes.at(-1), { sourceItemId: 'source', targetItemIds: ['new'] });
 });
 
 test('the limit still permits removing a target and adding another', () => {
@@ -48,7 +45,8 @@ test('the limit still permits removing a target and adding another', () => {
   assert.equal(writes.length, 0);
   session.toggle('0');
   session.toggle('extra');
-  assert.deepEqual(writes.at(-1), { sourceItemId: 'source', targetItemId: 'extra', connected: true });
+  assert.equal(writes.at(-1).targetItemIds.length, MAX_CONNECTIONS_PER_ITEM);
+  assert.ok(writes.at(-1).targetItemIds.includes('extra'));
 });
 
 test('closing a pinned session keeps the latest edges but drops the temporary port', () => {

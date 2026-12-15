@@ -82,7 +82,7 @@ test('layout distinguishes resize, reset and ordinary movement', async () => {
   ]);
 });
 
-test('patches one pair with separate canvas and thought revisions', async () => {
+test('replaces one item’s connections with the backend revision contract', async () => {
   let requestUrl;
   let requestMethod;
   let requestBody;
@@ -95,21 +95,17 @@ test('patches one pair with separate canvas and thought revisions', async () => 
     },
   });
 
-  await api.setConnection({
+  await api.replaceConnections({
     sourceItemId: 'source-id',
     baseRevision: 6,
-    sourceVersion: 11,
-    targetItemId: 'target-one',
-    connected: false,
+    targetItemIds: ['target-one', 'target-two'],
   });
 
   assert.equal(requestUrl, '/canvas/items/source-id/connections/');
-  assert.equal(requestMethod, 'PATCH');
+  assert.equal(requestMethod, 'PUT');
   assert.deepEqual(requestBody, {
     base_revision: 6,
-    source_version: 11,
-    target_item_id: 'target-one',
-    connected: false,
+    target_item_ids: ['target-one', 'target-two'],
   });
 });
 

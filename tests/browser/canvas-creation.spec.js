@@ -119,22 +119,46 @@ test('light theme: keyboard submenu, back, multiline question and cancel', async
   expect((await writes(page)).creates).toHaveLength(0);
 });
 
-for (const [kind, label] of [['conclusion', 'Conclusion'], ['decision', 'Decision']]) {
-  test(`context menu creates a ${kind} as a typed thought`, async ({ page }) => {
+for (const [kind, label, layout] of [
+  ['conclusion', 'Conclusion', 'structured'], ['decision', 'Decision', 'structured'],
+  ['quote', 'Quote', 'source'], ['observation', 'Observation', 'free'],
+]) {
+  test(`context menu creates a typed thought: ${kind}`, async ({ page }) => {
     await open(page);
     await page.mouse.click(405, 380, { button: 'right' });
     await menu(page).getByText('Thought').click();
     const option = menu(page).getByRole('menuitem', { name: label });
     await option.hover();
     await expect(page.locator('.creation-ghost')).toHaveAttribute('data-kind', kind);
+    await expect(page.locator('.creation-ghost')).toHaveAttribute('data-layout', layout);
+    await expect(page.locator('.creation-ghost .creation-outline')).toHaveCount(layout === 'structured' ? 1 : 0);
     const accent = await option.locator('svg').evaluate(el => getComputedStyle(el).color);
     await option.click();
     await draft(page).fill('Test ' + label);
+    await expect(page.locator('.creation-editor__card')).toHaveAttribute('data-layout', layout);
     await page.keyboard.press('Enter');
     await expect(created(page)).toHaveAttribute('data-knowledge-kind', kind);
+    await expect(created(page).locator('.membrane-node')).toHaveAttribute('data-layout', layout);
     await expect(created(page).getByRole('img', { name: label })).toHaveCSS('color', accent);
     const { creates, placements } = await writes(page);
     expect(creates).toMatchObject([{ kind: 'thought', knowledgeKind: kind }]);
     expect(placements).toMatchObject([{ kind: 'thought', vector_item_id: 'u' }]);
   });
 }
+
+test('long result text keeps the measured capsule and cursor anchor on save', async ({ page }) => {
+  await open(page);
+  await page.mouse.click(405, 380, { button: 'right' });
+  await menu(page).getByText('Thought').click();
+  await menu(page).getByRole('menuitem', { name: 'Research result' }).click();
+  const title = 'Після зміни вступу глядачі частіше залишалися до кінця демонстрації та переходили до наступного відео.';
+  await draft(page).fill(title);
+  const before = await page.locator('.creation-editor__card').boundingBox();
+  await draft(page).press('Enter');
+  await expect(created(page)).toHaveAttribute('data-lens', 'capsule');
+  await expect(created(page).locator('.membrane-title')).toHaveAttribute('title', title);
+  const after = await created(page).boundingBox();
+  for (const key of ['width', 'height', 'x', 'y']) {
+    expect(Math.abs(after[key] - before[key])).toBeLessThan(1);
+  }
+});

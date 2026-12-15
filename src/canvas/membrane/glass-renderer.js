@@ -1,7 +1,6 @@
 import vertex from './material.vert.glsl?raw';
 import fragment from './material.frag.glsl?raw';
-
-const materialId = { coral: 0, teal: 1, blue: 3 };
+import { materials } from './materials.js';
 
 function link(gl) {
   const program = gl.createProgram();
@@ -37,7 +36,7 @@ export function createGlassRenderer(canvas, invalidate) {
       program = link(gl);
       gl.useProgram(program);
       u = {};
-      for (const key of ['center', 'axes', 'light', 'count', 'kind', 'zoom', 'radius', 'level', 'daylight']) {
+      for (const key of ['center', 'axes', 'light', 'count', 'tint', 'alt', 'dye', 'zoom', 'radius', 'level', 'daylight']) {
         u[key] = gl.getUniformLocation(program, key);
       }
       u.vertices = gl.getUniformLocation(program, 'vertices[0]');
@@ -88,7 +87,10 @@ export function createGlassRenderer(canvas, invalidate) {
         gl.uniform2f(u.center, x, y);
         gl.uniform2f(u.axes, rx, ry);
         gl.uniform1i(u.count, vertices.length / 2);
-        gl.uniform1i(u.kind, materialId[appearance.material]);
+        const material = materials[appearance.material];
+        gl.uniform3fv(u.tint, material.tint);
+        gl.uniform3fv(u.alt, material.alt);
+        gl.uniform3fv(u.dye, material.dye);
         gl.uniform1f(u.radius, radius);
         if (vertices.length) gl.uniform2fv(u.vertices, vertices);
         gl.uniform1f(u.level, emphasis(node.id));

@@ -26,6 +26,14 @@ export function measureNode(appearance, width, height) {
     rx = Math.ceil(Math.max(138, w * 1.18 + 11));
     ry = Math.ceil(Math.max(77, h * 1.41 + 12));
     pathData = `M0 ${ry}a${rx} ${ry} 0 1 1 ${rx * 2} 0a${rx} ${ry} 0 1 1 ${-rx * 2} 0Z`;
+  } else if (shape === 'capsule') {
+    ry = Math.ceil(Math.max(79, h + 29));
+    rx = Math.ceil(Math.max(152, w + ry * .62, ry + 30));
+    // Keep four distinct arc centres for the shader and wire hit tests.
+    radius = ry * .88;
+    const x = rx - radius, y = ry - radius;
+    vertices.push([-x, -y], [x, -y], [x, y], [-x, y]);
+    pathData = roundedPolygon(vertices, radius, rx, ry);
   } else if (shape !== 'text') {
     const arrow = shape === 'arrow';
     rx = Math.ceil(Math.max(152, w + (arrow ? 57 : 36)));

@@ -10,11 +10,27 @@ import { createBoardWithVectorNavigator } from '/src/features/vector-navigator/b
 
 import { mountApp } from '/src/app.js';
 import { createThemeController } from '/src/data/theme-controller.js';
+import { isThoughtKind } from '/src/domain/thought-kinds.js';
 
-localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify({ x: 90, y: 120, scale: 0.47 }));
+const params = new URLSearchParams(location.search);
+const showcase = params.has('thoughts');
+const scale = Number(params.get('scale')) || (showcase ? .75 : .47);
+localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify({ x: 90, y: 120, scale }));
 sessionStorage.setItem('actions:theme:v1', 'dark');
 
-const nodes = [
+const nodes = showcase ? [
+  ['thought', 47, 118, 'Зняти серію про автоматизацію'],
+  ['question', 47, 391, 'З чого почати відео?'],
+  ['observation', 47, 650, 'Глядачі пропускають вступ'],
+  ['link', 410, 145, 'Аналітика каналу', { url: 'https://studio.youtube.com/analytics' }],
+  ['excerpt', 410, 397, 'Перші секунди вирішують, чи залишиться глядач'],
+  ['quote', 410, 670, '«Покажи одразу, як це працює»'],
+  ['hypothesis', 835, 230, 'Результат на старті втримає увагу'],
+  ['research_result', 835, 565, 'Утримання зросло з 42% до 68%'],
+  ['conclusion', 1310, 120, 'Демонстрація працює краще за вступ'],
+  ['decision', 1322, 407, 'Починати з результату'],
+  ['action', 1345, 687, 'Записати нове відео'],
+] : [
   ['action', 20, 501, 'Бідитися на Upwork'],
   ['question', 274, 217, 'На які проєкти бідитися?'],
   ['hypothesis', 570, 187, 'Бідитися на будь-які джоби, які отримаю'],
@@ -34,15 +50,17 @@ const nodes = [
   ['motive', 1725, 957, 'До 4 днів'],
   ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
 ];
-const edges = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
+const edges = showcase
+  ? [[0,1],[1,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6],[6,7],[7,8],[8,9],[9,10]]
+  : [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
     [15,16],[16,17],[14,17]];
 const items = nodes.map(([kind, x, y], i) => ({
   id: 'item-' + i, resource_id: String(i), x, y, vector_item_id: 'u',
-  kind: ['hypothesis', 'question'].includes(kind) ? 'thought' : kind,
+  kind: isThoughtKind(kind) ? 'thought' : kind,
 }));
 items.push(
-  { id: 'u', kind: 'vector', resource_id: 'Upwork', x: 0, y: 0 },
+  { id: 'u', kind: 'vector', resource_id: showcase ? 'Контент' : 'Upwork', x: 0, y: 0 },
   { id: 'd', kind: 'vector', resource_id: 'Розвиток', x: 0, y: -1100 },
 );
 const connections = edges.map(([a, b], i) => ({
@@ -90,6 +108,7 @@ mountApp(document.querySelector('#app'), {
       results: references.map((reference) => ({
         ...reference, title: nodes[reference.resource_id]?.[3] ?? reference.resource_id,
         knowledge_kind: reference.kind === 'thought' ? nodes[reference.resource_id][0] : null,
+        link: nodes[reference.resource_id]?.[4],
       })),
     }),
     search: async () => ({
@@ -97,8 +116,11 @@ mountApp(document.querySelector('#app'), {
         ? [{ kind: 'action', title: 'From catalog', resource_id: 'existing' }] : [],
       unavailable_sources: [],
     }),
-    update: async ({ kind, resourceId, title }) => ({
-      resource: { kind, resource_id: resourceId, title },
+    update: async ({ kind, resourceId, title, knowledgeKind }) => ({
+      resource: {
+        kind, resource_id: resourceId, title: title ?? nodes[resourceId][3],
+        knowledge_kind: knowledgeKind ?? (kind === 'thought' ? nodes[resourceId][0] : null),
+      },
     }),
   },
   upstreamApi: { list: async () => ({ results: [] }) },
@@ -109,6 +131,6 @@ mountApp(document.querySelector('#app'), {
   },
   themeController: createThemeController({ storage: sessionStorage }),
   createBoard: createBoardWithVectorNavigator,
-  createGlassRenderer: location.search === '?fallback' ? () => null : createGlassRenderer,
+  createGlassRenderer: params.has('fallback') ? () => null : createGlassRenderer,
 });
 window.layoutWrites = layoutWrites;

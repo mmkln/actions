@@ -33,8 +33,7 @@
 .canvas-creation :is([data-kind="hypothesis"], [data-kind="requirement"], [data-kind="vector"]) { --accent: var(--blue); }
 .canvas-creation [data-kind="motive"] { --accent: var(--teal); }
 .canvas-creation [data-kind="achievement"] { --accent: var(--green); }
-.canvas-creation [data-kind="conclusion"] { --accent: var(--thought-conclusion-accent); }
-.canvas-creation [data-kind="decision"] { --accent: var(--thought-decision-accent); }
+.is-membrane .canvas-creation [data-accent] { --accent: var(--node-accent); }
 
 .canvas-creation button {
   display: flex;
@@ -145,7 +144,13 @@
   letter-spacing: .025em;
   line-height: 1;
 }
-.creation-editor__card[data-lens="text"] small { font-size: 1.2em; }
+.creation-editor__card:is([data-layout="source"], [data-layout="structured"]) {
+  align-items: flex-start;
+  gap: .32em;
+}
+.creation-editor__card[data-layout="source"] { padding-inline: 1.07em .4em; }
+.creation-editor__card[data-layout="structured"] { padding-inline: 1.5em; }
+.creation-editor[data-kind="quote"] textarea { font-style: italic; }
 .creation-editor__card textarea {
   width: 77%;
   resize: none;
@@ -162,6 +167,10 @@
   scrollbar-width: thin;
 }
 .creation-editor__card textarea::placeholder { color: var(--hint); }
+.creation-editor__card:is([data-layout="source"], [data-layout="structured"]) textarea {
+  width: 100%;
+  text-align: left;
+}
 .creation-editor__card[data-lens="arrow"] textarea {
   width: 66%;
   text-align: left;

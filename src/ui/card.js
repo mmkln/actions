@@ -152,7 +152,7 @@ export function cardView({
     gap: gapArticleView,
   }[type] ?? regularArticleView;
   const article = appearance
-    ? membraneNodeView({ type, title, appearance, loading, canOpen })
+    ? membraneNodeView({ type, title, knowledgeKind, link, appearance, loading, canOpen })
     : articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
 
   return `${article}${controls ? cardControlsView() : ''}`;

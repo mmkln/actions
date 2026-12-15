@@ -49,7 +49,10 @@ export function createNodeMeasurements(host, invalidate) {
       holder.className = 'canvas-card-position';
       holder.dataset.lens = appearance.shape;
       holder.style.visibility = 'hidden';
-      holder.innerHTML = cardView({ type: resource.kind, title: resource.title, appearance, controls: false });
+      holder.innerHTML = cardView({
+        type: resource.kind, title: resource.title, knowledgeKind: resource.knowledge_kind,
+        link: resource.link, appearance, controls: false,
+      });
       host.append(holder);
       const shape = measure(holder.querySelector('.membrane-content'), appearance);
       holder.remove();

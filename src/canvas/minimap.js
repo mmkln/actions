@@ -43,7 +43,10 @@ function readPalette(canvas) {
       coral: cssVariable(styles, '--membrane-action', '#ff7658'),
       teal: cssVariable(styles, '--membrane-motive', '#23c9b0'),
       blue: cssVariable(styles, '--membrane-hypothesis', '#469aff'),
-      question: cssVariable(styles, '--membrane-question', '#ffca66'),
+      amber: cssVariable(styles, '--membrane-question', '#ffca66'),
+      cyan: cssVariable(styles, '--membrane-cyan', '#74e6f5'),
+      lavender: cssVariable(styles, '--membrane-lavender', '#dbb5ff'),
+      mint: cssVariable(styles, '--membrane-mint', '#63efda'),
       motive: '#23c9b0',
       action: cssVariable(styles, '--action-card-paper-light', '#3b82f6'),
       thought: cssVariable(styles, '--thought-card-paper', '#fff7d6'),
@@ -133,7 +136,8 @@ function drawCards(context, scene, projection, palette) {
     const height = Math.max(MIN_CARD_HEIGHT, card.height * projection.scale);
     const radius = Math.min(2.5, width / 3, height / 3);
     const shape = card.appearance?.shape;
-    context.fillStyle = palette.card[shape === 'text' ? 'question' : card.appearance?.material ?? card.kind] ?? palette.cardFallback;
+    const colorKey = card.appearance?.accent ?? card.appearance?.material ?? card.kind;
+    context.fillStyle = palette.card[colorKey] ?? palette.cardFallback;
     context.beginPath();
     if (shape === 'text' || shape === 'ellipse') {
       const rx = shape === 'text' ? 1.65 : width / 2;

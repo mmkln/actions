@@ -1,4 +1,5 @@
 import { icon } from '../../ui/icons.js';
+import { resolveNodeAppearance } from '../../canvas/membrane/appearance.js';
 import { creationChoices, menuTitle } from './options.js';
 
 export function showCreationMenu(layer, anchor, { preview, choose, close }) {
@@ -35,6 +36,7 @@ export function showCreationMenu(layer, anchor, { preview, choose, close }) {
       button.type = 'button';
       button.className = 'creation-menu__item';
       button.dataset.kind = item.knowledgeKind || item.kind || 'existing';
+      if (item.knowledgeKind) button.dataset.accent = resolveNodeAppearance(item.kind, item.knowledgeKind).accent;
       button.setAttribute('role', 'menuitem');
       button.tabIndex = -1;
       button.innerHTML = icon(item.icon);

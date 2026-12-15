@@ -12,7 +12,14 @@ export function screenRect(plan, viewport, camera) {
   };
 }
 
+export function setDraftAppearance(element, appearance) {
+  element.dataset.lens = appearance?.shape ?? 'card';
+  if (appearance) element.dataset.layout = appearance.layout;
+  if (appearance?.accent) element.dataset.accent = appearance.accent;
+}
+
 export function paintOutline(element, geometry) {
+  if (geometry.appearance?.shape === 'text') return;
   const { pathData, width, height } = geometry;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'creation-outline');
@@ -31,6 +38,7 @@ export function showPreview(layer, choice, plan, viewport, camera) {
   const ghost = document.createElement('div');
   ghost.className = 'creation-ghost';
   ghost.dataset.kind = choice.knowledgeKind || choice.kind;
+  setDraftAppearance(ghost, plan.geometry.appearance);
   ghost.setAttribute('aria-hidden', 'true');
   const box = screenRect(plan, viewport, camera);
   for (const [key, value] of Object.entries(box)) ghost.style[key] = value + 'px';

@@ -7,6 +7,9 @@
   --membrane-motive: #66f2d6;
   --membrane-question: #ffca66;
   --membrane-hypothesis: #76beff;
+  --membrane-cyan: #74e6f5;
+  --membrane-lavender: #dbb5ff;
+  --membrane-mint: #63efda;
   --membrane-wire: #a9d2ff;
   --membrane-motive-wire: #98ebfa;
   --membrane-active-wire: #58ffeb;
@@ -28,6 +31,9 @@
   --membrane-motive: #006d68;
   --membrane-question: #af5300;
   --membrane-hypothesis: #105abe;
+  --membrane-cyan: #006c89;
+  --membrane-lavender: #7541ac;
+  --membrane-mint: #007661;
   --membrane-wire: #236bc6;
   --membrane-motive-wire: #008b8a;
   --membrane-active-wire: #0052c8;
@@ -42,6 +48,13 @@
   --minimap-region-stroke: #79a4e8;
   --shadow-control: 0 3px 9px #20397314;
 }
+
+.is-membrane [data-accent="amber"] { --node-accent: var(--membrane-question); }
+.is-membrane [data-accent="teal"] { --node-accent: var(--membrane-motive); }
+.is-membrane [data-accent="blue"] { --node-accent: var(--membrane-hypothesis); }
+.is-membrane [data-accent="cyan"] { --node-accent: var(--membrane-cyan); }
+.is-membrane [data-accent="lavender"] { --node-accent: var(--membrane-lavender); }
+.is-membrane [data-accent="mint"] { --node-accent: var(--membrane-mint); }
 
 .is-membrane .board-viewport { background: var(--membrane-page); }
 .is-membrane .board-viewport::before { opacity: 1; }

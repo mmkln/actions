@@ -2,7 +2,8 @@
 precision highp float;
 uniform vec2 center,axes,light;
 uniform vec2 vertices[6];
-uniform int count,kind;
+uniform int count;
+uniform vec3 tint,alt,dye;
 uniform bool daylight;
 uniform float zoom,radius,level;
 out vec4 fragColor;
@@ -30,8 +31,6 @@ void main(){
   vec2 n=normalize(vec2(sd(p+vec2(1,0))-sd(p-vec2(1,0)),
                         sd(p+vec2(0,1))-sd(p-vec2(0,1)))+vec2(1.e-6));
   vec2 uv=p/axes;
-  vec3 tint=kind==0?vec3(1.,.165,.115):kind==1?vec3(.015,.94,.84):vec3(.11,.52,1.);
-  vec3 alt=kind==0?vec3(1.,.51,.092):kind==1?vec3(.02,.67,.91):vec3(.34,.24,.98);
   vec2 source=normalize(vec2(-.61,-.83)+light*.27);
   float facing=dot(n,source);
   float phi=uv.x*3.6+uv.y*1.84+light.x*.84;
@@ -47,7 +46,6 @@ void main(){
   float coverage=smoothstep(-.92/zoom,.92/zoom,d);
   if(daylight){
     // In daylight the rim absorbs colour and casts a small tinted contact shadow.
-    vec3 dye=kind==0?vec3(.99,.31,.095):kind==1?vec3(.0,.68,.59):vec3(.105,.43,.98);
     vec3 glass=mix(vec3(1.),dye,.065+.083*level+.025*uv.y);
     glass=mix(glass,edge,(.08+.25*arc)*exp(-z*.058)*power);
     float lip=gauss((d-4.-bend*2.1)/(2.3+3.*arc));

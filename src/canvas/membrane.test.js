@@ -7,6 +7,8 @@ import { measureNode, getNodeAnchor } from './membrane/node-geometry.js';
 import { routeConnection } from './membrane/connection-routing.js';
 import { nodeEmphasis } from './membrane/emphasis.js';
 import { cardView } from '../ui/card.js';
+import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
+import { materials } from './membrane/materials.js';
 
 function lens(id, kind, x, y, knowledgeKind) {
   const appearance = resolveNodeAppearance(kind, knowledgeKind);
@@ -16,7 +18,7 @@ function lens(id, kind, x, y, knowledgeKind) {
 test('motive is a resource; hypothesis and question are thought presentations', () => {
   assert.equal(resolveNodeAppearance('motive').shape, 'ellipse');
   assert.equal(resolveNodeAppearance('thought', 'motive'), null);
-  assert.equal(resolveNodeAppearance('thought', 'link'), null);
+  assert.equal(resolveNodeAppearance('thought', 'link').layout, 'source');
   assert.equal(resolveNodeAppearance('task'), null);
   assert.equal(resolveNodeAppearance('thought', 'question').shape, 'text');
   assert.equal(resolveNodeAppearance('thought', 'hypothesis').shape, 'hexagon');
@@ -30,13 +32,45 @@ test('motive is a resource; hypothesis and question are thought presentations', 
   assert.match(view, /canvas-card-remove/);
 });
 
+test('all thought kinds have an icon, a layout and matching glass geometry when needed', () => {
+  for (const kind of THOUGHT_KINDS) {
+    const appearance = resolveNodeAppearance('thought', kind);
+    assert.ok(appearance.icon && appearance.accent, kind);
+    const node = measureNode(appearance, 170, 90);
+    if (appearance.layout === 'structured') {
+      assert.ok(materials[appearance.material], kind);
+      assert.ok(node.pathData.endsWith('Z'), kind);
+      assert.equal(node.vertices.length, kind === 'hypothesis' ? 12 : 8);
+    } else {
+      assert.ok(['free', 'source'].includes(appearance.layout), kind);
+      assert.equal(appearance.material, null);
+      assert.equal(node.pathData, null);
+    }
+  }
+});
+
+test('membrane keeps quotes and sanitized link metadata without exposing raw HTML', () => {
+  const view = (kind, title, link) => cardView({
+    type: 'thought', title, link, knowledgeKind: kind, appearance: resolveNodeAppearance('thought', kind),
+  });
+  assert.match(view('quote', '«Приклад»'), /<blockquote[^>]*>«Приклад»<\/blockquote>/);
+  const valid = view('link', '', { title: '<title>', url: 'https://www.example.org/page' });
+  assert.match(valid, /&lt;title&gt;/);
+  assert.match(valid, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(valid, />example.org<\/span>/);
+  assert.doesNotMatch(view('link', 'Title', { url: 'javascript:alert(1)' }), /href=|membrane-domain/);
+});
+
 test('wire ports lie on the curved outline plus a small gap', () => {
   const oval = lens('m', 'motive', 20, -40);
   const a = getNodeAnchor(oval, 3, 4);
   const dx = a.x - oval.x - oval.rx - 7 * .6;
   const dy = a.y - oval.y - oval.ry - 7 * .8;
   assert.ok(Math.abs(Math.hypot(dx / oval.rx, dy / oval.ry) - 1) < 1e-6);
-  for (const shape of [lens('a', 'action', 1, 0), lens('h', 'thought', 3, 0, 'hypothesis')]) {
+  for (const shape of [
+    lens('a', 'action', 1, 0), lens('h', 'thought', 3, 0, 'hypothesis'),
+    lens('d', 'thought', 4, 0, 'decision'),
+  ]) {
     const right = getNodeAnchor(shape, 1, 0);
     assert.ok(Math.abs(right.x - shape.x - shape.width - 7) < .1);
     assert.equal(right.y, shape.ry);

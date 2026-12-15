@@ -1,12 +1,11 @@
+import { materials } from './materials.js';
+
 // Use the geometry layer: a canvas with a WebGL context cannot switch to 2D.
 export function drawFallback(context, nodes, light, emphasis) {
-  const colors = light
-    ? { coral: '#fa6837', teal: '#04bca9', blue: '#4183ff' }
-    : { coral: '#ff513b', teal: '#0be4dc', blue: '#408dff' };
   for (const node of nodes) {
     const { x, y, width, height, pathData, appearance } = node;
     const path = new Path2D(pathData);
-    const color = colors[appearance.material];
+    const color = materials[appearance.material][light ? 'light' : 'dark'];
     context.save();
     context.translate(x, y);
     const rim = context.createLinearGradient(0, 0, width, height);

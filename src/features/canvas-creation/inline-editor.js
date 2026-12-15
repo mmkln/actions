@@ -1,6 +1,6 @@
 import { CARD_TYPES, CARD_TYPE_CONFIG } from '../../domain/card-types.js';
 import { membraneLabelView } from '../../ui/membrane-node.js';
-import { paintOutline, screenRect } from './preview.js';
+import { paintOutline, screenRect, setDraftAppearance } from './preview.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
@@ -23,6 +23,7 @@ export function showInlineEditor(layer, choice, {
     </div>`;
   layer.append(editor);
   const card = editor.querySelector('.creation-editor__card');
+  setDraftAppearance(card, emptyPlan.geometry.appearance);
   const label = card.querySelector('.membrane-label');
   const field = card.querySelector('textarea');
   const tools = editor.querySelector('.creation-editor__tools');
@@ -42,7 +43,6 @@ export function showInlineEditor(layer, choice, {
     const rect = screenRect(insertion, viewport, camera);
     const { appearance } = geometry;
     const shape = appearance?.shape;
-    card.dataset.lens = shape ?? 'card';
     // A very small card or an off-screen edge still needs a usable text field.
     const scale = clamp(camera.scale, .47, 1);
     const width = Math.min(innerWidth - 24, Math.max(appearance?.material ? 128 : 168, geometry.width * scale));
@@ -53,7 +53,7 @@ export function showInlineEditor(layer, choice, {
       && Math.abs(height - rect.height) < 1 && Math.abs(x - rect.left) < 1 && Math.abs(y - rect.top) < 1;
     setDraftLens(useGlass ? { ...geometry, ...position, id: 'creation-preview' } : null);
     card.querySelector('.creation-outline')?.remove();
-    if (!useGlass && shape !== 'text') paintOutline(card, geometry);
+    if (!useGlass) paintOutline(card, geometry);
     Object.assign(card.style, {
       left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
       fontSize: (appearance ? 30 * scale : clamp(21 * scale, 15, 21)) + 'px',

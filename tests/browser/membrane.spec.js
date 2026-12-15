@@ -1,6 +1,104 @@
 import { test, expect } from '@playwright/test';
+import { THOUGHT_KINDS } from '../../src/domain/thought-kinds.js';
 
 test.use({ viewport: { width: 1400, height: 900 } });
+
+const thoughtsPage = '/tests/browser/fixtures/membrane.html?thoughts';
+const thought = (page, kind) => page.locator(`[data-knowledge-kind="${kind}"] .membrane-node`);
+
+for (const mode of ['glass', 'fallback']) {
+  test(`thought styles: ${mode} in both themes`, async ({ page }, testInfo) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.text().includes('Using 2D glass:')) errors.push(message.text());
+    });
+    await page.setViewportSize({ width: 1536, height: 1024 });
+    await page.goto(thoughtsPage + '&' + mode);
+    await page.locator('[data-toggle-minimap]').click();
+    for (const kind of THOUGHT_KINDS) {
+      const card = thought(page, kind);
+      await expect(card).toBeInViewport();
+      await expect(card.locator('.membrane-title')).toHaveCSS('font-size', '30px');
+      await expect(card.getByRole('img')).toHaveCount(1);
+    }
+    await expect(page.locator('.membrane-node[data-layout="free"]')).toHaveCount(3);
+    await expect(page.locator('.membrane-node[data-layout="source"]')).toHaveCount(3);
+    await expect(page.locator('.membrane-node[data-shape="capsule"]')).toHaveCount(3);
+    await expect(thought(page, 'quote').locator('blockquote')).toHaveCSS('font-style', 'italic');
+    await expect(thought(page, 'link').locator('.membrane-domain')).toHaveText('studio.youtube.com');
+    const bounds = () => page.locator('.membrane-node').evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().toJSON()));
+    const before = await bounds();
+    await page.screenshot({ path: testInfo.outputPath('dark.png') });
+    await page.locator('[data-account-button]').click();
+    await page.getByRole('radio', { name: 'Use light appearance' }).click();
+    await page.locator('[data-account-button]').click();
+    await page.mouse.move(10, 10);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(await bounds()).toEqual(before);
+    await page.screenshot({ path: testInfo.outputPath('light.png') });
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => window.layoutWrites)).toEqual([]);
+  });
+}
+
+test('a membrane link opens its URL without moving or editing the thought', async ({ page, context }) => {
+  const url = 'https://studio.youtube.com/analytics';
+  await context.route(url, route => route.fulfill({ contentType: 'text/html', body: 'Analytics' }));
+  await page.goto(thoughtsPage);
+  const card = thought(page, 'link');
+  const popup = page.waitForEvent('popup');
+  await card.getByRole('link', { name: 'Аналітика каналу' }).click();
+  const tab = await popup;
+  await expect(tab).toHaveURL(url);
+  await tab.close();
+  await expect(page.locator('[data-resource-editor-backdrop]')).toBeHidden();
+  expect(await page.evaluate(() => window.layoutWrites)).toEqual([]);
+});
+
+test('switching a result to a quote replaces the glass and moves its wire without reloading', async ({ page }) => {
+  await page.goto(thoughtsPage);
+  const card = page.locator('[data-item-id="item-7"]');
+  await expect(card).toHaveAttribute('data-lens', 'capsule');
+  const before = await card.boundingBox();
+  // The only wire above this node comes down from the hypothesis.
+  const wireX = () => page.locator('[data-geometry-canvas]').evaluate((canvas, rect) => {
+    const data = canvas.getContext('2d').getImageData(rect.x, rect.y - 6, rect.width, 1).data;
+    const alphaIndex = data.findIndex((value, i) => i % 4 === 3 && value > 180);
+    return Math.floor(alphaIndex / 4);
+  }, before);
+  await expect.poll(wireX).toBeGreaterThan(0);
+  const first = await wireX();
+  await card.dblclick();
+  await page.locator('.thought-kind-picker__trigger').click();
+  await page.locator('[data-thought-kind="quote"]').click();
+  await page.locator('[data-resource-editor-save]').click();
+  await expect(card).toHaveAttribute('data-lens', 'text');
+  await expect(card.locator('blockquote')).toContainText('Утримання зросло');
+  expect((await card.boundingBox()).width).toBeLessThan(before.width);
+  await expect.poll(async () => {
+    const next = await wireX();
+    return next > 0 && next < first - 10;
+  }).toBe(true);
+  expect(await page.evaluate(() => window.layoutWrites)).toEqual([]);
+});
+
+for (const scale of [.3, 1]) {
+  test(`thought cards: drag a source at ${scale * 100}% zoom`, async ({ page }) => {
+    await page.goto(thoughtsPage + '&scale=' + scale);
+    await expect(page.locator('[data-canvas-zoom]')).toHaveText(scale * 100 + '%');
+    const card = thought(page, 'excerpt');
+    const before = await card.boundingBox();
+    const x = before.x + before.width / 2, y = before.y + before.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 32, y + 20, { steps: 4 });
+    await expect.poll(async () => (await card.boundingBox()).x).toBeGreaterThan(before.x + 30);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => window.layoutWrites.length)).toBeGreaterThan(0);
+  });
+}
 
 test('narrow viewport keeps navigation and search accessible', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });

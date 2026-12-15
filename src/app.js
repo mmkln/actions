@@ -105,10 +105,8 @@ import { cardView } from './ui/card.js';
 import { normalizeThoughtKind } from './domain/thought-kinds.js';
 import { decompositionCardView } from './ui/decomposition-card.js';
 import { sequenceCardView } from './ui/sequence-card.js';
-import {
-  getConnectionActionState,
-  renderConnectionActionButton,
-} from './ui/connection-action-button.js';
+import { createConnectionSession } from './canvas/connection-session.js';
+import { connectionToolbarView } from './ui/connection-controls.js';
 import { connectionStatusView } from './ui/connection-status.js';
 import { icon } from './ui/icons.js';
 import { guestLandingView } from './ui/guest-landing.js';
@@ -288,6 +286,7 @@ function shellView() {
       ${resourceEditorView()}
       ${resourceDeleteDialogView()}
 
+      ${connectionToolbarView()}
       <div data-resource-palette-host></div>
       <div data-decomposition-step-picker-host></div>
     </main>
@@ -384,7 +383,6 @@ export function mountApp(root, {
     user: null,
     resourceHydration: createResourceHydrationState(),
     connections: [],
-    connectionEditor: null,
     connectionSaving: false,
     canvasSelection: createCanvasSelection(),
     pendingRemoval: null,
@@ -1002,7 +1000,7 @@ export function mountApp(root, {
     if (!useMembrane()) return;
     const activeIds = new Set(state.canvasSelection.selectedIds);
     if (hoveredId) activeIds.add(hoveredId);
-    if (state.connectionEditor) activeIds.add(state.connectionEditor.sourceId);
+    if (links.editor) activeIds.add(links.editor.sourceId);
     setGeometryInteraction({ activeIds });
   }
 
@@ -1010,7 +1008,7 @@ export function mountApp(root, {
     const mountedItemIds = new Set((state.canvas?.items ?? []).map(({ id }) => id));
     return buildRenderableConnections(
       state.connections.filter(({ kind }) => kind === ConnectionKind.RELATED),
-      state.connectionEditor,
+      links.renderState,
     ).filter(({ sourceId, targetId }) => (
       mountedItemIds.has(sourceId) && mountedItemIds.has(targetId)
     ));
@@ -1065,10 +1063,37 @@ export function mountApp(root, {
     },
   });
 
+  const linkBar = root.querySelector('[data-link-session]');
+  let previewTarget = null;
+  let restoreMinimap = false;
+  const links = createConnectionSession({
+    canStart: id => Boolean(cardElements.has(id) && !canvasInteractionBlocked()
+      && !isStructuredView() && !layoutUpdates.isBusy()),
+    getTargets: id => getOutgoingTargetIds(state.connections, id, ConnectionKind.RELATED),
+    onStart() {
+      restoreMinimap = elements.navigationHud.dataset.collapsed === 'false';
+      if (restoreMinimap) setMinimapCollapsed(true, { persist: false });
+      clearCanvasSelection();
+      account.close();
+      workspaceController.closeOverlay({ restoreFocus: false });
+    },
+    onChange: renderConnectionUi,
+    onPreview(hit) {
+      previewTarget?.classList.remove('is-link-target');
+      previewTarget = hit?.targetId ? cardElements.get(hit.targetId) : null;
+      previewTarget?.classList.add('is-link-target');
+      setGeometryInteraction({ linkPreview: hit });
+    },
+    onLimit: () => showCanvasActionToast(`You can create up to ${MAX_CONNECTIONS_PER_ITEM} connections.`),
+    save: update => connectionUpdates.enqueue(update),
+  });
+
   viewportController = createCanvasViewportController({
     viewport: elements.canvasViewport,
     world: elements.canvasWorld,
     onRender(camera) {
+      elements.canvasViewport.style.setProperty('--link-inverse-scale', String(1 / camera.scale));
+      links.preview(null);
       syncCanvasGrid(elements.canvasViewport, camera, window.devicePixelRatio, useMembrane() ? 30 : undefined);
       geometryRenderer.setCamera(camera);
       const bounds = elements.canvasViewport.getBoundingClientRect();
@@ -1105,14 +1130,16 @@ export function mountApp(root, {
   });
 
   function canvasInteractionBlocked() {
+    return canvasNavigationBlocked() || links.active() || state.connectionSaving;
+  }
+
+  function canvasNavigationBlocked() {
     return Boolean(
       state.sessionStatus !== 'authenticated'
       || state.canvasLoading
       || isUpstreamView()
       || workspaceController.isOverlayOpen()
       || state.saving
-      || state.connectionEditor
-      || state.connectionSaving
       || state.resourceEditor.resource
       || state.resourceDeletion.resource
     );
@@ -1202,16 +1229,16 @@ export function mountApp(root, {
         )),
         ...(result.connections ?? []).map(normalizeConnection),
       ];
-      renderConnectionUi();
     },
 
     onBusyChange(busy) {
       state.connectionSaving = busy;
       root.toggleAttribute('data-connection-saving', busy);
+      if (!busy) links.settle();
       syncResourceControls();
     },
 
-    async onError(error, { sourceItemId }) {
+    async onError(error) {
       if (error.status === 409) {
         await loadCanvas();
         showCanvasActionToast(
@@ -1220,16 +1247,6 @@ export function mountApp(root, {
         return;
       }
 
-      if (state.connectionEditor?.sourceId === sourceItemId) {
-        state.connectionEditor.selectedTargetIds = new Set(
-          getOutgoingTargetIds(
-            state.connections,
-            sourceItemId,
-            ConnectionKind.RELATED,
-          ),
-        );
-      }
-      renderConnectionUi();
       showCanvasActionToast(error.message || 'Couldn’t update connections.');
     },
   });
@@ -1280,12 +1297,13 @@ export function mountApp(root, {
   }
 
   function syncResourceControls(surface = currentWorkspaceSurface()) {
+    elements.resourcePaletteHost.hidden = !surface.showResourcePalette || Boolean(links.editor?.pinned);
     const disabled = (
       state.sessionStatus !== 'authenticated'
       || state.canvasLoading
       || state.saving
       || state.connectionSaving
-      || Boolean(state.connectionEditor)
+      || links.active()
       || layoutUpdates.isBusy()
     );
     boardWorkspace.setDisabled(disabled || !surface.showResourcePalette);
@@ -1296,105 +1314,55 @@ export function mountApp(root, {
     renderScheduler.request({ rebuildGeometry: true });
   }
 
+  function finishLinkSession() {
+    interactionController.cancelActiveGesture();
+    links.close();
+    elements.canvasViewport.focus({ preventScroll: true });
+  }
+
+  linkBar.querySelector('[data-link-done]').addEventListener('click', finishLinkSession);
+  linkBar.querySelector('[data-link-source]').addEventListener('click', () => {
+    const rect = getCardRect(links.editor?.sourceId);
+    if (rect) viewportController.centerAtWorldPoint({
+      x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+    });
+  });
+
   function renderConnectionUi() {
-    const editor = state.connectionEditor;
+    const { editor } = links;
     syncNodeEmphasis();
     root.classList.toggle('is-connection-editing', Boolean(editor));
-
-    cardElements.forEach((position, itemId) => {
-      const button = position.querySelector('.connection-button');
-      if (!button) return;
-      const isSource = itemId === editor?.sourceId;
-      const isSelected = editor?.selectedTargetIds.has(itemId) === true;
-      position.classList.toggle('is-connection-source', isSource);
-      position.classList.toggle('is-connection-selected', isSelected);
-      button.disabled = state.saving || layoutUpdates.isBusy();
-
-      let title = 'Edit connections';
-      if (isSource) {
-        title = 'Finish editing connections · Enter';
-        button.setAttribute('aria-keyshortcuts', 'Enter Escape');
+    if (!editor && restoreMinimap) {
+      setMinimapCollapsed(false, { persist: false });
+      restoreMinimap = false;
+    }
+    linkBar.hidden = !editor?.pinned;
+    if (editor?.pinned) {
+      const item = itemById(editor.sourceId);
+      linkBar.querySelector('[data-link-name]').textContent = item ? itemResource(item).title : '';
+      linkBar.querySelector('[data-link-count]').textContent = String(editor.selectedTargetIds.size);
+    }
+    cardElements.forEach((position, id) => {
+      const source = editor?.sourceId === id;
+      position.classList.toggle('is-connection-source', source);
+      position.classList.toggle('is-connection-selected', Boolean(editor?.selectedTargetIds.has(id)));
+      const activeHandle = position.querySelector('.is-link-origin');
+      if (activeHandle) activeHandle.classList.remove('is-link-origin');
+      if (source) position.querySelector(`[data-connection-handle="${editor.anchor}"]`)?.classList.add('is-link-origin');
+      const externalLink = position.querySelector('a');
+      if (externalLink) externalLink.inert = Boolean(editor);
+      if (editor?.pinned && !source) {
+        position.tabIndex = 0;
+        position.setAttribute('role', 'button');
+        position.setAttribute('aria-pressed', String(editor.selectedTargetIds.has(id)));
       } else {
-        button.removeAttribute('aria-keyshortcuts');
-        if (editor && isSelected) title = 'Remove connection';
-        else if (editor) title = 'Add connection';
+        position.removeAttribute('tabindex');
+        position.removeAttribute('role');
+        position.removeAttribute('aria-pressed');
       }
-
-      renderConnectionActionButton(button, {
-        state: getConnectionActionState({
-          editing: Boolean(editor),
-          source: isSource,
-          selected: isSelected,
-        }),
-        title,
-        count: isSource ? editor.selectedTargetIds.size : null,
-      });
     });
-
     syncResourceControls();
     rebuildConnectionLayer();
-  }
-
-  function openConnectionEditor(item) {
-    if (
-      state.connectionEditor
-      || state.connectionSaving
-      || state.saving
-      || layoutUpdates.isBusy()
-    ) return;
-
-    clearCanvasSelection();
-    account.close();
-    workspaceController.closeOverlay({ restoreFocus: false });
-    state.connectionEditor = {
-      sourceId: item.id,
-      selectedTargetIds: new Set(
-        getOutgoingTargetIds(
-          state.connections,
-          item.id,
-          ConnectionKind.RELATED,
-        ),
-      ),
-    };
-    renderConnectionUi();
-  }
-
-  function closeConnectionEditor() {
-    if (!state.connectionEditor) return;
-    state.connectionEditor = null;
-    renderConnectionUi();
-  }
-
-  function toggleConnectionCandidate(item) {
-    const editor = state.connectionEditor;
-    if (!editor || item.id === editor.sourceId) return;
-    if (editor.selectedTargetIds.has(item.id)) {
-      editor.selectedTargetIds.delete(item.id);
-    } else if (editor.selectedTargetIds.size < MAX_CONNECTIONS_PER_ITEM) {
-      editor.selectedTargetIds.add(item.id);
-    } else {
-      showCanvasActionToast(
-        `You can create up to ${MAX_CONNECTIONS_PER_ITEM} connections.`,
-      );
-      return;
-    }
-    renderConnectionUi();
-    void connectionUpdates.enqueue({
-      sourceItemId: editor.sourceId,
-      targetItemIds: [...editor.selectedTargetIds],
-    });
-  }
-
-  function handleConnectionButton(item) {
-    if (!state.connectionEditor) {
-      openConnectionEditor(item);
-      return;
-    }
-    if (state.connectionEditor.sourceId === item.id) {
-      closeConnectionEditor();
-      return;
-    }
-    toggleConnectionCandidate(item);
   }
 
   function insertionGeometry(resource, anchor) {
@@ -1467,7 +1435,6 @@ export function mountApp(root, {
     elements.canvas.hidden = !surface.showCanvas;
     elements.upstream.hidden = !surface.showUpstream;
     elements.navigationHud.hidden = !surface.showCanvas;
-    elements.resourcePaletteHost.hidden = !surface.showResourcePalette;
     elements.decompositionStepPickerHost.hidden = !surface.showStepPicker;
     elements.workspaceSwitch.hidden = !surface.showBoardTools;
     elements.structuredViewNav.hidden = !(
@@ -1717,8 +1684,9 @@ export function mountApp(root, {
     viewport: elements.canvasViewport,
     clientToWorld: (point) => viewportController.clientToWorld(point),
     hitTestVectorHandle: (point) => geometryIndex.hitTestVectorHandle(point),
-    isBlocked: canvasInteractionBlocked,
-    canSelect: () => !isStructuredView(),
+    links,
+    isBlocked: canvasNavigationBlocked,
+    canSelect: () => !isStructuredView() && !links.active() && !state.connectionSaving,
     canHandleKeyboard: () => (
       elements.accountRoot.querySelector('[data-account-menu]').hidden
     ),
@@ -1739,7 +1707,7 @@ export function mountApp(root, {
     onItemFinish: finishCanvasItemsDrag,
     onItemClick: handleCanvasItemClick,
     onContextRequest({ clientPoint, worldPoint, cardId }) {
-      if (state.workspaceView.mode !== WORKSPACE_VIEW_MODES.BOARD) return;
+      if (canvasInteractionBlocked() || state.workspaceView.mode !== WORKSPACE_VIEW_MODES.BOARD) return;
       const source = cardId && itemById(cardId);
       if (source && getOutgoingTargetIds(state.connections, source.id, ConnectionKind.RELATED)
         .length >= MAX_CONNECTIONS_PER_ITEM) {
@@ -1869,7 +1837,7 @@ export function mountApp(root, {
       !state.canvas
       || state.saving
       || state.connectionSaving
-      || state.connectionEditor
+      || links.active()
     ) return;
 
     await layoutUpdates.whenIdle();
@@ -2009,7 +1977,7 @@ export function mountApp(root, {
       boardCameraBeforeView = viewportController.getCamera();
     }
     state.workspaceView = view;
-    state.connectionEditor = null;
+    links.close();
     clearCanvasSelection();
     workspaceController.closeOverlay({ restoreFocus: false });
     const url = workspaceViewUrl(window.location, view);
@@ -2207,7 +2175,6 @@ export function mountApp(root, {
         'is-decomposition-root',
         decomposition && item.id === canvasPresentation.rootId,
       );
-      const connectionButton = position.querySelector('.connection-button');
       const removeButton = position.querySelector('.canvas-card-remove');
       const openButton = position.querySelector('[data-card-open]');
       const completionButton = position.querySelector('[data-sequence-completion]');
@@ -2223,10 +2190,6 @@ export function mountApp(root, {
       completionButton?.addEventListener('click', (event) => {
         event.stopPropagation();
         void toggleSequenceCompletion(item);
-      });
-      connectionButton?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        handleConnectionButton(item);
       });
       removeButton?.addEventListener('pointerdown', (event) => {
         event.stopPropagation();
@@ -2296,7 +2259,7 @@ export function mountApp(root, {
     interactionController?.reset();
     workspaceController.closeOverlay({ restoreFocus: false });
     state.canvasLoading = true;
-    state.connectionEditor = null;
+    links.reset();
     connectionUpdates.clear();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
@@ -2408,7 +2371,7 @@ export function mountApp(root, {
     state.canvas = null;
     state.upstream = createUpstreamState();
     state.connections = [];
-    state.connectionEditor = null;
+    links.reset();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
     hydrationGeneration += 1;
@@ -2429,15 +2392,13 @@ export function mountApp(root, {
     renderWorkspace();
   }
 
-  document.addEventListener('pointerdown', (event) => {
-    if (
-      state.connectionEditor
-      && event.button === 0
-      && event.target instanceof Element
-      && event.target.closest('[data-canvas-viewport]')
-      && !event.target.closest('.canvas-card-position, button, input, textarea, select, a')
-    ) {
-      closeConnectionEditor();
+  elements.canvasViewport.addEventListener('click', event => {
+    const handle = event.target.closest('[data-connection-handle]');
+    if (!handle || event.detail !== 0) return;
+    const id = handle.closest('.canvas-card-position').dataset.itemId;
+    if (links.start(id, handle.dataset.connectionHandle)) {
+      links.pin();
+      elements.canvasViewport.focus({ preventScroll: true });
     }
   });
 
@@ -2453,13 +2414,18 @@ export function mountApp(root, {
       else closeEditor();
       return;
     }
-    if (
-      state.connectionEditor
-      && (event.key === 'Enter' || event.key === 'Escape')
-    ) {
-      event.preventDefault();
-      closeConnectionEditor();
-      return;
+    if (links.active()) {
+      const card = event.target.closest?.('.canvas-card-position[aria-pressed]');
+      if (card && (event.key === 'Enter' || event.code === 'Space')) {
+        event.preventDefault();
+        if (!event.repeat) links.toggle(card.dataset.itemId);
+        return;
+      }
+      if (event.key === 'Escape' || (event.key === 'Enter' && !event.target.closest?.('button'))) {
+        event.preventDefault();
+        finishLinkSession();
+        return;
+      }
     }
     const resourceDialogOpen = workspaceController.isOverlayOpen();
     if (workspaceController.handleKeyDown(event)) return;
@@ -2483,12 +2449,14 @@ export function mountApp(root, {
   });
   elements.fitCanvas.addEventListener('click', fitCanvasContent);
   elements.toggleMinimap.addEventListener('click', () => {
+    restoreMinimap = false;
     setMinimapCollapsed(elements.navigationHud.dataset.collapsed !== 'true');
   });
   setMinimapCollapsed(initialMinimapCollapsed(), { persist: false });
 
   window.addEventListener('popstate', () => {
     interactionController?.reset();
+    links.close();
     const previousMode = state.workspaceView.mode;
     state.workspaceView = parseWorkspaceView(window.location);
     clearCanvasSelection();

@@ -1,6 +1,7 @@
 import { drawMembrane } from './membrane/region-paint.js';
 import { drawFallback } from './membrane/fallback-renderer.js';
 import { nodeEmphasis } from './membrane/emphasis.js';
+import { routeConnection } from './membrane/connection-routing.js';
 
 function cssVariable(styles, name, fallback) {
   return styles.getPropertyValue(name).trim() || fallback;
@@ -56,6 +57,8 @@ export function readGeometryPalette(element) {
 function renderableScene(scene, createPath) {
   return {
     membrane: scene?.membrane,
+    cards: scene?.cards ?? [],
+    byId: new Map(scene?.cards?.map(card => [card.id, card])),
     lenses: (scene?.cards ?? []).filter(card => card.appearance?.material)
       .sort((a, b) => a.zIndex - b.zIndex),
     edges: scene?.edges ?? [],
@@ -159,47 +162,31 @@ function drawArrow(context, geometry, size) {
   context.fill();
 }
 
+function strokeWire(context, geometry) {
+  const { start, firstControl, firstMidControl, midpoint, secondMidControl, lastControl, end } = geometry;
+  context.beginPath();
+  context.moveTo(start.x, start.y);
+  context.bezierCurveTo(firstControl.x, firstControl.y, firstMidControl.x, firstMidControl.y, midpoint.x, midpoint.y);
+  context.bezierCurveTo(secondMidControl.x, secondMidControl.y, lastControl.x, lastControl.y, end.x, end.y);
+  context.stroke();
+}
+
 function drawConnections(context, scene, palette, scale, emphasis) {
   scene.edges.forEach((edge) => {
-    const {
-      start,
-      firstControl,
-      firstMidControl,
-      midpoint,
-      secondMidControl,
-      lastControl,
-      end,
-    } = edge.geometry;
+    const { start, end } = edge.geometry;
     const level = Math.min(emphasis(edge.sourceId), emphasis(edge.targetId));
     const active = edge.draft || level > .8;
     const color = active ? palette.activeWire : edge.motive ? palette.motiveWire : palette.wire;
 
     context.save();
     context.globalAlpha = scene.membrane ? (active ? 1 : level + .25) : (edge.draft ? .9 : .46);
-    context.strokeStyle = scene.membrane ? color : palette.accent;
+    context.strokeStyle = edge.sourceAnchor ? (palette.light ? '#376b9c' : '#79aace')
+      : scene.membrane ? color : palette.accent;
     context.fillStyle = context.strokeStyle;
     context.lineWidth = (edge.draft ? 2.2 : scene.membrane ? 1.48 : 1.6) / scale;
     context.lineCap = 'round';
-    context.beginPath();
-    context.moveTo(start.x, start.y);
-    context.bezierCurveTo(
-      firstControl.x,
-      firstControl.y,
-      firstMidControl.x,
-      firstMidControl.y,
-      midpoint.x,
-      midpoint.y,
-    );
-    context.bezierCurveTo(
-      secondMidControl.x,
-      secondMidControl.y,
-      lastControl.x,
-      lastControl.y,
-      end.x,
-      end.y,
-    );
-    context.stroke();
-    if (scene.membrane) {
+    strokeWire(context, edge.geometry);
+    if (scene.membrane && !edge.sourceAnchor) {
       const radius = Math.max(1.8, Math.min(4, 5.7 * scale)) / scale;
       for (const point of [start, end]) {
         context.beginPath();
@@ -207,9 +194,40 @@ function drawConnections(context, scene, palette, scale, emphasis) {
         context.fill();
       }
     }
-    if (!scene.membrane || active) drawArrow(context, edge.geometry, 8 / scale);
+    if (!scene.membrane || active) drawArrow(context, edge.geometry, (edge.sourceAnchor ? 11 : 8) / scale);
     context.restore();
   });
+}
+
+function drawLinkPreview(context, scene, hit, palette, scale, createPath) {
+  if (!hit) return;
+  const source = scene.byId.get(hit.sourceId);
+  const target = scene.byId.get(hit.targetId);
+  if (!source || (hit.targetId && !target)) return;
+  const endpoint = target ?? { ...hit.worldPoint, width: 0, height: 0 };
+  const path = routeConnection(source, endpoint, target ? scene.cards : [], hit.anchor);
+  context.save();
+  context.strokeStyle = palette.light ? '#007661' : '#00f5d6';
+  context.fillStyle = context.strokeStyle;
+  context.lineWidth = 2.4 / scale;
+  context.setLineDash([10 / scale, 7 / scale]);
+  strokeWire(context, path);
+  context.setLineDash([]);
+  drawArrow(context, path, 12 / scale);
+  if (target) {
+    const { x, y, width, height, pathData } = target;
+    const gap = 4 / scale;
+    context.translate(x - gap, y - gap);
+    context.scale(1 + 2 * gap / width, 1 + 2 * gap / height);
+    context.lineWidth = 1.8 / scale;
+    if (pathData) context.stroke(createPath(pathData));
+    else {
+      context.beginPath();
+      context.roundRect(0, 0, width, height, 12);
+      context.stroke();
+    }
+  }
+  context.restore();
 }
 
 function drawRegionFill(context, region, interaction, palette) {
@@ -320,6 +338,7 @@ export function createGeometryCanvasRenderer({
     drawSequencePath(context, scene.sequencePath, palette, scale);
     const emphasis = nodeEmphasis(scene.edges, interaction.activeIds);
     drawConnections(context, scene, palette, scale, emphasis);
+    drawLinkPreview(context, scene, interaction.linkPreview, palette, scale, createPath);
     scene.regions.forEach((region) => {
       drawRegionBorder(context, region, interaction, palette, scale, scene.membrane);
     });

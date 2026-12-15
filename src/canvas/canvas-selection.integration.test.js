@@ -352,7 +352,7 @@ for (const knowledgeKind of THOUGHT_KINDS) {
     const article = wrapper.querySelector('article');
     assert.equal(wrapper.dataset.knowledgeKind, knowledgeKind);
     assert.equal(article.dataset.knowledgeKind, knowledgeKind);
-    assert.ok(wrapper.querySelector('.connection-action-button'));
+    assert.ok(wrapper.querySelector('.connection-handle'));
     assert.ok(wrapper.querySelector('.canvas-card-remove'));
     h.click('b');
     assert.deepEqual(h.selected(), ['b']);

@@ -124,10 +124,10 @@ test('narrow viewport keeps navigation and search accessible', async ({ page }) 
 test('removing and restoring a wire repaints its pixels immediately', async ({ page }) => {
   await page.goto('/tests/browser/fixtures/membrane.html');
   const source = page.locator('[data-item-id="item-0"]');
-  const target = page.locator('[data-item-id="item-1"] .connection-button');
+  const target = page.locator('[data-item-id="item-1"]');
   await source.hover();
-  await source.locator('.connection-button').click();
-  await expect(target).toHaveAttribute('title', 'Remove connection');
+  await source.locator('[data-connection-handle="top"]').click();
+  await expect(target).toHaveAttribute('aria-pressed', 'true');
   const hasWire = () => page.locator('[data-geometry-canvas]').evaluate(canvas => {
     // Between the first action and question, inside the otherwise empty vector.
     const data = canvas.getContext('2d').getImageData(165, 312, 120, 10).data;
@@ -135,7 +135,7 @@ test('removing and restoring a wire repaints its pixels immediately', async ({ p
   });
   await expect.poll(hasWire).toBe(true);
   await target.click();
-  await expect(target).toHaveAttribute('title', 'Add connection');
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(hasWire).toBe(false);
   await target.click();
   await page.keyboard.press('Escape');

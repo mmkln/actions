@@ -28,7 +28,7 @@ test('motive is a resource; hypothesis and question are thought presentations', 
   });
   assert.doesNotMatch(view, /<script>/);
   assert.match(view, /data-card-open/);
-  assert.match(view, /connection-button/);
+  assert.match(view, /connection-handle/);
   assert.match(view, /canvas-card-remove/);
 });
 

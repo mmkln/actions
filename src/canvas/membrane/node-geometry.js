@@ -65,7 +65,7 @@ function insideRoundedPolygon(node, x, y) {
   return inside;
 }
 
-export function getNodeAnchor(node, dx, dy) {
+export function getNodeAnchor(node, dx, dy, gap = node.appearance?.material ? 7 : 3) {
   const { x, y, width, height, appearance } = node;
   const length = Math.hypot(dx, dy);
   const cx = x + width / 2, cy = y + height / 2;
@@ -85,6 +85,5 @@ export function getNodeAnchor(node, dx, dy) {
   } else {
     distance = Math.min(width / (2 * Math.abs(u)), height / (2 * Math.abs(v)));
   }
-  const gap = appearance?.material ? 7 : 3;
   return { x: cx + (distance + gap) * u, y: cy + (distance + gap) * v };
 }

@@ -1725,7 +1725,6 @@ button.sequence-card__status:focus-visible {
   transition: none;
 }
 
-.connection-action-button,
 .canvas-card-remove {
   display: grid;
   width: 28px;
@@ -1752,22 +1751,6 @@ button.sequence-card__status:focus-visible {
     transform 160ms ease;
 }
 
-.connection-button {
-  position: absolute;
-  z-index: 4;
-  top: -10px;
-  left: -10px;
-  color: var(--card-control-accent);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.connection-button::before {
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-  content: "";
-}
 
 .canvas-card-remove {
   position: absolute;
@@ -2222,132 +2205,6 @@ button.sequence-card__status:focus-visible {
 .resource-delete-dialog__footer button:disabled {
   cursor: wait;
   opacity: 0.5;
-}
-
-.connection-action-button:hover,
-.connection-action-button:focus-visible {
-  border-color:
-    color-mix(in srgb, var(--card-control-accent) 62%, transparent);
-  outline: 0;
-  background:
-    color-mix(
-      in srgb,
-      var(--card-control-surface) 88%,
-      var(--card-control-accent)
-    );
-}
-
-.connection-action-button:focus-visible {
-  box-shadow:
-    0 0 0 3px
-      color-mix(in srgb, var(--card-control-accent) 16%, transparent),
-    var(--card-control-shadow);
-}
-
-.connection-action-button:disabled {
-  cursor: wait;
-  opacity: 0.5;
-}
-
-.connection-action-icon {
-  display: none;
-  width: 16px;
-  height: 16px;
-  pointer-events: none;
-  stroke-width: 1.7;
-}
-
-.connection-action-count {
-  min-width: 10px;
-  color: inherit;
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1;
-  pointer-events: none;
-  text-align: center;
-}
-
-.connection-action-count[hidden] {
-  display: none;
-}
-
-.connection-action-button:is(
-  [data-connection-action-state="idle"],
-  [data-connection-action-state="source"]
-) .connection-action-icon-link,
-.connection-action-button[data-connection-action-state="available"] .connection-action-icon-plus,
-.connection-action-button[data-connection-action-state="selected"] .connection-action-icon-check {
-  display: block;
-}
-
-.connection-action-button[data-connection-action-state="source"] {
-  width: auto;
-  min-width: 28px;
-  grid-auto-flow: column;
-  gap: 2px;
-  padding-inline: 5px;
-  color: var(--text-on-accent);
-  border-color: var(--accent);
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.connection-action-button[data-connection-action-state="source"]::after {
-  position: absolute;
-  inset: -6px;
-  border: 2px solid color-mix(in srgb, var(--accent) 38%, transparent);
-  border-radius: inherit;
-  content: "";
-  pointer-events: none;
-}
-
-.connection-action-button[data-connection-action-state="available"] {
-  color: var(--text-secondary);
-  border-color: var(--border-subtle);
-}
-
-.connection-action-button[data-connection-action-state="selected"] {
-  color: var(--text-on-accent);
-  border-color: var(--selection);
-  background: var(--selection);
-}
-
-.canvas-card-position:hover .connection-button,
-.canvas-card-position:focus-within .connection-button,
-.canvas-card-position.is-canvas-selected .connection-button,
-.is-connection-editing .connection-button {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.canvas-card-position.is-connection-source .canvas-card {
-  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent), var(--shadow-card-dragging);
-}
-
-.canvas-card-position.is-connection-selected .canvas-card {
-  border-color: color-mix(in srgb, var(--selection) 68%, transparent);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--selection) 12%, transparent),
-    var(--shadow-card-dragging);
-}
-
-.is-connection-editing .canvas-card-position.is-connection-source .connection-button {
-  animation: connection-source-pulse 550ms ease-out 1;
-}
-
-@keyframes connection-source-pulse {
-  50% {
-    box-shadow:
-      0 0 0 9px color-mix(in srgb, var(--accent) 14%, transparent),
-      var(--card-control-shadow);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .is-connection-editing .canvas-card-position.is-connection-source .connection-button {
-    animation: none;
-  }
 }
 
 .canvas-card__icon {
@@ -4701,7 +4558,6 @@ button.sequence-card__status:focus-visible {
   line-height: 1;
 }
 
-.is-canvas-multiselection-active .canvas-card-position .connection-button,
 .is-canvas-multiselection-active .canvas-card-position .canvas-card-remove {
   opacity: 0;
   pointer-events: none;

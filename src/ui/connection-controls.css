@@ -1,0 +1,145 @@
+:root {
+  --link-mint: #00f5d6;
+  --link-panel: #10131bee;
+  --link-ink: #fbfbff;
+  --link-secondary: #b6beca;
+  --link-border: #48505f;
+}
+:root[data-theme="light"] {
+  --link-mint: #007661;
+  --link-panel: #fbfcfff5;
+  --link-ink: #101c32;
+  --link-secondary: #465771;
+  --link-border: #c3cee0;
+}
+
+.connection-handle {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  transform: translate(-50%, -50%) scale(var(--link-inverse-scale, 1));
+  border: none;
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-connection-handle="top"] { top: 0; left: 50%; }
+[data-connection-handle="bottom"] { top: 100%; left: 50%; }
+[data-connection-handle="left"] { top: 50%; left: 0; }
+[data-connection-handle="right"] { top: 50%; left: 100%; }
+
+.connection-handle::after {
+  content: "";
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--link-mint);
+  background: var(--membrane-page, var(--app-background));
+}
+
+.canvas-card-position:is(:hover, :focus-within, .is-canvas-selected):not(.is-dragging) .connection-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+.connection-handle:is(:hover, :focus-visible, .is-link-origin)::after {
+  width: 17px;
+  height: 17px;
+  border-width: 3px;
+  box-shadow: 0 0 9px color-mix(in srgb, var(--link-mint) 48%, transparent);
+}
+
+.is-canvas-multiselection-active .connection-handle,
+[data-connection-saving]:not(.is-connection-editing) .connection-handle,
+.is-connection-editing .canvas-card-position :is(.canvas-card-remove, [data-card-open], .connection-handle:not(.is-link-origin)) {
+  display: none;
+}
+.is-connection-editing .canvas-card-position .connection-handle.is-link-origin {
+  opacity: 1;
+  pointer-events: none;
+}
+/* Keep the action chevron clear of the port hit area even after zooming out. */
+.canvas-card-position[data-lens="arrow"] .membrane-open {
+  right: max(22px, calc(15px * var(--link-inverse-scale, 1)));
+}
+.is-connection-editing .board-viewport:focus:not(:focus-visible) { outline: none; }
+.is-connection-editing .canvas-card-position:not(.is-connection-source) .canvas-card {
+  cursor: pointer;
+}
+.is-connection-editing .canvas-card-position.is-connection-selected .canvas-card { cursor: alias; }
+.is-connection-editing .canvas-card-position[aria-pressed]:focus-visible {
+  outline: 2px solid var(--link-mint);
+  outline-offset: 4px;
+}
+.is-connection-editing .canvas-card-position.is-link-target .canvas-card::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: color-mix(in srgb, var(--link-mint) 11%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.link-session:not([hidden]) {
+  position: fixed;
+  z-index: 12;
+  bottom: var(--composer-bottom-inset);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: min(560px, calc(100vw - 28px));
+  padding: 7px 12px 7px 18px;
+  color: var(--link-ink);
+  background: var(--link-panel);
+  border: 1px solid var(--link-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(16px);
+  white-space: nowrap;
+  font-size: 16px;
+}
+.link-session button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+}
+.link-session [data-link-source] { min-width: 0; gap: 12px; }
+.link-session [data-link-name] { overflow: hidden; text-overflow: ellipsis; }
+.link-session svg { flex: none; width: 22px; height: 22px; fill: currentColor; }
+.link-session svg, .link-session strong { color: var(--link-mint); }
+.link-session__status {
+  color: var(--link-secondary);
+  padding-left: 18px;
+  border-left: 1px solid var(--link-border);
+  font-weight: 550;
+  line-height: 26px;
+}
+.link-session [data-link-done] {
+  background: #bca3ff;
+  color: #181027;
+  border-radius: 9px;
+  padding: 7px 16px;
+}
+.link-session [data-link-done]:hover { background: #cebaff; }
+.link-session [data-link-source]:hover { color: var(--link-mint); }
+@media (max-width: 560px) {
+  .link-session:not([hidden]) { gap: 8px; padding: 6px 9px; font-size: 13px; }
+  .link-session [data-link-source] { gap: 6px; }
+  .link-session__status { padding-left: 8px; }
+  .link-session [data-link-done] { padding: 6px 10px; }
+}

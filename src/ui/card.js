@@ -1,3 +1,4 @@
+import { connectionHandlesView } from './connection-controls.js';
 import { CARD_TYPE_CONFIG, isCardType } from '../domain/card-types.js';
 import {
   cardLoadingAttributes,
@@ -121,7 +122,7 @@ function regularArticleView({ type, title, config, loading }) {
 
 function cardControlsView() {
   return `
-    <button class="connection-button connection-action-button" type="button"></button>
+    ${connectionHandlesView()}
     <button class="canvas-card-remove" type="button" title="Remove from this Board" aria-label="Remove from this Board">
       ${icon('minus')}
     </button>

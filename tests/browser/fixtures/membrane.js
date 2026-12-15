@@ -1,4 +1,5 @@
 import '/src/styles.css';
+import '/src/ui/connection-controls.css';
 import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
@@ -18,7 +19,13 @@ const scale = Number(params.get('scale')) || (showcase ? .75 : .47);
 localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify({ x: 90, y: 120, scale }));
 sessionStorage.setItem('actions:theme:v1', 'dark');
 
-const nodes = showcase ? [
+const linking = params.has('links');
+const nodes = linking ? [
+  ['action', 50, 250, 'відео на ютуб'],
+  ['action', 790, 20, 'Копірайтинг сторітелінг'],
+  ['action', 790, 250, 'мій голос'],
+  ['action', 790, 480, 'монтаж відео'],
+] : showcase ? [
   ['thought', 47, 118, 'Зняти серію про автоматизацію'],
   ['question', 47, 391, 'З чого почати відео?'],
   ['observation', 47, 650, 'Глядачі пропускають вступ'],
@@ -50,16 +57,16 @@ const nodes = showcase ? [
   ['motive', 1725, 957, 'До 4 днів'],
   ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
 ];
-const edges = showcase
+const edges = linking ? [[0, 1], [0, 2]] : showcase
   ? [[0,1],[1,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6],[6,7],[7,8],[8,9],[9,10]]
   : [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
     [15,16],[16,17],[14,17]];
 const items = nodes.map(([kind, x, y], i) => ({
-  id: 'item-' + i, resource_id: String(i), x, y, vector_item_id: 'u',
+  id: 'item-' + i, resource_id: String(i), x, y, vector_item_id: linking ? null : 'u',
   kind: isThoughtKind(kind) ? 'thought' : kind,
 }));
-items.push(
+if (!linking) items.push(
   { id: 'u', kind: 'vector', resource_id: showcase ? 'Контент' : 'Upwork', x: 0, y: 0 },
   { id: 'd', kind: 'vector', resource_id: 'Розвиток', x: 0, y: -1100 },
 );
@@ -70,6 +77,7 @@ const connections = edges.map(([a, b], i) => ({
 const layoutWrites = [];
 const writes = { creates: [], placements: [], layouts: layoutWrites };
 window.creationWrites = writes;
+window.linkWrites = [];
 mountApp(document.querySelector('#app'), {
   api: {
     addItem: async item => {
@@ -82,12 +90,17 @@ mountApp(document.querySelector('#app'), {
         },
       };
     },
-    replaceConnections: async ({ sourceItemId, targetItemIds, baseRevision }) => ({
-      revision: baseRevision + 1,
-      connections: targetItemIds.map(id => ({
-        id: sourceItemId + '-' + id, source_item_id: sourceItemId, target_item_id: id, kind: 'related',
-      })),
-    }),
+    async replaceConnections({ sourceItemId, targetItemIds, baseRevision }) {
+      window.linkWrites.push({ sourceItemId, targetItemIds, baseRevision });
+      await window.holdLinks;
+      if (params.has('rejectLinks')) throw new Error('Links failed');
+      return {
+        revision: baseRevision + 1,
+        connections: targetItemIds.map(id => ({
+          id: sourceItemId + '-' + id, source_item_id: sourceItemId, target_item_id: id, kind: 'related',
+        })),
+      };
+    },
     getCanvas: async () => ({
       id: 'navigation-board', revision: 1, items: structuredClone(items),
       connections,

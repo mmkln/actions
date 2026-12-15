@@ -16,7 +16,9 @@ function split(start, a, b, end) {
   };
 }
 
-export function routeConnection(source, target, cards) {
+const directions = { right: [1, 0], left: [-1, 0], top: [0, -1], bottom: [0, 1] };
+
+export function routeConnection(source, target, cards, anchor) {
   const dx = target.x + target.width / 2 - source.x - source.width / 2;
   const dy = target.y + target.height / 2 - source.y - source.height / 2;
   const vertical = Math.abs(dy) > Math.abs(dx) * 1.04;
@@ -31,7 +33,15 @@ export function routeConnection(source, target, cards) {
     const slope = node.appearance?.shape === 'text' ? 0 : clamp(dy / Math.max(1, Math.abs(dx)) * .58, .58);
     return getNodeAnchor(node, sign * Math.sign(dx), sign * slope);
   }
-  const p = port(source, 1), q = port(target, -1);
+  const origin = directions[anchor];
+  const p = origin ? getNodeAnchor(source, ...origin, 0) : port(source, 1);
+  // Snap to the side facing the source port, not the mouse position inside the card.
+  const tx = p.x - target.x - target.width / 2;
+  const ty = p.y - target.y - target.height / 2;
+  const facing = Math.abs(tx) >= Math.abs(ty) ? [Math.sign(tx), 0] : [0, Math.sign(ty)];
+  const q = !origin ? port(target, -1)
+    : target.width === 0 && target.height === 0 ? { x: target.x, y: target.y }
+      : getNodeAnchor(target, ...facing, 0);
   const x = q.x - p.x, y = q.y - p.y;
   // Only test obstacles near the route, not every card for every sample.
   const obstacles = cards.filter(n => n !== source && n !== target &&
@@ -41,7 +51,13 @@ export function routeConnection(source, target, cards) {
   function candidate(bow) {
     const a = vertical ? { x: p.x + bow, y: p.y + y * .5 } : { x: p.x + x * .48, y: p.y + bow };
     const b = vertical ? { x: q.x + bow, y: q.y - y * .5 } : { x: q.x - x * .48, y: q.y + bow };
-    if (!vertical && steep && source.appearance?.shape === 'arrow') {
+    if (origin) {
+      const bend = Math.min(290, Math.hypot(x, y) * .45);
+      a.x = p.x + origin[0] * bend + origin[1] * bow;
+      a.y = p.y + origin[1] * bend + origin[0] * bow;
+      b.x = q.x + facing[0] * bend + facing[1] * bow;
+      b.y = q.y + facing[1] * bend + facing[0] * bow;
+    } else if (!vertical && steep && source.appearance?.shape === 'arrow') {
       a.x = p.x;
       a.y = p.y + y * .68;
     }
@@ -57,7 +73,7 @@ export function routeConnection(source, target, cards) {
     }
     return { ...split(p, a, b, q), samples, blocked };
   }
-  const direct = candidate(Math.abs(vertical ? x : y) < 50 ? 4 : 0);
+  const direct = candidate(!origin && Math.abs(vertical ? x : y) < 50 ? 4 : 0);
   if (!direct.blocked) return direct;
   for (const bow of [-90, 90, -185, 185, -320, 320]) {
     const route = candidate(bow);

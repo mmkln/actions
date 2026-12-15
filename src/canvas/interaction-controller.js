@@ -40,6 +40,7 @@ export function createCanvasInteractionController({
   onItemFinish = null,
   onItemClick = null,
   onContextRequest = null,
+  links = null,
   onInteractionReset = null,
   getCamera = () => null,
   onPanBy,
@@ -185,7 +186,9 @@ export function createCanvasInteractionController({
   }
 
   function handlePointerDown(event) {
-    if (gesture || isBlocked() || closest(event.target, EDITABLE_SELECTOR)) return;
+    if (gesture || isBlocked()) return;
+    const handle = links && closest(event.target, '[data-connection-handle]');
+    if (!handle && closest(event.target, EDITABLE_SELECTOR)) return;
     finishCameraNavigation();
     if (event.button === 1 || event.button === 2 || (event.button === 0 && spacePressed)) {
       beginPan(event);
@@ -194,6 +197,17 @@ export function createCanvasInteractionController({
     if (event.button !== 0) return;
 
     const cardId = closest(event.target, '.canvas-card-position')?.dataset.itemId;
+    if (links?.active()) {
+      startGesture(event, { type: 'link-target', cardId, dragging: false });
+      return;
+    }
+    if (handle) {
+      if (links.start(cardId, handle.dataset.connectionHandle)) {
+        onInteractionReset?.();
+        startGesture(event, { type: 'link', cardId, dragging: false });
+      }
+      return;
+    }
     if (cardId) {
       if (!canSelect()) return;
       startGesture(event, {
@@ -281,13 +295,58 @@ export function createCanvasInteractionController({
     gesture.lastClient = { x: event.clientX, y: event.clientY };
   }
 
+  // Pointer capture retargets events to the viewport, not the card under the cursor.
+  function linkHit(event) {
+    const clientPoint = { x: event.clientX, y: event.clientY };
+    const element = documentTarget.elementFromPoint(clientPoint.x, clientPoint.y);
+    const inside = viewport.contains(element);
+    const targetId = inside ? closest(element, '.canvas-card-position')?.dataset.itemId : null;
+    return { clientPoint, worldPoint: clientToWorld(clientPoint), targetId, inside };
+  }
+
+  function finishLink(current, event, cancelled) {
+    if (cancelled) {
+      if (current.type === 'link') links.close();
+      else links.preview(null);
+      return;
+    }
+    const dragged = current.dragging || passedThreshold(event, current);
+    if (current.type === 'link-target') {
+      if (dragged) return;
+      const hit = linkHit(event);
+      if (hit.inside && current.cardId === hit.targetId) {
+        if (hit.targetId) links.toggle(hit.targetId);
+        else links.close();
+      }
+      return;
+    }
+    if (!dragged) {
+      links.pin();
+      return;
+    }
+    const hit = linkHit(event);
+    if (hit.targetId) links.add(hit.targetId);
+    if (event.shiftKey && hit.inside) links.pin();
+    else {
+      links.close();
+      if (hit.inside && !hit.targetId) onContextRequest?.({ ...hit, cardId: current.cardId });
+    }
+  }
+
   function handlePointerMove(event) {
     if (gesture) {
       if (event.pointerId !== gesture.pointerId) return;
       if (isBlocked()) { cancelActiveGesture(); return; }
-      if (gesture.type === 'items') moveItems(event);
+      if (gesture.type === 'link' || gesture.type === 'link-target') {
+        gesture.dragging ||= passedThreshold(event);
+        if (gesture.dragging) links.preview(gesture.type === 'link' ? linkHit(event) : null);
+      } else if (gesture.type === 'items') moveItems(event);
       else if (gesture.type === 'marquee') moveMarquee(event);
       else movePan(event);
+      return;
+    }
+    if (links?.active()) {
+      links.preview(!isBlocked() && viewport.contains(event.target) ? linkHit(event) : null);
       return;
     }
     if (isBlocked() || closest(event.target, '.canvas-card-position, ' + EDITABLE_SELECTOR)) {
@@ -334,7 +393,8 @@ export function createCanvasInteractionController({
       viewport.releasePointerCapture(current.pointerId);
     }
     if (cancelled) onInteractionReset?.();
-    if (current.type === 'items') finishItems(current, event, cancelled);
+    if (current.type === 'link' || current.type === 'link-target') finishLink(current, event, cancelled);
+    else if (current.type === 'items') finishItems(current, event, cancelled);
     else if (current.type === 'pan') {
       viewport.classList.remove('is-panning');
       if (current.dragging) {
@@ -371,7 +431,10 @@ export function createCanvasInteractionController({
   }
 
   function handlePointerLeave() {
-    if (!gesture) setVectorHover(null);
+    if (!gesture) {
+      setVectorHover(null);
+      links?.preview(null);
+    }
   }
 
   function handleKeyDown(event) {
@@ -427,6 +490,7 @@ export function createCanvasInteractionController({
     finishCameraNavigation();
     setSpacePressed(false);
     cancelActiveGesture();
+    links?.preview(null);
     setVectorHover(null);
   }
 

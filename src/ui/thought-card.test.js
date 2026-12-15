@@ -49,7 +49,7 @@ for (const kind of THOUGHT_KINDS) {
     assert.equal(article.style.getPropertyValue('--thought-card-font-weight'), String(presentation.fontWeight));
     assert.equal(article.style.getPropertyValue('--thought-card-font-style'), presentation.fontStyle);
     assert.equal(article.querySelector('header'), null);
-    assert.equal(wrapper.querySelectorAll('.connection-action-button').length, 1);
+    assert.equal(wrapper.querySelectorAll('.connection-handle').length, 4);
     assert.equal(wrapper.querySelectorAll('.canvas-card-remove').length, 1);
   });
 }

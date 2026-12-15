@@ -151,11 +151,9 @@
 .canvas-card-position:is(:hover, :focus-within, .is-canvas-selected) .membrane-open { opacity: 1; }
 @media (hover: none) { .membrane-open { opacity: 1; } }
 
-.is-membrane [data-lens]:is(.is-canvas-selected, .is-connection-source, .is-connection-selected, .is-dragging) .canvas-card.membrane-node {
+.is-membrane [data-lens]:is(.is-canvas-selected, .is-dragging) .canvas-card.membrane-node {
   background: color-mix(in srgb, var(--membrane-hypothesis) 18%, transparent);
 }
 
-[data-lens]:not([data-lens="text"]) .connection-button { left: 10%; top: 0; }
 [data-lens]:not([data-lens="text"]) .canvas-card-remove { right: 10%; top: 0; }
-[data-lens="ellipse"] .connection-button { left: 13%; top: 4%; }
 [data-lens="ellipse"] .canvas-card-remove { right: 13%; top: 4%; }

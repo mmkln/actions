@@ -45,11 +45,11 @@ export function buildGeometryScene({
       const source = cardsById.get(connection.sourceId);
       const target = cardsById.get(connection.targetId);
       if (!source || !target) return null;
-      if (membrane) {
+      if (membrane || connection.sourceAnchor) {
         return {
           ...connection,
           motive: source.kind === 'motive' || target.kind === 'motive',
-          geometry: routeConnection(source, target, cards),
+          geometry: routeConnection(source, target, cards, connection.sourceAnchor),
         };
       }
       return {

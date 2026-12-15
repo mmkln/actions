@@ -30,7 +30,8 @@ export function buildRenderableConnections(persistedConnections, editor) {
       targetId,
       kind: existing?.kind ?? ConnectionKind.RELATED,
       spacing: existing?.spacing ?? ConnectionSpacing.NORMAL,
-      draft: true,
+      draft: !editor.pending,
+      ...(editor.anchor && { sourceAnchor: editor.anchor }),
     };
   });
 

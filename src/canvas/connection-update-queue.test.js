@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createConnectionUpdateQueue } from './connection-update-queue.js';
 
-test('serializes writes and collapses one source to its latest target set', async () => {
+test('serializes writes and coalesces repeated edits of one pair without dropping other targets', async () => {
   const writes = [];
   let releaseFirst;
   const firstWrite = new Promise((resolve) => {
@@ -18,15 +18,17 @@ test('serializes writes and collapses one source to its latest target set', asyn
     onCommit() {},
   });
 
-  queue.enqueue({ sourceItemId: 'source', targetItemIds: ['one'] });
-  queue.enqueue({ sourceItemId: 'source', targetItemIds: ['one', 'two'] });
-  queue.enqueue({ sourceItemId: 'source', targetItemIds: ['two', 'three'] });
+  queue.enqueue({ sourceItemId: 'source', targetItemId: 'one', connected: true });
+  queue.enqueue({ sourceItemId: 'source', targetItemId: 'two', connected: true });
+  queue.enqueue({ sourceItemId: 'source', targetItemId: 'two', connected: false });
+  queue.enqueue({ sourceItemId: 'source', targetItemId: 'three', connected: true });
   releaseFirst();
   await queue.whenIdle();
 
   assert.deepEqual(writes, [
-    { sourceItemId: 'source', targetItemIds: ['one'] },
-    { sourceItemId: 'source', targetItemIds: ['two', 'three'] },
+    { sourceItemId: 'source', targetItemId: 'one', connected: true },
+    { sourceItemId: 'source', targetItemId: 'two', connected: false },
+    { sourceItemId: 'source', targetItemId: 'three', connected: true },
   ]);
 });
 
@@ -40,13 +42,13 @@ test('serializes different sources through one canvas revision stream', async ()
     onCommit() {},
   });
 
-  queue.enqueue({ sourceItemId: 'one', targetItemIds: ['target-a'] });
-  queue.enqueue({ sourceItemId: 'two', targetItemIds: ['target-b'] });
+  queue.enqueue({ sourceItemId: 'one', targetItemId: 'target-a', connected: true });
+  queue.enqueue({ sourceItemId: 'two', targetItemId: 'target-b', connected: true });
   await queue.whenIdle();
 
   assert.deepEqual(writes, [
-    { sourceItemId: 'one', targetItemIds: ['target-a'] },
-    { sourceItemId: 'two', targetItemIds: ['target-b'] },
+    { sourceItemId: 'one', targetItemId: 'target-a', connected: true },
+    { sourceItemId: 'two', targetItemId: 'target-b', connected: true },
   ]);
 });
 
@@ -62,7 +64,7 @@ test('reports busy state around all queued writes', async () => {
     },
   });
 
-  await queue.enqueue({ sourceItemId: 'source', targetItemIds: [] });
+  await queue.enqueue({ sourceItemId: 'source', targetItemId: 'target', connected: false });
 
   assert.deepEqual(busyStates, [true, false]);
 });
@@ -86,8 +88,8 @@ test('clears pending writes after a persistence failure', async () => {
     },
   });
 
-  queue.enqueue({ sourceItemId: 'one', targetItemIds: ['target-a'] });
-  queue.enqueue({ sourceItemId: 'two', targetItemIds: ['target-b'] });
+  queue.enqueue({ sourceItemId: 'one', targetItemId: 'target-a', connected: true });
+  queue.enqueue({ sourceItemId: 'two', targetItemId: 'target-b', connected: true });
   releaseFirst();
   await queue.whenIdle();
 

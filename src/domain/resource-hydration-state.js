@@ -41,7 +41,9 @@ export function completeResourceHydration(state, references, payload) {
     const key = referenceKey(reference);
     const resolved = resolvedResources.get(key);
     if (resolved) {
-      resources.set(key, resolved);
+      const current = state.resources.get(key);
+      resources.set(key, reference.kind === 'thought' && current?.version > resolved.version
+        ? current : resolved);
       return;
     }
 
@@ -77,6 +79,11 @@ export function upsertHydratedResource(state, resource) {
   const pendingKeys = new Set(state.pendingKeys);
   const key = resourceKey(resource.kind, resource.resource_id);
 
+  const current = resources.get(key);
+  // Text and knowledge-kind edits return a lightweight reference without edges.
+  if (resource.kind === 'thought' && current?.connections && !resource.connections) {
+    resource = { ...resource, connections: current.connections };
+  }
   resources.set(key, resource);
   pendingKeys.delete(key);
   return { resources, pendingKeys };

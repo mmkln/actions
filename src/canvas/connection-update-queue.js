@@ -1,19 +1,13 @@
 function normalizeUpdate(update) {
-  if (!update || typeof update.sourceItemId !== 'string') return null;
-
-  return {
-    sourceItemId: update.sourceItemId,
-    targetItemIds: [...new Set(
-      (update.targetItemIds ?? []).filter((targetId) => (
-        typeof targetId === 'string' && targetId !== update.sourceItemId
-      )),
-    )],
-  };
+  const { sourceItemId, targetItemId, connected } = update ?? {};
+  if (typeof sourceItemId !== 'string' || typeof targetItemId !== 'string'
+    || sourceItemId === targetItemId || typeof connected !== 'boolean') return null;
+  return { sourceItemId, targetItemId, connected, ...(update.afterPlacement && { afterPlacement: true }) };
 }
 
 /**
  * Serializes revision-based connection writes across the complete canvas.
- * Repeated edits of one source collapse to the latest requested target set.
+ * Repeated edits of one pair collapse to its latest requested state.
  */
 export function createConnectionUpdateQueue({
   persist,
@@ -21,22 +15,22 @@ export function createConnectionUpdateQueue({
   onBusyChange = null,
   onError = null,
 }) {
-  const pendingBySource = new Map();
+  const pendingByPair = new Map();
   let activePromise = null;
   let closed = false;
 
   async function drain() {
     onBusyChange?.(true);
     try {
-      while (!closed && pendingBySource.size > 0) {
-        const [sourceItemId, update] = pendingBySource.entries().next().value;
-        pendingBySource.delete(sourceItemId);
+      while (!closed && pendingByPair.size > 0) {
+        const [key, update] = pendingByPair.entries().next().value;
+        pendingByPair.delete(key);
 
         try {
           const result = await persist(update);
           await onCommit?.(result, update);
         } catch (error) {
-          pendingBySource.clear();
+          pendingByPair.clear();
           await onError?.(error, update);
           break;
         }
@@ -44,7 +38,7 @@ export function createConnectionUpdateQueue({
     } finally {
       activePromise = null;
       onBusyChange?.(false);
-      if (!closed && pendingBySource.size > 0) start();
+      if (!closed && pendingByPair.size > 0) start();
     }
   }
 
@@ -59,7 +53,7 @@ export function createConnectionUpdateQueue({
       const normalized = normalizeUpdate(update);
       if (!normalized) return Promise.resolve();
 
-      pendingBySource.set(normalized.sourceItemId, normalized);
+      pendingByPair.set(`${normalized.sourceItemId}:${normalized.targetItemId}`, normalized);
       return start();
     },
 
@@ -72,12 +66,12 @@ export function createConnectionUpdateQueue({
     },
 
     clear() {
-      pendingBySource.clear();
+      pendingByPair.clear();
     },
 
     close() {
       closed = true;
-      pendingBySource.clear();
+      pendingByPair.clear();
     },
   });
 }

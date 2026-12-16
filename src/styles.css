@@ -3035,6 +3035,11 @@ button.sequence-card__status:focus-visible {
   }
 }
 
+.layout-status {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-block: 6px;
+}
+
 .canvas__empty {
   pointer-events: none;
   position: absolute;

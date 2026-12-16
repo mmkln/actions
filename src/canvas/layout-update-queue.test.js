@@ -2,6 +2,60 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createLayoutUpdateQueue } from './layout-update-queue.js';
+import { createLayoutState } from './layout-state.js';
+
+test('validation failure rejects the sent batch only, not a later drop', async () => {
+  const committed = [];
+  const invalid = [];
+  const queue = createLayoutUpdateQueue({
+    async persist([change]) {
+      if (change.x < 0) throw Object.assign(new Error('Invalid'), { status: 400 });
+    },
+    onInvalid: ([change]) => invalid.push(change.x),
+    onCommit: ([change]) => committed.push(change.x),
+  });
+  queue.enqueue({ itemId: 'a', x: -1, y: 0 });
+  queue.enqueue({ itemId: 'a', x: 25, y: 0 });
+  assert.equal(await queue.whenIdle(), true);
+  assert.deepEqual(invalid, [-1]);
+  assert.deepEqual(committed, [25]);
+});
+
+test('repeated conflicts pause instead of looping or claiming the canvas was saved', async () => {
+  const layout = createLayoutState();
+  const items = [{ id: 'a', x: 0, y: 0 }];
+  const attempts = [];
+  const queue = createLayoutUpdateQueue({
+    layout,
+    async persist([change]) {
+      attempts.push(change.x);
+      throw Object.assign(new Error('Changed elsewhere'), { status: 409 });
+    },
+    fetchSnapshot: async () => items,
+    applySnapshot: latest => layout.reconcile(items, latest),
+  });
+  await queue.enqueue({ itemId: 'a', x: 30, y: 0 });
+  assert.equal(await queue.whenIdle(), false);
+  assert.equal(queue.isBusy(), true);
+  await queue.enqueue({ itemId: 'a', x: 40, y: 0 });
+  assert.deepEqual(attempts, [30, 30]);
+  assert.equal(layout.resolve(items[0]).x, 40);
+});
+
+test('a late response from a cleared canvas cannot commit into another session', async () => {
+  const committed = [];
+  let release;
+  const queue = createLayoutUpdateQueue({
+    persist: ([change]) => change.itemId === 'old' && new Promise(resolve => { release = resolve; }),
+    onCommit: ([change]) => committed.push(change.itemId),
+  });
+  const first = queue.enqueue({ itemId: 'old', x: 30, y: 0 });
+  queue.clear();
+  await queue.enqueue({ itemId: 'new', x: 40, y: 0 });
+  release();
+  await first;
+  assert.deepEqual(committed, ['new']);
+});
 
 test('serializes writes without blocking newer drag results', async () => {
   const batches = [];

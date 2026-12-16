@@ -145,11 +145,17 @@
   color: var(--membrane-page);
   cursor: pointer;
   opacity: 0;
+  pointer-events: none;
   transition: opacity .12s;
 }
 .membrane-open .icon { width: 24px; height: 24px; }
-.canvas-card-position:is(:hover, :focus-within, .is-canvas-selected) .membrane-open { opacity: 1; }
-@media (hover: none) { .membrane-open { opacity: 1; } }
+.canvas-card-position:is(:hover, :focus-within, .is-canvas-selected):not(.is-dragging) .membrane-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .canvas-card-position:not(.is-dragging) .membrane-open { opacity: 1; pointer-events: auto; }
+}
 
 .is-membrane [data-lens]:is(.is-canvas-selected, .is-dragging) .canvas-card.membrane-node {
   background: color-mix(in srgb, var(--membrane-hypothesis) 18%, transparent);

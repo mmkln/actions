@@ -107,11 +107,16 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
   const selected = () => [...root.querySelectorAll('.is-canvas-selected')].map((element) => element.dataset.itemId);
   const marquee = root.querySelector('[data-canvas-selection-marquee]');
   const world = root.querySelector('[data-canvas-world]');
+  let lastPoint;
+  let buttons = 0;
   function pointer(type, target = viewport, options = {}) {
+    if (type === 'pointerdown') buttons = [1, 4, 2][options.button ?? 0];
+    if (type === 'pointerup' || type === 'pointercancel') buttons = 0;
     const event = new browser.PointerEvent(type, {
       bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0,
-      clientX: 0, clientY: 0, ...options,
+      buttons, ...(type === 'pointerup' && lastPoint), ...options,
     });
+    lastPoint = { clientX: event.clientX, clientY: event.clientY };
     target.dispatchEvent(event);
   }
   function click(id, options = {}) {

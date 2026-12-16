@@ -33,6 +33,7 @@ import {
 } from './canvas/sequence-layout.js';
 import { createCanvasInteractionController } from './canvas/interaction-controller.js';
 import { createLayoutUpdateQueue } from './canvas/layout-update-queue.js';
+import { createLayoutState, layoutPatch } from './canvas/layout-state.js';
 import { createCanvasMinimap } from './canvas/minimap.js';
 import { planCanvasInsertion, resolveCollisionFreePosition } from './canvas/placement.js';
 import {
@@ -237,6 +238,11 @@ function shellView() {
       </section>
 
       ${connectionStatusView()}
+      <aside class="connection-status layout-status" role="status" data-layout-status hidden>
+        <span data-layout-message></span>
+        <button class="connection-status__retry" type="button" data-layout-saved>Use saved</button>
+        <button class="connection-status__retry" type="button" data-layout-retry>Retry</button>
+      </aside>
 
       <aside class="navigation-hud" aria-label="Canvas navigation" data-navigation-hud hidden>
         <canvas
@@ -347,6 +353,10 @@ export function mountApp(root, {
     emptyState: root.querySelector('[data-empty-state]'),
     emptyAction: root.querySelector('[data-empty-action]'),
     connectionStatus: root.querySelector('[data-connection-status]'),
+    layoutStatus: root.querySelector('[data-layout-status]'),
+    layoutMessage: root.querySelector('[data-layout-message]'),
+    layoutRetry: root.querySelector('[data-layout-retry]'),
+    layoutSaved: root.querySelector('[data-layout-saved]'),
     connectionRetry: root.querySelector('[data-connection-retry]'),
     connectionDismiss: root.querySelector('[data-connection-dismiss]'),
     resourcePaletteHost: root.querySelector('[data-resource-palette-host]'),
@@ -453,6 +463,7 @@ export function mountApp(root, {
 
   const cardElements = new Map();
   const pendingSizes = new Map();
+  const layoutState = createLayoutState();
   const measurements = createGlassRenderer
     ? createNodeMeasurements(elements.canvasItems, () => renderScheduler.request({ rebuildGeometry: true }))
     : null;
@@ -623,7 +634,7 @@ export function mountApp(root, {
   async function deleteResourcePermanently() {
     if (!canConfirmResourceDeletion(state.resourceDeletion) || state.saving) return;
 
-    await layoutUpdates.whenIdle();
+    if (!await layoutUpdates.whenIdle()) return;
     if (!canConfirmResourceDeletion(state.resourceDeletion) || state.saving) return;
 
     const resource = state.resourceDeletion.resource;
@@ -789,7 +800,7 @@ export function mountApp(root, {
   }
 
   function presentationPosition(item) {
-    return resolvePresentationPosition(canvasPresentation, item);
+    return resolvePresentationPosition(canvasPresentation, isStructuredView() ? item : layoutState.resolve(item));
   }
 
   function presentationCardGeometry(item) {
@@ -1025,7 +1036,7 @@ export function mountApp(root, {
     );
     const scene = buildGeometryScene({
       membrane: useMembrane(),
-      items: presentation.items,
+      items: isStructuredView() ? presentation.items : presentation.items.map(layoutState.resolve),
       connections,
       getCardRect,
       getVectorTitle: (vectorItem) => itemResource(vectorItem).title,
@@ -1197,22 +1208,57 @@ export function mountApp(root, {
   }
 
   const layoutUpdates = createLayoutUpdateQueue({
-    async persist(changes) {
-      if (!state.canvas) return;
-      const result = await api.updateLayout({
-        baseRevision: state.canvas.revision,
-        changes,
-      });
-      if (state.canvas) state.canvas.revision = result.revision;
+    layout: layoutState,
+    persist: changes => api.updateLayout({ baseRevision: state.canvas.revision, changes }),
+    onCommit(batch, result) {
+      for (const change of batch) {
+        const item = itemById(change.itemId);
+        if (item) Object.assign(item, layoutPatch(change));
+      }
+      state.canvas.revision = result.revision;
+    },
+    async fetchSnapshot() {
+      const snapshot = await api.getCanvas();
+      await interactionController.whenGestureEnds();
+      return snapshot;
+    },
+    applySnapshot(snapshot) {
+      const result = layoutState.reconcile(state.canvas.items, snapshot.items);
+      state.canvas = snapshot;
+      state.connections = (snapshot.connections ?? []).map(normalizeConnection);
+      void loadResources();
+      if (result.removed) showCanvasActionToast('A moved item or its vector was removed elsewhere.');
+      return result;
     },
     onBusyChange(busy) {
       root.toggleAttribute('data-layout-saving', busy);
       renderConnectionUi();
     },
-    async onError(error) {
-      state.error = error;
-      await loadCanvas();
+    onInvalid(batch) {
+      for (const { itemId, width } of batch) {
+        const item = itemById(itemId);
+        if (width !== undefined && item && !cardElements.get(itemId)?.classList.contains('is-resizing')) {
+          scheduleSize(itemId, manualSize(layoutState.resolve(item)), false);
+        }
+      }
+      renderScheduler.request({ items: batch.map(change => change.itemId), rebuildGeometry: true });
+      showCanvasActionToast('The last layout change was rejected.');
     },
+    onPause(problem) {
+      elements.layoutStatus.hidden = !problem;
+      if (!problem) return;
+      const conflict = problem.type === 'conflict';
+      elements.layoutMessage.textContent = conflict
+        ? 'Layout changed elsewhere. Which changes should be kept?'
+        : 'Layout changes not saved.';
+      elements.layoutSaved.hidden = !conflict;
+      elements.layoutRetry.textContent = conflict ? 'Keep mine' : 'Retry';
+    },
+  });
+  elements.layoutRetry.addEventListener('click', () => layoutUpdates.resume());
+  elements.layoutSaved.addEventListener('click', () => {
+    layoutUpdates.resume({ useSaved: true });
+    renderCanvas();
   });
 
   const connectionUpdates = createConnectionUpdateQueue({
@@ -1283,7 +1329,7 @@ export function mountApp(root, {
       ];
     },
     waitForIdle: () => layoutUpdates.whenIdle(),
-    isBusy: () => state.saving,
+    isBusy: () => state.saving || layoutUpdates.isBusy(),
     setBusy: setCanvasSaving,
     onChanged() {
       renderCanvas();
@@ -1385,7 +1431,7 @@ export function mountApp(root, {
   function planResourceInsertion(resource, anchor = null) {
     const bounds = elements.canvasViewport.getBoundingClientRect();
     const candidateGeometry = insertionGeometry(resource, anchor);
-    const obstacles = (state.canvas?.items ?? [])
+    const obstacles = (state.canvas?.items ?? []).map(layoutState.resolve)
       .filter(item => !anchor || item.kind !== CARD_TYPES.VECTOR)
       .map(item => getCardRect(item.id) ?? { ...item, ...presentationCardGeometry(item) });
     if (anchor) {
@@ -1569,7 +1615,7 @@ export function mountApp(root, {
         x: rect.x + rect.width / 2,
         y: rect.y + rect.height / 2,
       },
-      { excludeVectorItemId: item.vector_item_id },
+      { excludeVectorItemId: layoutState.resolve(item).vector_item_id },
     );
   }
 
@@ -1607,16 +1653,11 @@ export function mountApp(root, {
 
   function getCanvasItemPosition(itemId) {
     const item = itemById(itemId);
-    return item ? { x: item.x, y: item.y } : null;
+    return item ? presentationPosition(item) : null;
   }
 
-  function applyCanvasItemPositions(positions) {
-    positions.forEach(({ itemId, x, y }) => {
-      const item = itemById(itemId);
-      if (!item) return;
-      item.x = x;
-      item.y = y;
-    });
+  function previewCanvasItemPositions(positions) {
+    layoutState.setPreview(positions);
     renderScheduler.request({
       items: positions.map(({ itemId }) => itemId),
       rebuildGeometry: true,
@@ -1653,9 +1694,8 @@ export function mountApp(root, {
           if (
             !movedItem
             || movedItem.kind === CARD_TYPES.VECTOR
-            || movedItem.vector_item_id === target.vectorItemId
+            || layoutState.resolve(movedItem).vector_item_id === target.vectorItemId
           ) return;
-          movedItem.vector_item_id = target.vectorItemId;
           const change = changes.find(({ itemId: id }) => id === itemId);
           if (change) change.vectorItemId = target.vectorItemId;
         });
@@ -1666,6 +1706,8 @@ export function mountApp(root, {
   }
 
   function finishCanvasItemsDrag(descriptor) {
+    layoutState.clearPreview();
+    renderScheduler.request({ items: descriptor.movingIds, rebuildGeometry: true });
     descriptor.movingIds.forEach((itemId) => {
       cardElements.get(itemId)?.classList.remove('is-dragging');
     });
@@ -1707,9 +1749,9 @@ export function mountApp(root, {
     const width = size?.width ?? null;
     const height = size?.height ?? null;
     scheduleSize(id, size, false);
-    if ((item.width ?? null) === width && (item.height ?? null) === height) return;
-    Object.assign(item, { width, height });
-    layoutUpdates.enqueue({ itemId: id, x: item.x, y: item.y, width, height });
+    const current = layoutState.resolve(item);
+    if ((current.width ?? null) === width && (current.height ?? null) === height) return;
+    layoutUpdates.enqueue({ itemId: id, x: current.x, y: current.y, width, height });
   }
 
   interactionController = createCanvasInteractionController({
@@ -1728,7 +1770,7 @@ export function mountApp(root, {
       preview: (id, size) => scheduleSize(id, size, true),
       cancel(id) {
         const item = itemById(id);
-        if (item) scheduleSize(id, manualSize(item), false);
+        if (item) scheduleSize(id, manualSize(layoutState.resolve(item)), false);
       },
       commit: commitSize,
       click(id, timestamp) {
@@ -1747,7 +1789,7 @@ export function mountApp(root, {
     getCardDragDescriptor,
     getVectorDragDescriptor,
     getItemPosition: getCanvasItemPosition,
-    applyItemPositions: applyCanvasItemPositions,
+    previewItemPositions: previewCanvasItemPositions,
     onItemDragStart: startCanvasItemsDrag,
     onItemDragMove: moveCanvasItemsDrag,
     onItemDrop: dropCanvasItems,
@@ -1765,7 +1807,7 @@ export function mountApp(root, {
         return;
       }
       const vectorItemId = source
-        ? source.vector_item_id
+        ? layoutState.resolve(source).vector_item_id
         : geometryIndex.hitTestVector(worldPoint)?.vectorItemId;
       const vector = vectorItemId && itemById(vectorItemId);
       boardWorkspace.openCreationMenu({
@@ -1776,6 +1818,7 @@ export function mountApp(root, {
     },
     getCamera: () => viewportController.getCamera(),
     onPanBy: (dx, dy) => viewportController.panBy(dx, dy),
+    onPanPreview: camera => viewportController.reset(camera),
     onCameraCommit: () => viewportController.commit(),
     onPanCancel: (camera) => viewportController.reset(camera, { persist: false }),
     onMarqueeStart: beginCanvasMarquee,
@@ -1890,7 +1933,7 @@ export function mountApp(root, {
       || links.active()
     ) return;
 
-    await layoutUpdates.whenIdle();
+    if (!await layoutUpdates.whenIdle()) return;
     if (!itemById(item.id) || state.saving) return;
 
     const previousItems = state.canvas.items;
@@ -1926,6 +1969,7 @@ export function mountApp(root, {
 
   async function undoItemRemoval() {
     const removal = state.pendingRemoval;
+    if (!await layoutUpdates.whenIdle() || removal !== state.pendingRemoval) return;
     if (!state.canvas || !removal || state.saving) return;
 
     window.clearTimeout(removalTimer);
@@ -2017,7 +2061,7 @@ export function mountApp(root, {
   }
 
   function setWorkspaceView(view, { replace = false, fit = true } = {}) {
-    interactionController?.reset();
+    interactionController?.reset({ keepPan: true });
     const enteringStructuredView = (
       [WORKSPACE_VIEW_MODES.DECOMPOSITION, WORKSPACE_VIEW_MODES.SEQUENCE]
         .includes(view.mode)
@@ -2251,7 +2295,7 @@ export function mountApp(root, {
       });
       cardElements.set(item.id, position);
       elements.canvasItems.append(position);
-      const size = manualSize(item);
+      const size = manualSize(layoutState.resolve(item));
       if (size && !sequence && !decomposition) {
         applyCardSize(item.id, resizeCard(size, { x: 0, y: 0 }, appearance));
       }
@@ -2510,7 +2554,7 @@ export function mountApp(root, {
   setMinimapCollapsed(initialMinimapCollapsed(), { persist: false });
 
   window.addEventListener('popstate', () => {
-    interactionController?.reset();
+    interactionController?.reset({ keepPan: true });
     links.close();
     const previousMode = state.workspaceView.mode;
     state.workspaceView = parseWorkspaceView(window.location);

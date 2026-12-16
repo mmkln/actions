@@ -63,6 +63,7 @@ function createEventSurface() {
 function pointerEvent({
   pointerId = 1,
   button = 0,
+  buttons,
   clientX = 0,
   clientY = 0,
   pointerType = 'mouse',
@@ -75,6 +76,7 @@ function pointerEvent({
   return {
     pointerId,
     button,
+    buttons,
     clientX,
     clientY,
     pointerType,
@@ -174,7 +176,10 @@ function createHarness(overrides = {}) {
       movingIds: shiftKey ? hit.allMemberIds : hit.islandMemberIds,
     }),
     getItemPosition: (itemId) => positions.get(itemId),
-    applyItemPositions(nextPositions) {
+    onItemCancel(_, origins) {
+      origins.forEach((position, id) => positions.set(id, position));
+    },
+    previewItemPositions(nextPositions) {
       calls.applied.push(nextPositions);
       nextPositions.forEach(({ itemId, x, y }) => {
         positions.set(itemId, { x, y });
@@ -186,6 +191,10 @@ function createHarness(overrides = {}) {
     onItemFinish: (descriptor, result) => calls.finishes.push({ descriptor, ...result }),
     onInteractionReset: () => { calls.resets += 1; },
     getCamera: () => ({ ...camera }),
+    onPanPreview(next) {
+      calls.pans.push({ dx: next.x - camera.x, dy: next.y - camera.y });
+      camera = next;
+    },
     onPanBy(dx, dy) {
       calls.pans.push({ dx, dy });
       camera.x += dx;
@@ -376,7 +385,12 @@ test('routes background dragging to camera pan and commits once', () => {
 });
 
 function pointer(h, type, options = {}) {
-  const event = pointerEvent({ target: backgroundTarget(), ...options });
+  const event = pointerEvent({
+    target: backgroundTarget(),
+    ...(type === 'pointerup' && h.lastPoint),
+    ...options,
+  });
+  h.lastPoint = { clientX: event.clientX, clientY: event.clientY };
   if (type === 'pointerdown') {
     h.viewport.appendChild(event.target);
     h.eventTarget.emit(type, event);
@@ -493,7 +507,7 @@ test('Shift marquee unions initial selection with current hits, not all previous
 });
 
 test('marquee and group drag use world coordinates while threshold stays in screen pixels', () => {
-  const h = createHarness({ clientToWorld: ({ x, y }) => ({ x: (x - 20) / 0.5, y: (y - 10) / 0.5 }) });
+  const h = createHarness({ getCamera: () => ({ scale: .5 }), clientToWorld: ({ x, y }) => ({ x: (x - 20) / 0.5, y: (y - 10) / 0.5 }) });
   pointer(h, 'pointerdown', { clientX: 20, clientY: 10 });
   pointer(h, 'pointermove', { clientX: 95, clientY: 120 });
   assert.deepEqual(h.selected(), ['card-1']);
@@ -505,14 +519,13 @@ test('marquee and group drag use world coordinates while threshold stays in scre
   assert.deepEqual(h.positions.get('card-1'), { x: 112, y: 220 });
 });
 
-for (const cancel of ['escape', 'pointercancel', 'lostpointercapture', 'blur', 'reset', 'destroy']) {
+for (const cancel of ['escape', 'pointercancel', 'blur', 'reset', 'destroy']) {
   test(`${cancel} restores drag origins and selection without persisting or resurrecting the gesture`, () => {
     const h = createHarness();
     h.select(['card-2']);
     pointer(h, 'pointerdown', { target: cardTarget('card-1') });
     pointer(h, 'pointermove', { clientX: 20 });
     if (cancel === 'escape') key(h, 'Escape');
-    else if (cancel === 'lostpointercapture') h.viewport.emit(cancel, pointerEvent());
     else if (cancel === 'blur') h.eventTarget.emit(cancel, {});
     else if (cancel === 'reset' || cancel === 'destroy') h.controller[cancel]();
     else pointer(h, cancel);
@@ -524,6 +537,61 @@ for (const cancel of ['escape', 'pointercancel', 'lostpointercapture', 'blur', '
     assert.equal(h.calls.finishes.length, 1);
     assert.equal(h.calls.finishes[0].cancelled, true);
     assert.equal(h.viewport.hasPointerCapture(1), false);
+  });
+}
+
+for (const button of [0, 2]) {
+  const subject = button ? 'camera' : 'card';
+  const down = { button, target: cardTarget('card-1') };
+  const x = h => button ? h.camera().x : h.positions.get('card-1').x - 100;
+  const writes = h => button ? h.calls.panCommits : h.calls.drops.length;
+
+  test(subject + ' uses release coordinates, even without any move or after lost capture', () => {
+    for (const distance of [null, 4, 30]) {
+      const h = createHarness();
+      pointer(h, 'pointerdown', down);
+      if (distance != null) pointer(h, 'pointermove', { clientX: distance });
+      h.viewport.emit('lostpointercapture', pointerEvent());
+      pointer(h, 'pointerup', { button, clientX: 90 });
+      h.viewport.emit('lostpointercapture', pointerEvent());
+      assert.equal(x(h), 90);
+      assert.equal(writes(h), 1);
+      assert.equal(h.calls.clicks.length, 0);
+    }
+  });
+
+  test(subject + ' ends on the initiating mouse button, not the last button', () => {
+    const h = createHarness();
+    pointer(h, 'pointerdown', down);
+    pointer(h, 'pointerdown', { button: button ? 0 : 2, buttons: 3, clientX: 12 });
+    pointer(h, 'pointermove', { buttons: 3, clientX: 25 });
+    pointer(h, 'pointermove', { button, buttons: button ? 1 : 2, clientX: 42 });
+    pointer(h, 'pointerup', { button: button ? 0 : 2, buttons: 0, clientX: 90 });
+    assert.equal(x(h), 42);
+    assert.equal(writes(h), 1);
+  });
+
+  test(subject + ' does not jump to the cursor after a missed release', () => {
+    const h = createHarness();
+    pointer(h, 'pointerdown', down);
+    pointer(h, 'pointermove', { clientX: 21 });
+    h.viewport.emit('lostpointercapture', pointerEvent());
+    pointer(h, 'pointermove', { button: -1, buttons: 0, clientX: 500 });
+    assert.equal(x(h), 21);
+    assert.equal(writes(h), 1);
+    assert.equal(h.controller.hasActiveInput(), false);
+  });
+}
+
+for (const reason of ['blur', 'pointercancel']) {
+  test(reason + ' leaves a panned camera where it was last seen', () => {
+    const h = createHarness();
+    pointer(h, 'pointerdown', { button: 2 });
+    pointer(h, 'pointermove', { clientX: 27 });
+    h.eventTarget.emit(reason, pointerEvent());
+    assert.equal(h.camera().x, 27);
+    assert.equal(h.calls.panCommits, 1);
+    assert.equal(h.controller.hasActiveInput(), false);
   });
 }
 
@@ -640,11 +708,11 @@ test('Shift dragging a vector handle moves all islands without toggling selectio
   assert.deepEqual(h.selected(), ['card-1']);
 });
 
-test('right pan reserves the canvas menu immediately but waits six screen pixels to capture and move', () => {
+test('right pan reserves the canvas menu immediately but captures immediately and waits six screen pixels to move', () => {
   const h = createHarness({ clientToWorld: ({ x, y }) => ({ x: x * 2, y: y * 2 }) });
   const down = pointer(h, 'pointerdown', { button: 2, clientX: 10, clientY: 20 });
   assert.equal(down.defaultPrevented, false);
-  assert.equal(h.viewport.hasPointerCapture(1), false);
+  assert.equal(h.viewport.hasPointerCapture(1), true);
   assert.equal(h.viewport.classList.contains('is-panning'), false);
   pointer(h, 'pointermove', { clientX: 15, clientY: 20 });
   assert.deepEqual(h.calls.pans, []);
@@ -692,7 +760,7 @@ for (const menuTiming of ['before movement', 'before pointerup', 'after pointeru
     pointer(h, 'pointerdown', { button: 2 });
     if (menuTiming === 'before movement') {
       assert.equal(contextMenu(h).defaultPrevented, true);
-      assert.equal(h.viewport.hasPointerCapture(1), false);
+      assert.equal(h.viewport.hasPointerCapture(1), true);
     }
     pointer(h, 'pointermove', { clientX: 20 });
     assert.deepEqual(h.camera(), { x: 20, y: 0, scale: 1 });
@@ -738,7 +806,7 @@ test('early contextmenu preserves the pending right pan and its six-pixel thresh
   assert.equal(contextMenu(h).defaultPrevented, true);
   pointer(h, 'pointermove', { clientX: 5 });
   assert.deepEqual(h.calls.pans, []);
-  assert.equal(h.viewport.hasPointerCapture(1), false);
+  assert.equal(h.viewport.hasPointerCapture(1), true);
   pointer(h, 'pointermove', { clientX: 50 });
   assert.deepEqual(h.camera(), { x: 50, y: 0, scale: 1 });
   assert.equal(h.viewport.classList.contains('is-panning'), true);
@@ -776,17 +844,14 @@ test('menu suppression stays inside the owning viewport before and after the pan
   assert.equal(h.calls.panCommits, 1);
 });
 
-for (const cancel of ['escape', 'pointercancel', 'lostpointercapture', 'blur', 'reset']) {
+for (const cancel of ['escape', 'reset']) {
   test(`${cancel} rolls back a right pan without committing or leaking a menu on release`, () => {
     const h = createHarness();
     h.select(['card-1']);
     pointer(h, 'pointerdown', { button: 2 });
     pointer(h, 'pointermove', { clientX: 20 });
     if (cancel === 'escape') key(h, 'Escape');
-    else if (cancel === 'lostpointercapture') h.viewport.emit(cancel, pointerEvent());
-    else if (cancel === 'blur') h.eventTarget.emit(cancel, {});
-    else if (cancel === 'reset') h.controller.reset();
-    else pointer(h, cancel);
+    else h.controller.reset();
     pointer(h, 'pointermove', { clientX: 50 });
     pointer(h, 'pointerup', { button: 2 });
     assert.deepEqual(h.camera(), { x: 0, y: 0, scale: 1 });

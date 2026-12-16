@@ -6,8 +6,8 @@ import {
 } from './selection.js';
 import { isNavigationArrow, keyboardPanDirection, normalizeWheelInput } from './navigation-input.js';
 import { resizeCard } from './card-resize.js';
+import { createDragSession, DRAG_THRESHOLD_PX, translateItems } from './drag-session.js';
 
-const DRAG_THRESHOLD_PX = 6;
 const EDITABLE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"]';
 const NATIVE_SCROLL_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-native-scroll]';
 const WHEEL_COMMIT_DELAY_MS = 150;
@@ -33,7 +33,7 @@ export function createCanvasInteractionController({
   getCardDragDescriptor,
   getVectorDragDescriptor,
   getItemPosition,
-  applyItemPositions,
+  previewItemPositions,
   onItemDragStart = null,
   onItemDragMove = null,
   onItemDrop = null,
@@ -44,8 +44,9 @@ export function createCanvasInteractionController({
   links = null,
   resize = null,
   onInteractionReset = null,
-  getCamera = () => null,
+  getCamera,
   onPanBy,
+  onPanPreview,
   onCameraCommit,
   onPanCancel = null,
   onMarqueeStart,
@@ -61,6 +62,7 @@ export function createCanvasInteractionController({
   documentTarget = viewport.ownerDocument,
 }) {
   let gesture = null;
+  const idleWaiters = new Set();
   let hoveredVectorId = null;
   let spacePressed = false;
   // Claim the right-button menu from pointerdown, including a delayed menu
@@ -160,12 +162,14 @@ export function createCanvasInteractionController({
       modified: Boolean(event.shiftKey || event.ctrlKey || event.metaKey || event.altKey),
       ...details,
     };
-    // Right pan captures only after crossing the movement threshold.
-    // Its native menu is handled separately, even before the first move.
-    if (event.button !== 2) {
-      capturePointer(event.pointerId);
-      event.preventDefault();
+    if (details.type === 'items' || details.type === 'pan') {
+      gesture.camera = getCamera();
+      gesture.drag = createDragSession(event, details.type === 'pan' && event.button !== 2
+        ? 0 : DRAG_THRESHOLD_PX);
     }
+    // Capture before the first move, including a fast right drag outside.
+    capturePointer(event.pointerId);
+    if (event.button !== 2) event.preventDefault();
   }
 
   function beginPan(event) {
@@ -173,16 +177,16 @@ export function createCanvasInteractionController({
     startGesture(event, {
       type: 'pan',
       cardId: closest(event.target, '.canvas-card-position')?.dataset.itemId ?? null,
-      dragging: event.button !== 2,
-      lastClient: { x: event.clientX, y: event.clientY },
-      camera: getCamera(),
     });
     if (event.button === 2) suppressContextMenu = true;
-    if (gesture.dragging) viewport.classList.add('is-panning');
+    if (gesture.drag.latest.dragging) viewport.classList.add('is-panning');
   }
 
-  function handlePointerStart() {
+  function handlePointerStart(event) {
     finishCameraNavigation();
+    // A new mouse press can be the first event after a missed release.
+    if (gesture?.drag && event.pointerType === 'mouse' && event.pointerId === gesture.pointerId
+      && (event.button === gesture.button || gesture.drag.released(event))) finishLastSample();
     // A new click, even outside the viewport, must not inherit suppression.
     if (!gesture) suppressContextMenu = false;
   }
@@ -220,7 +224,7 @@ export function createCanvasInteractionController({
     if (cardId) {
       if (!canSelect()) return;
       startGesture(event, {
-        type: 'items', cardId, dragging: false,
+        type: 'items', cardId,
         previousSelection: createCanvasSelection(getSelection().selectedIds),
       });
       return;
@@ -228,7 +232,7 @@ export function createCanvasInteractionController({
 
     const hit = hitTestVectorHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
     if (hit && canSelect()) {
-      startGesture(event, { type: 'items', vectorHit: hit, dragging: false });
+      startGesture(event, { type: 'items', vectorHit: hit });
       return;
     }
 
@@ -273,36 +277,39 @@ export function createCanvasInteractionController({
     }
   }
 
-  function moveItems(event) {
-    if (!gesture.dragging) {
-      if (!passedThreshold(event)) return;
-      onInteractionReset?.();
-      if (gesture.cardId) {
-        onSelectionChange(selectionForItemDrag(getSelection(), gesture.cardId, gesture));
-      }
-      // Resolve the moving group only after updating selection.
-      const descriptor = gesture.cardId
-        ? getCardDragDescriptor(gesture.cardId)
-        : getVectorDragDescriptor(gesture.vectorHit, { shiftKey: gesture.additive });
-      const origins = new Map((descriptor?.movingIds ?? [])
-        .map((id) => [id, getItemPosition(id)])
-        .filter(([, position]) => position));
-      if (!origins.size) {
-        cancelActiveGesture();
-        return;
-      }
-      gesture.descriptor = descriptor;
-      gesture.origins = origins;
-      gesture.dragging = true;
-      onItemDragStart?.(descriptor);
+  function beginItemDrag(current) {
+    onInteractionReset?.();
+    if (current.cardId) {
+      onSelectionChange(selectionForItemDrag(getSelection(), current.cardId, current));
     }
-    const pointer = clientToWorld({ x: event.clientX, y: event.clientY });
-    const delta = { x: pointer.x - gesture.startWorld.x, y: pointer.y - gesture.startWorld.y };
-    const positions = [...gesture.origins].map(([itemId, origin]) => ({
-      itemId, x: origin.x + delta.x, y: origin.y + delta.y,
-    }));
-    applyItemPositions(positions, gesture.descriptor);
-    onItemDragMove?.(gesture.descriptor, positions);
+    const descriptor = current.cardId
+      ? getCardDragDescriptor(current.cardId)
+      : getVectorDragDescriptor(current.vectorHit, { shiftKey: current.additive });
+    const origins = new Map((descriptor?.movingIds ?? [])
+      .map(id => [id, getItemPosition(id)])
+      .filter(([, position]) => position));
+    if (!origins.size) return false;
+    current.descriptor = descriptor;
+    current.origins = origins;
+    onItemDragStart?.(descriptor);
+    return true;
+  }
+
+  function updateDrag(current, event) {
+    const previous = current.drag.latest;
+    const sample = current.drag.sample(event);
+    if (!sample.dragging || sample === previous) return true;
+    if (current.type === 'pan') {
+      viewport.classList.add('is-panning');
+      const { x, y, scale } = current.camera;
+      onPanPreview({ x: x + sample.dx, y: y + sample.dy, scale });
+    } else {
+      if (!current.origins && !beginItemDrag(current)) return false;
+      current.positions = translateItems(current.origins, sample, current.camera.scale);
+      previewItemPositions(current.positions);
+      onItemDragMove?.(current.descriptor, current.positions);
+    }
+    return true;
   }
 
   function moveMarquee(event) {
@@ -316,18 +323,6 @@ export function createCanvasInteractionController({
       gesture.startWorld,
       clientToWorld({ x: event.clientX, y: event.clientY }),
     ), gesture.context);
-  }
-
-  function movePan(event) {
-    if (!gesture.dragging) {
-      if (!passedThreshold(event)) return;
-      gesture.dragging = true;
-      capturePointer(gesture.pointerId);
-      viewport.classList.add('is-panning');
-    }
-    event.preventDefault();
-    onPanBy(event.clientX - gesture.lastClient.x, event.clientY - gesture.lastClient.y);
-    gesture.lastClient = { x: event.clientX, y: event.clientY };
   }
 
   // Pointer capture retargets events to the viewport, not the card under the cursor.
@@ -371,6 +366,16 @@ export function createCanvasInteractionController({
   function handlePointerMove(event) {
     if (gesture) {
       if (event.pointerId !== gesture.pointerId) return;
+      if (gesture.drag) {
+        if (gesture.drag.released(event)) {
+          if (event.button === gesture.button) finishGesture(event, false);
+          else finishLastSample();
+        } else {
+          event.preventDefault();
+          if (!updateDrag(gesture, event)) cancelActiveGesture();
+        }
+        return;
+      }
       if (isBlocked()) { cancelActiveGesture(); return; }
       if (gesture.type === 'resize') {
         gesture.dragging ||= passedThreshold(event);
@@ -378,9 +383,7 @@ export function createCanvasInteractionController({
       } else if (gesture.type === 'link' || gesture.type === 'link-target') {
         gesture.dragging ||= passedThreshold(event);
         if (gesture.dragging) links.preview(gesture.type === 'link' ? linkHit(event) : null);
-      } else if (gesture.type === 'items') moveItems(event);
-      else if (gesture.type === 'marquee') moveMarquee(event);
-      else movePan(event);
+      } else if (gesture.type === 'marquee') moveMarquee(event);
       return;
     }
     if (links?.active()) {
@@ -397,18 +400,13 @@ export function createCanvasInteractionController({
 
   function finishItems(current, event, cancelled) {
     if (cancelled) {
-      if (current.origins) {
-        const positions = [...current.origins].map(([itemId, position]) => ({ itemId, ...position }));
-        applyItemPositions(positions, current.descriptor);
-        onItemCancel?.(current.descriptor, positions);
-      }
+      if (current.origins) onItemCancel?.(current.descriptor, current.origins);
       if (current.previousSelection) onSelectionChange(current.previousSelection);
-    } else if (current.dragging) {
-      const changes = [...current.origins.keys()].map((itemId) => {
-        const position = getItemPosition(itemId);
-        return { itemId, x: Math.round(position.x), y: Math.round(position.y) };
-      });
-      applyItemPositions(changes, current.descriptor);
+    } else if (current.positions) {
+      const changes = current.positions.map(({ itemId, x, y }) => ({
+        itemId, x: Math.round(x), y: Math.round(y),
+      }));
+      previewItemPositions(changes);
       onItemDrop?.(current.descriptor, changes);
     } else {
       if (current.cardId) {
@@ -418,7 +416,7 @@ export function createCanvasInteractionController({
       else onItemClick?.(current.cardId ?? current.vectorHit.vectorItemId, event.timeStamp);
     }
     if (current.descriptor) {
-      onItemFinish?.(current.descriptor, { cancelled, dragged: current.dragging });
+      onItemFinish?.(current.descriptor, { cancelled, dragged: current.drag.latest.dragging });
     }
   }
 
@@ -430,17 +428,19 @@ export function createCanvasInteractionController({
     if (viewport.hasPointerCapture?.(current.pointerId)) {
       viewport.releasePointerCapture(current.pointerId);
     }
+    // The release may be the first event beyond the threshold.
+    if (!cancelled && current.drag && event) cancelled = !updateDrag(current, event);
     if (cancelled) onInteractionReset?.();
     if (current.type === 'resize') finishResize(current, event, cancelled);
     else if (current.type === 'link' || current.type === 'link-target') finishLink(current, event, cancelled);
     else if (current.type === 'items') finishItems(current, event, cancelled);
     else if (current.type === 'pan') {
       viewport.classList.remove('is-panning');
-      if (current.dragging) {
+      if (current.drag.latest.dragging) {
         if (cancelled) onPanCancel?.(current.camera);
         else onCameraCommit();
-      } else if (!cancelled && current.button === 2 && onContextRequest
-        && !passedThreshold(event, current) && viewport.contains(event.target)) {
+      } else if (!cancelled && event && current.button === 2 && onContextRequest
+        && viewport.contains(event.target)) {
         onContextRequest({
           clientPoint: current.startClient,
           worldPoint: current.startWorld,
@@ -453,6 +453,8 @@ export function createCanvasInteractionController({
       onInteractionReset?.();
       if (!current.additive) onSelectionChange(createCanvasSelection());
     }
+    for (const resolve of idleWaiters) resolve();
+    idleWaiters.clear();
     return true;
   }
 
@@ -461,12 +463,28 @@ export function createCanvasInteractionController({
   }
 
   function handlePointerUp(event) {
-    if (gesture?.pointerId !== event.pointerId || gesture.button !== event.button) return;
-    finishGesture(event, isBlocked());
+    if (gesture?.pointerId !== event.pointerId) return;
+    if (gesture.button === event.button) finishGesture(event, isBlocked());
+    else if (gesture.drag?.released(event)) finishLastSample();
+  }
+
+  function finishLastSample() {
+    // A missed release must never turn into a click or open a menu.
+    finishGesture(null, !gesture.drag.latest.dragging);
+  }
+
+  function interruptGesture() {
+    if (gesture?.type === 'pan') finishLastSample();
+    else cancelActiveGesture();
   }
 
   function handlePointerCancel(event) {
-    if (gesture?.pointerId === event.pointerId) cancelActiveGesture();
+    if (gesture?.pointerId === event.pointerId) interruptGesture();
+  }
+
+  function handleLostCapture(event) {
+    // Moving cards and the camera can continue using the window listeners.
+    if (!gesture?.drag) handlePointerCancel(event);
   }
 
   function handlePointerLeave() {
@@ -545,10 +563,11 @@ export function createCanvasInteractionController({
     }
   }
 
-  function reset() {
+  function reset({ keepPan = false } = {}) {
     finishCameraNavigation();
     setSpacePressed(false);
-    cancelActiveGesture();
+    if (keepPan) interruptGesture();
+    else cancelActiveGesture();
     links?.preview(null);
     setVectorHover(null);
   }
@@ -571,8 +590,12 @@ export function createCanvasInteractionController({
     scheduleCameraCommit();
   }
 
+  function handleBlur() {
+    reset({ keepPan: true });
+  }
+
   function handleVisibilityChange() {
-    if (documentTarget.hidden) reset();
+    if (documentTarget.hidden) handleBlur();
   }
 
   function handleContextMenu(event) {
@@ -592,16 +615,19 @@ export function createCanvasInteractionController({
   eventTarget.addEventListener('pointermove', handlePointerMove, true);
   eventTarget.addEventListener('pointerup', handlePointerUp, true);
   eventTarget.addEventListener('pointercancel', handlePointerCancel, true);
-  eventTarget.addEventListener('blur', reset);
-  eventTarget.addEventListener('pagehide', reset);
+  eventTarget.addEventListener('blur', handleBlur);
+  eventTarget.addEventListener('pagehide', handleBlur);
   viewport.addEventListener('blur', finishCameraNavigation);
   documentTarget?.addEventListener('visibilitychange', handleVisibilityChange);
-  viewport.addEventListener('lostpointercapture', handlePointerCancel);
+  viewport.addEventListener('lostpointercapture', handleLostCapture);
   viewport.addEventListener('pointerleave', handlePointerLeave);
   viewport.addEventListener('wheel', handleWheel, { passive: false });
   eventTarget.addEventListener('contextmenu', handleContextMenu, true);
 
   return Object.freeze({
+    whenGestureEnds() {
+      return gesture ? new Promise(resolve => idleWaiters.add(resolve)) : Promise.resolve();
+    },
     hasActiveInput: () => (
       gesture !== null || spacePressed || pressedArrowKeys.size > 0
       || keyboardFrame !== null || wheelCommitTimer !== null
@@ -614,11 +640,11 @@ export function createCanvasInteractionController({
       eventTarget.removeEventListener('pointermove', handlePointerMove, true);
       eventTarget.removeEventListener('pointerup', handlePointerUp, true);
       eventTarget.removeEventListener('pointercancel', handlePointerCancel, true);
-      eventTarget.removeEventListener('blur', reset);
-      eventTarget.removeEventListener('pagehide', reset);
+      eventTarget.removeEventListener('blur', handleBlur);
+      eventTarget.removeEventListener('pagehide', handleBlur);
       viewport.removeEventListener('blur', finishCameraNavigation);
       documentTarget?.removeEventListener('visibilitychange', handleVisibilityChange);
-      viewport.removeEventListener('lostpointercapture', handlePointerCancel);
+      viewport.removeEventListener('lostpointercapture', handleLostCapture);
       viewport.removeEventListener('pointerleave', handlePointerLeave);
       viewport.removeEventListener('wheel', handleWheel);
       eventTarget.removeEventListener('contextmenu', handleContextMenu, true);

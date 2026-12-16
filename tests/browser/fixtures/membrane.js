@@ -109,10 +109,11 @@ mountApp(document.querySelector('#app'), {
     },
     getCanvas: async () => ({
       id: 'navigation-board', revision: 1, items: structuredClone(items),
-      connections,
+      connections, ...window.layoutSnapshot?.(structuredClone(items)),
     }),
     updateLayout: async (payload) => {
       layoutWrites.push(payload);
+      if (window.saveLayout) return window.saveLayout(payload);
       if (resizing) {
         const change = payload.changes[0];
         if ('width' in change) {

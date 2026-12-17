@@ -52,6 +52,15 @@ test('preferences are scoped, validated and safe when storage is unavailable', (
   assert.equal(saveSlots(throwing, context, slots), false);
 });
 
+test('targets all islands when they fit exactly at 20% zoom', () => {
+  const islands = [
+    { bounds: { minX: 0, minY: 0, maxX: 200, maxY: 100 }, memberIds: ['a'] },
+    { bounds: { minX: 3800, minY: 0, maxX: 4000, maxY: 100 }, memberIds: ['b'] },
+  ];
+  assert.deepEqual(vectorTargetBounds({ islands }, { width: 992, height: 800 }),
+    { x: 0, y: 0, width: 4000, height: 100 });
+});
+
 test('targets include labels, handle empty vectors and select a stable primary island when dispersed', () => {
   const island = { bounds: { minX: 0, minY: 0, maxX: 200, maxY: 100 }, memberIds: ['a'], label: { x: 0, y: -30, width: 100, height: 20 } };
   assert.deepEqual(vectorTargetBounds({ isEmpty: true, islands: [island] }, { width: 1000, height: 800 }), { x: -12, y: -40, width: 212, height: 140 });

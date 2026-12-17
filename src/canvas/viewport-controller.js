@@ -1,7 +1,7 @@
 import { clientPointToWorld, zoomCameraAtClientPoint } from './coordinate-space.js';
 
 
-export const MINIMUM_CANVAS_SCALE = 0.3;
+export const MINIMUM_CANVAS_SCALE = 0.2;
 export const MAXIMUM_CANVAS_SCALE = 1;
 
 function clamp(value, minimum, maximum) {

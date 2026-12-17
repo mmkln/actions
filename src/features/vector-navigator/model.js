@@ -1,3 +1,5 @@
+import { MINIMUM_CANVAS_SCALE } from '../../canvas/viewport-controller.js';
+
 export const SLOT_COUNT = 6;
 export const MENU_SIZE = 520;
 export const INNER_RADIUS = 112;
@@ -91,7 +93,7 @@ export function vectorTargetBounds(geometry, viewport) {
   }
   const all = union(rectangles);
   const fit = Math.min((viewport.width - 192) / Math.max(1, all.width), (viewport.height - 192) / Math.max(1, all.height));
-  if (fit >= 0.3 || rectangles.length === 1) return all;
+  if (fit >= MINIMUM_CANVAS_SCALE || rectangles.length === 1) return all;
   const primary = rectangles.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))[0];
   return union([primary]);
 }

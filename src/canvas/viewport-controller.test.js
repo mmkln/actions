@@ -23,6 +23,16 @@ test('normalizes camera input to the Actions zoom range', () => {
   });
 });
 
+test('wheel zoom and Fit both stop at 20%', () => {
+  const viewport = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) };
+  const controller = createCanvasViewportController({ viewport, world: { style: {} } });
+  controller.zoomByWheel(2000, { x: 500, y: 400 });
+  assert.equal(controller.getCamera().scale, 0.2);
+  controller.reset();
+  controller.fitBounds({ x: 0, y: 0, width: 5000, height: 4000 });
+  assert.equal(controller.getCamera().scale, 0.2);
+});
+
 test('fits world bounds inside the viewport with screen-space padding', () => {
   assert.deepEqual(
     fitCameraToBounds(

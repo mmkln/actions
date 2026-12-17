@@ -15,6 +15,7 @@ import { createThemeController } from '/src/data/theme-controller.js';
 import { isThoughtKind } from '/src/domain/thought-kinds.js';
 
 const params = new URLSearchParams(location.search);
+if (params.has('free')) localStorage.setItem('actions:canvas-grid:navigation-test', JSON.stringify({ snap: false }));
 const showcase = params.has('thoughts');
 const scale = Number(params.get('scale')) || (showcase ? .75 : .47);
 localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify({ x: 90, y: 120, scale }));
@@ -115,9 +116,12 @@ mountApp(document.querySelector('#app'), {
       layoutWrites.push(payload);
       if (window.saveLayout) return window.saveLayout(payload);
       if (resizing) {
-        const change = payload.changes[0];
-        if ('width' in change) {
-          sessionStorage.setItem('saved-size', JSON.stringify({ width: change.width, height: change.height }));
+        const change = payload.changes.find(({ itemId }) => itemId === 'item-0');
+        if (change) {
+          const { itemId, positionAnchor, ...patch } = change;
+          Object.assign(items[0], patch);
+          if (positionAnchor) items[0].position_anchor = positionAnchor;
+          sessionStorage.setItem('saved-size', JSON.stringify(items[0]));
         }
       }
       return { revision: layoutWrites.length + 1 };

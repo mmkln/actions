@@ -8,8 +8,9 @@ import { THOUGHT_KINDS } from '../domain/thought-kinds.js';
 
 // Exercise the real app wiring with isolated DOM, resources and persistence.
 // Canvas drawing itself is covered by geometry renderer tests.
-async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateResource = null } = {}) {
+async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateResource = null, free = false } = {}) {
   const browser = new Window({ url: 'http://localhost/' });
+  if (free) browser.localStorage.setItem('actions:canvas-grid:test', JSON.stringify({ snap: false }));
   const frames = new Map();
   let frameId = 0;
   browser.requestAnimationFrame = (callback) => {
@@ -352,7 +353,7 @@ test('real editor: unavailable source preserves the draft without a connection p
 
 for (const knowledgeKind of THOUGHT_KINDS) {
   test(`real app: hydrated ${knowledgeKind} keeps subtype and card controls through selection and drag`, async (t) => {
-    const h = await mountCanvas(t, { knowledgeKind });
+    const h = await mountCanvas(t, { knowledgeKind, free: true });
     const wrapper = h.card('b');
     const article = wrapper.querySelector('article');
     assert.equal(wrapper.dataset.knowledgeKind, knowledgeKind);
@@ -375,7 +376,7 @@ for (const knowledgeKind of THOUGHT_KINDS) {
 }
 
 test('real app: marquee selects, selected DOM cards move together and persist on drop only', async (t) => {
-  const h = await mountCanvas(t);
+  const h = await mountCanvas(t, { free: true });
   h.pointer('pointerdown');
   h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
   assert.deepEqual(h.selected(), ['a', 'b']);

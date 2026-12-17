@@ -3,6 +3,7 @@
 export function layoutPatch(change) {
   const { x, y } = change;
   const patch = { x, y };
+  if (change.positionAnchor) patch.position_anchor = change.positionAnchor;
   if ('width' in change) Object.assign(patch, { width: change.width, height: change.height });
   if ('vectorItemId' in change) patch.vector_item_id = change.vectorItemId;
   return patch;
@@ -14,7 +15,7 @@ function merge(map, change) {
 
 // A resize also sends x/y. Do not treat those coordinates as a move if
 // only the size was edited. Keep both axes (and both dimensions) together.
-const FIELDS = [['x', 'y'], ['width', 'height'], ['vector_item_id']];
+const FIELDS = [['x', 'y', 'position_anchor'], ['width', 'height'], ['vector_item_id']];
 
 function same(a, b, keys) {
   return keys.every(key => (a[key] ?? null) === (b[key] ?? null));
@@ -22,6 +23,7 @@ function same(a, b, keys) {
 
 function diff(item, desired) {
   const change = { itemId: item.id, x: desired.x, y: desired.y };
+  if (desired.position_anchor) change.positionAnchor = desired.position_anchor;
   if (!same(item, desired, FIELDS[1])) {
     Object.assign(change, { width: desired.width, height: desired.height });
   }
@@ -118,7 +120,7 @@ export function createLayoutState() {
     reconcile,
     useSaved,
     setPreview(positions) {
-      for (const { itemId, x, y } of positions) preview.set(itemId, { x, y });
+      for (const change of positions) preview.set(change.itemId, layoutPatch(change));
     },
     clearPreview: () => preview.clear(),
     stage,

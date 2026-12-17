@@ -1,4 +1,5 @@
-const GRID_WORLD_SPACING = 24;
+import { GRID_STEP, GRID_MAJOR_STEP } from './grid.js';
+
 const GRID_WORLD_DOT_DIAMETER = 1.4;
 const GRID_DOT_FEATHER_DEVICE_PIXELS = 0.5;
 
@@ -24,34 +25,33 @@ function projectDotGeometry(scale, pixelRatio) {
   };
 }
 
-export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = GRID_WORLD_SPACING) {
+export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = GRID_MAJOR_STEP) {
   const scale = Number.isFinite(camera?.scale) && camera.scale > 0
     ? camera.scale
     : 1;
   const ratio = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
-  const spacing = Math.max(
-    1 / ratio,
-    snapToDevicePixel(spacingWorld * scale, ratio),
-  );
+  // CSS radial gradients are centered in each tile. Rounding the tile
+  // size would accumulate visible drift over many cells at fractional zoom.
+  const spacing = spacingWorld * scale;
+  const offset = value => positiveModulo((Number.isFinite(value) ? value : 0) - spacing / 2, spacing);
   const dot = projectDotGeometry(scale, ratio);
 
   return {
     spacing,
-    offsetX: snapToDevicePixel(
-      positiveModulo(Number.isFinite(camera?.x) ? camera.x : 0, spacing),
-      ratio,
-    ),
-    offsetY: snapToDevicePixel(
-      positiveModulo(Number.isFinite(camera?.y) ? camera.y : 0, spacing),
-      ratio,
-    ),
+    offsetX: offset(camera?.x),
+    offsetY: offset(camera?.y),
     dotRadius: dot.radius,
     dotEdge: dot.edge,
   };
 }
 
-export function syncCanvasGrid(viewport, camera, pixelRatio = globalThis.devicePixelRatio || 1, spacingWorld) {
-  const grid = projectCanvasGrid(camera, pixelRatio, spacingWorld);
+export function syncCanvasGrid(viewport, camera, pixelRatio = globalThis.devicePixelRatio || 1, board = true) {
+  const grid = projectCanvasGrid(camera, pixelRatio, board ? GRID_MAJOR_STEP : 24);
+  const minor = projectCanvasGrid(camera, pixelRatio, GRID_STEP);
+  viewport.style.setProperty('--minor-grid-size', `${minor.spacing}px`);
+  viewport.style.setProperty('--minor-grid-x', `${minor.offsetX}px`);
+  viewport.style.setProperty('--minor-grid-y', `${minor.offsetY}px`);
+  viewport.style.setProperty('--minor-grid-opacity', board ? Math.min(.38, Math.max(0, (minor.spacing - 6) / 12)) : 0);
 
   viewport.style.setProperty('--canvas-grid-size', `${grid.spacing}px`);
   viewport.style.setProperty('--canvas-grid-x', `${grid.offsetX}px`);

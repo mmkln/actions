@@ -6,6 +6,8 @@ import {
 } from './selection.js';
 import { isNavigationArrow, keyboardPanDirection, normalizeWheelInput } from './navigation-input.js';
 import { resizeCard } from './card-resize.js';
+import { moveDelta } from './board-geometry.js';
+import { GRID_MAJOR_STEP } from './grid.js';
 import { createDragSession, DRAG_THRESHOLD_PX, translateItems } from './drag-session.js';
 
 const EDITABLE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"]';
@@ -33,6 +35,7 @@ export function createCanvasInteractionController({
   getCardDragDescriptor,
   getVectorDragDescriptor,
   getItemPosition,
+  isSnapEnabled = () => false,
   previewItemPositions,
   onItemDragStart = null,
   onItemDragMove = null,
@@ -252,11 +255,12 @@ export function createCanvasInteractionController({
   }
 
   function resizeAt(current, event) {
+    current.lastPointer = { clientX: event.clientX, clientY: event.clientY };
     const point = clientToWorld({ x: event.clientX, y: event.clientY });
     return resizeCard(current.origin, {
       x: point.x - current.startWorld.x,
       y: point.y - current.startWorld.y,
-    }, current.origin.appearance);
+    }, current.origin.appearance, shouldSnap(event));
   }
 
   function finishResize(current, event, cancelled) {
@@ -286,7 +290,7 @@ export function createCanvasInteractionController({
       ? getCardDragDescriptor(current.cardId)
       : getVectorDragDescriptor(current.vectorHit, { shiftKey: current.additive });
     const origins = new Map((descriptor?.movingIds ?? [])
-      .map(id => [id, getItemPosition(id)])
+      .map(id => [id, getItemPosition(id, descriptor)])
       .filter(([, position]) => position));
     if (!origins.size) return false;
     current.descriptor = descriptor;
@@ -295,17 +299,27 @@ export function createCanvasInteractionController({
     return true;
   }
 
+  function shouldSnap(event) {
+    return isSnapEnabled() && !event.ctrlKey && !event.metaKey;
+  }
+
   function updateDrag(current, event) {
     const previous = current.drag.latest;
     const sample = current.drag.sample(event);
-    if (!sample.dragging || sample === previous) return true;
+    const snap = current.type === 'items' && shouldSnap(event);
+    if (!sample.dragging || (sample === previous && current.snap === snap)) return true;
+    current.snap = snap;
     if (current.type === 'pan') {
       viewport.classList.add('is-panning');
       const { x, y, scale } = current.camera;
       onPanPreview({ x: x + sample.dx, y: y + sample.dy, scale });
     } else {
       if (!current.origins && !beginItemDrag(current)) return false;
-      current.positions = translateItems(current.origins, sample, current.camera.scale);
+      current.lastPointer = { clientX: event.clientX, clientY: event.clientY };
+      const { primaryItemId, vectorItemId, isEmpty } = current.descriptor;
+      const primary = current.origins.get(isEmpty ? vectorItemId : primaryItemId ?? current.cardId);
+      const delta = moveDelta(sample, current.camera.scale, primary?.center ?? primary, snap);
+      current.positions = translateItems(current.origins, delta);
       previewItemPositions(current.positions);
       onItemDragMove?.(current.descriptor, current.positions);
     }
@@ -403,11 +417,7 @@ export function createCanvasInteractionController({
       if (current.origins) onItemCancel?.(current.descriptor, current.origins);
       if (current.previousSelection) onSelectionChange(current.previousSelection);
     } else if (current.positions) {
-      const changes = current.positions.map(({ itemId, x, y }) => ({
-        itemId, x: Math.round(x), y: Math.round(y),
-      }));
-      previewItemPositions(changes);
-      onItemDrop?.(current.descriptor, changes);
+      onItemDrop?.(current.descriptor, current.positions);
     } else {
       if (current.cardId) {
         onSelectionChange(selectionForItemClick(getSelection(), current.cardId, current));
@@ -494,7 +504,15 @@ export function createCanvasInteractionController({
     }
   }
 
+  function refreshSnap(event) {
+    if (!gesture?.lastPointer || !['Control', 'Meta'].includes(event.key)) return;
+    const pointer = { ...gesture.lastPointer, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
+    if (gesture.type === 'items') updateDrag(gesture, pointer);
+    if (gesture.type === 'resize') resize.preview(gesture.cardId, resizeAt(gesture, pointer));
+  }
+
   function handleKeyDown(event) {
+    refreshSnap(event);
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       suppressContextMenu = false;
     }
@@ -509,12 +527,12 @@ export function createCanvasInteractionController({
       const origin = resize.describe(id);
       if (!origin) return false;
       if (isNavigationArrow(event.key)) {
-        const step = event.shiftKey ? 32 : 8;
+        const step = (isSnapEnabled() ? GRID_MAJOR_STEP : 8) * (event.shiftKey ? 4 : 1);
         const delta = {
           x: event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
           y: event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0,
         };
-        resize.commit(id, resizeCard(origin, delta, origin.appearance));
+        resize.commit(id, resizeCard({ ...origin, centered: false }, delta, origin.appearance, isSnapEnabled()));
       } else if (event.key === 'Enter' || event.code === 'Space') {
         if (!event.repeat) resize.commit(id, null);
       } else return false;
@@ -556,6 +574,7 @@ export function createCanvasInteractionController({
   }
 
   function handleKeyUp(event) {
+    refreshSnap(event);
     if (event.code === 'Space') setSpacePressed(false);
     keyboardAccelerated = Boolean(event.shiftKey);
     if (pressedArrowKeys.delete(event.key) && !pressedArrowKeys.size) {

@@ -28,8 +28,9 @@ export function createDragSession(start, threshold = DRAG_THRESHOLD_PX) {
   };
 }
 
-export function translateItems(origins, { dx, dy }, scale) {
+export function translateItems(origins, { x, y }) {
   return [...origins].map(([itemId, origin]) => ({
-    itemId, x: origin.x + dx / scale, y: origin.y + dy / scale,
+    itemId, x: origin.x + x, y: origin.y + y,
+    ...(origin.positionAnchor && { positionAnchor: origin.positionAnchor }),
   }));
 }

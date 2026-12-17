@@ -1,3 +1,5 @@
+import { gridAutoSize } from '../grid.js';
+
 // The same contour drives the DOM clip, 2D fallback, link anchors and WebGL.
 // Polygon vertices are the centres of the corner arcs, relative to the centre.
 function roundedPolygon(vertices, radius, rx, ry) {
@@ -31,8 +33,9 @@ function measureAutoSize({ shape }, width, height) {
   return { width: 2 * Math.ceil(rx), height: 2 * ry };
 }
 
-export function measureNode(appearance, width, height) {
-  return buildNodeGeometry(appearance, measureAutoSize(appearance, width, height));
+export function measureNode(appearance, width, height, centered = false) {
+  const size = measureAutoSize(appearance, width, height);
+  return buildNodeGeometry(appearance, centered ? gridAutoSize(size) : size);
 }
 
 export function buildNodeGeometry(appearance, { width, height }) {

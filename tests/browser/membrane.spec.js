@@ -94,9 +94,15 @@ for (const scale of [.3, 1]) {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 32, y + 20, { steps: 4 });
-    await expect.poll(async () => (await card.boundingBox()).x).toBeGreaterThan(before.x + 30);
+    const expectedX = Math.round(((x + 32 - 90) / scale) / 15) * 15;
+    await expect.poll(async () => {
+      const box = await card.boundingBox();
+      return box.x + box.width / 2;
+    }).toBeCloseTo(90 + expectedX * scale, 1);
     await page.mouse.up();
-    await expect.poll(() => page.evaluate(() => window.layoutWrites.length)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.layoutWrites[0]?.changes[0])).toMatchObject({
+      x: expectedX, positionAnchor: 'center',
+    });
   });
 }
 

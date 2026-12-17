@@ -6,7 +6,7 @@ const grip = page => card(page).locator('[data-resize-handle]');
 const writes = page => page.evaluate(() => window.layoutWrites);
 
 async function open(page, kind, scale) {
-  await page.goto('/tests/browser/fixtures/membrane.html?resize=' + kind + '&scale=' + scale);
+  await page.goto('/tests/browser/fixtures/membrane.html?free&resize=' + kind + '&scale=' + scale);
   await expect(card(page)).toContainText('Якщо показати');
   await expect(grip(page)).toBeHidden();
   await card(page).locator('.canvas-card').click();

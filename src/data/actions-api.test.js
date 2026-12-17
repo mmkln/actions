@@ -14,7 +14,7 @@ test('loads the authenticated canvas from the BFF', async () => {
     },
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
-      return new Response(JSON.stringify({ revision: 1, items: [] }), {
+      return new Response(JSON.stringify({ revision: 1, items: [], geometry_version: 2 }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -25,7 +25,7 @@ test('loads the authenticated canvas from the BFF', async () => {
   const canvas = await api.getCanvas();
 
   assert.equal(canvas.revision, 1);
-  assert.equal(requests[0].url, 'http://actions.test/api/v1/canvas/');
+  assert.equal(requests[0].url, 'http://actions.test/api/v1/canvas/?geometry=2');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer access-token');
 });
 
@@ -51,6 +51,7 @@ test('maps frontend layout fields to the backend contract', async () => {
     baseRevision: 2,
     changes: [{
       itemId: 'item-id',
+      positionAnchor: 'center',
       x: 120,
       y: 240,
       vectorItemId: 'vector-item-id',
@@ -61,6 +62,7 @@ test('maps frontend layout fields to the backend contract', async () => {
     base_revision: 2,
     changes: [{
       item_id: 'item-id',
+      position_anchor: 'center',
       x: 120,
       y: 240,
       vector_item_id: 'vector-item-id',

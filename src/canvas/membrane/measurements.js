@@ -1,8 +1,9 @@
 import { buildNodeGeometry, contentBounds, getNodeAnchor, measureNode } from './node-geometry.js';
 import { cardView } from '../../ui/card.js';
+import { gridAutoSize } from '../grid.js';
 
-function measure(content, appearance) {
-  return measureNode(appearance, content.offsetWidth, content.offsetHeight);
+function measure(content, appearance, centered) {
+  return measureNode(appearance, content.offsetWidth, content.offsetHeight, centered);
 }
 
 function applyShape(element, shape) {
@@ -47,7 +48,7 @@ export function createNodeMeasurements(host, invalidate) {
       if (entry.manual) return null;
       const old = sizes.get(entry.id);
       if (old && old.textWidth === content.offsetWidth && old.textHeight === content.offsetHeight) return null;
-      const shape = measure(content, entry.appearance);
+      const shape = measure(content, entry.appearance, entry.centered);
       return { ...entry, shape, textWidth: content.offsetWidth, textHeight: content.offsetHeight };
     }).filter(Boolean);
     for (const { id, element, shape, textWidth, textHeight } of changes) {
@@ -57,18 +58,19 @@ export function createNodeMeasurements(host, invalidate) {
     return changes.length;
   }
   return {
-    add(id, position, appearance) {
+    add(id, position, appearance, centered = false) {
       const element = position.querySelector('.membrane-node');
       const content = element.querySelector('.membrane-content');
-      entries.set(content, { id, element, appearance });
+      entries.set(content, { id, element, appearance, centered });
       byId.set(id, content);
       observer.observe(content);
     },
-    setSize(id, size) {
+    setSize(id, size, centered = false) {
       const content = byId.get(id);
       const entry = entries.get(content);
       if (!entry) return;
       const { element, appearance } = entry;
+      entry.centered = centered;
       sizes.delete(id);
       if (!size) {
         if (entry.manual) observer.observe(content);
@@ -95,19 +97,23 @@ export function createNodeMeasurements(host, invalidate) {
       byId.clear();
       sizes.clear();
     },
-    candidate(resource, appearance) {
+    candidate(resource, appearance, centered = false) {
       const holder = document.createElement('div');
       holder.className = 'canvas-card-position';
-      holder.dataset.lens = appearance.shape;
+      holder.dataset.cardType = resource.kind;
+      if (appearance) holder.dataset.lens = appearance.shape;
       holder.style.visibility = 'hidden';
       holder.innerHTML = cardView({
         type: resource.kind, title: resource.title, knowledgeKind: resource.knowledge_kind,
         link: resource.link, appearance, controls: false,
       });
       host.append(holder);
-      const shape = measure(holder.querySelector('.membrane-content'), appearance);
+      const card = holder.querySelector('.canvas-card');
+      const shape = appearance
+        ? measure(holder.querySelector('.membrane-content'), appearance, centered)
+        : { width: card.offsetWidth, height: card.offsetHeight };
       holder.remove();
-      return shape;
+      return !appearance && centered ? gridAutoSize(shape) : shape;
     },
   };
 }

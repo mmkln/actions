@@ -32,7 +32,7 @@ test('right pan stays a pan; canceling a card or closing the menu never writes',
   expect(await writes(page)).toEqual({ creates: [], placements: [], layouts: [] });
 });
 
-test('in-vector quick create keeps the cursor anchor at 47% zoom', async ({ page }, testInfo) => {
+test('in-vector quick create snaps to the nearest cursor grid point at 47% zoom', async ({ page }, testInfo) => {
   await open(page);
   await page.mouse.click(405, 380, { button: 'right' });
   await expect(menu(page)).toContainText('Create in Upwork');
@@ -48,10 +48,12 @@ test('in-vector quick create keeps the cursor anchor at 47% zoom', async ({ page
   await page.keyboard.press('Enter');
   await expect(created(page)).toContainText('Підготувати портфоліо');
   const bounds = await created(page).boundingBox();
-  expect(Math.abs(bounds.x + bounds.width / 2 - 405)).toBeLessThan(2);
-  expect(Math.abs(bounds.y + bounds.height / 2 - 380)).toBeLessThan(2);
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(90 + 675 * .47, 1);
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(120 + 555 * .47, 1);
   const { placements, layouts } = await writes(page);
-  expect(placements[0]).toMatchObject({ kind: 'action', vector_item_id: 'u' });
+  expect(placements[0]).toMatchObject({
+    kind: 'action', vector_item_id: 'u', x: 675, y: 555, position_anchor: 'center',
+  });
   expect(layouts).toEqual([]);
 });
 

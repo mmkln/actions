@@ -4,7 +4,7 @@ const card = page => page.locator('[data-item-id="item-0"]');
 const xOf = locator => locator.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e);
 const camera = page => xOf(page.locator('[data-canvas-world]'));
 const writes = page => page.evaluate(() => window.layoutWrites);
-const url = '/tests/browser/fixtures/membrane.html?links&scale=0.6';
+const url = '/tests/browser/fixtures/membrane.html?links&scale=0.6&free';
 
 async function drag(page, dx, release = true) {
   const box = await card(page).boundingBox();

@@ -55,6 +55,10 @@ saved in the ignored `test-results/` directory.
 - Left-click a card to select it; Shift-click adds or removes it from the selection.
 - Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
 - Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
+- Use the grid button by Fit to toggle **Show grid** and **Snap to grid** separately. Both default to on. Hold Ctrl or Command during a drag or resize to bypass snapping.
+- Board centers snap every 15 world units. A selection snaps by the grabbed card; islands move in whole steps. Grid placement finds a free point without pushing other cards.
+- Resize a selected card symmetrically in 30-unit steps. Arrow keys on the grip change one dimension (Shift for four steps). Double-click the grip, Enter or Space resets to Auto.
+- Existing top-left placements are not migrated on load. A single-card grid move or resize upgrades its anchor to center. Turning off snapping preserves saved anchors. Camera, connections, marquee, sequence and decomposition are independent of snapping.
 - Drag with the right mouse button to pan (after 6 screen pixels). The canvas reserves right clicks for panning and suppresses its native context menu from the start of the gesture, including before movement on macOS. Editable controls and UI outside the canvas retain their native menus.
 - Space + left drag and middle-button drag also pan. Touch and structured views retain background panning.
 - Ctrl/Cmd+A selects board cards; Escape cancels the current gesture or clears the selection.
@@ -62,6 +66,9 @@ saved in the ignored `test-results/` directory.
 - Double-click an editable card to edit it. Right-click is not a selection gesture.
 
 ## Deployment
+
+Deploy Actions backend with migration `canvas.0010` first. The frontend requires
+`GET /api/v1/canvas/?geometry=2` so that centered positions cannot be misread as top-left coordinates.
 
 The frontend uses `http://127.0.0.1:8002/api/v1` on `localhost` and
 `127.0.0.1`. On any deployed hostname it uses the Actions backend at

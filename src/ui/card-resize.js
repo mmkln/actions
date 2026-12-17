@@ -1,15 +1,20 @@
+import { gridAutoSize } from '../canvas/grid.js';
+
 // Rectangular cards have no separate shape renderer. Measure the actual
 // heading, paddings and optional link domain after the width changes.
-export function sizeRectangularCard(position, size) {
+export function sizeRectangularCard(position, size, centered = false) {
+  const card = position.querySelector('.canvas-card');
+  position.removeAttribute('data-grid-size');
   if (!size) {
     for (const prop of ['--card-width', '--card-height', '--visible-lines']) {
       position.style.removeProperty(prop);
     }
-    return;
+    if (!centered) return;
+    size = gridAutoSize({ width: card.offsetWidth, height: card.offsetHeight });
+    position.setAttribute('data-grid-size', '');
   }
   position.style.setProperty('--card-width', size.width + 'px');
   position.style.setProperty('--card-height', size.height + 'px');
-  const card = position.querySelector('.canvas-card');
   const title = card.querySelector('p, .thought-card__text');
   if (!title) return;
   const style = getComputedStyle(card);

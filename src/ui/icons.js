@@ -1,4 +1,5 @@
 const paths = {
+  grid: '<path d="M8 3v18M16 3v18M3 8h18M3 16h18"/>',
   // Match Flying Thoughts' knowledge-kind-picker.js, including separate SVG strokes.
   lightbulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M8.7 14.5A6 6 0 1 1 15.3 14.5C14.45 15.25 14 16.1 14 18h-4c0-1.9-.45-2.75-1.3-3.5Z"/>',
   eye: '<path d="M2.1 12s3.5-6 9.9-6 9.9 6 9.9 6-3.5 6-9.9 6-9.9-6-9.9-6Z"/><circle cx="12" cy="12" r="3"/>',

@@ -1,7 +1,9 @@
 export function createActionsApi({ request }) {
   return Object.freeze({
-    getCanvas() {
-      return request('/canvas/');
+    async getCanvas() {
+      const canvas = await request('/canvas/?geometry=2');
+      if (canvas.geometry_version !== 2) throw new Error('Canvas backend update required.');
+      return canvas;
     },
 
     addItem(item) {
@@ -20,6 +22,7 @@ export function createActionsApi({ request }) {
             item_id: change.itemId,
             x: change.x,
             y: change.y,
+            position_anchor: change.positionAnchor,
             ...(Object.hasOwn(change, 'width')
               ? { width: change.width, height: change.height }
               : {}),

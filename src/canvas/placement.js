@@ -1,3 +1,6 @@
+import { centerOf, rectFromCenter } from './board-geometry.js';
+import { GRID_STEP, snapPoint } from './grid.js';
+
 const MAX_POSITION_CANDIDATES = 96;
 
 function isFiniteRectangle(rectangle) {
@@ -84,11 +87,18 @@ export function resolveCollisionFreePosition({
   candidate,
   obstacles = [],
   gap = 8,
+  snap = false,
 } = {}) {
   if (!isFiniteRectangle(candidate)) return candidate;
 
   const legalObstacles = obstacles.filter(isFiniteRectangle);
-  const desired = { ...candidate };
+  // Snap before collision checks, then round each escape edge outwards.
+  const desired = snap
+    ? { ...candidate, ...rectFromCenter(snapPoint(centerOf(candidate)), candidate) }
+    : { ...candidate };
+  const align = (edge, dimension, round) => snap
+    ? round((edge + dimension / 2) / GRID_STEP) * GRID_STEP - dimension / 2
+    : edge;
   const queue = [desired];
   const seen = new Set([positionKey(desired)]);
 
@@ -110,23 +120,23 @@ export function resolveCollisionFreePosition({
     collisions.forEach((obstacle) => {
       addCandidate(queue, seen, {
         ...desired,
-        x: obstacle.x - gap - desired.width,
+        x: align(obstacle.x - gap - desired.width, desired.width, Math.floor),
         y: next.y,
       });
       addCandidate(queue, seen, {
         ...desired,
-        x: obstacle.x + obstacle.width + gap,
+        x: align(obstacle.x + obstacle.width + gap, desired.width, Math.ceil),
         y: next.y,
       });
       addCandidate(queue, seen, {
         ...desired,
         x: next.x,
-        y: obstacle.y - gap - desired.height,
+        y: align(obstacle.y - gap - desired.height, desired.height, Math.floor),
       });
       addCandidate(queue, seen, {
         ...desired,
         x: next.x,
-        y: obstacle.y + obstacle.height + gap,
+        y: align(obstacle.y + obstacle.height + gap, desired.height, Math.ceil),
       });
     });
   }
@@ -138,7 +148,7 @@ export function resolveCollisionFreePosition({
 
   return {
     ...desired,
-    x: rightmost + gap,
+    x: align(rightmost + gap, desired.width, Math.ceil),
   };
 }
 

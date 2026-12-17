@@ -1,4 +1,5 @@
 import { getConnectionPathGeometry } from './connection-geometry.js';
+import { resolveBoardRect } from './board-geometry.js';
 import {
   attachVectorLabels,
   buildVectorRegion,
@@ -72,9 +73,7 @@ export function buildGeometryScene({
       const rectangles = isEmpty
         ? [{
             id: vectorItem.id,
-            x: vectorItem.x,
-            y: vectorItem.y,
-            ...EMPTY_VECTOR_GEOMETRY,
+            ...resolveBoardRect(vectorItem, EMPTY_VECTOR_GEOMETRY),
           }]
         : memberRectangles;
       const title = getVectorTitle(vectorItem);

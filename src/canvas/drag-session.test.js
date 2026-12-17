@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDragSession, translateItems } from './drag-session.js';
+import { moveDelta } from './board-geometry.js';
 
 test('movement is absolute from the press and crossing the threshold is irreversible', () => {
   const session = createDragSession({ clientX: 10, clientY: 20, button: 0 });
@@ -15,7 +16,7 @@ for (const scale of [0.3, 0.47, 1]) {
     const origins = new Map([['a', { x: 10, y: 80 }], ['b', { x: 100, y: 10 }]]);
     session.sample({ clientX: 30, clientY: 20 });
     const delta = session.sample({ clientX: 10 + 100 * scale, clientY: 20 - 100 * scale });
-    assert.deepEqual(translateItems(origins, delta, scale), [
+    assert.deepEqual(translateItems(origins, moveDelta(delta, scale)), [
       { itemId: 'a', x: 110, y: -20 },
       { itemId: 'b', x: 200, y: -90 },
     ]);

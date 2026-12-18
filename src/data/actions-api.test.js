@@ -25,7 +25,7 @@ test('loads the authenticated canvas from the BFF', async () => {
   const canvas = await api.getCanvas();
 
   assert.equal(canvas.revision, 1);
-  assert.equal(requests[0].url, 'http://actions.test/api/v1/canvas/?geometry=2');
+  assert.equal(requests[0].url, 'http://actions.test/api/v1/canvas/?geometry=2&contract=2');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer access-token');
 });
 
@@ -54,7 +54,7 @@ test('maps frontend layout fields to the backend contract', async () => {
       positionAnchor: 'center',
       x: 120,
       y: 240,
-      vectorItemId: 'vector-item-id',
+      contextItemId: 'context-item-id',
     }],
   });
 
@@ -65,7 +65,7 @@ test('maps frontend layout fields to the backend contract', async () => {
       position_anchor: 'center',
       x: 120,
       y: 240,
-      vector_item_id: 'vector-item-id',
+      context_item_id: 'context-item-id',
     }],
   });
 });
@@ -103,7 +103,7 @@ test('replaces one item’s connections with the backend revision contract', asy
     targetItemIds: ['target-one', 'target-two'],
   });
 
-  assert.equal(requestUrl, '/canvas/items/source-id/connections/');
+  assert.equal(requestUrl, '/canvas/items/source-id/connections/?contract=2');
   assert.equal(requestMethod, 'PUT');
   assert.deepEqual(requestBody, {
     base_revision: 6,
@@ -123,9 +123,9 @@ test('removes and restores one canvas item through the undo contract', async () 
   await api.removeItem('item-id');
   await api.restoreItem('signed-undo-token');
 
-  assert.equal(requests[0].url, '/canvas/items/item-id/');
+  assert.equal(requests[0].url, '/canvas/items/item-id/?contract=2');
   assert.equal(requests[0].options.method, 'DELETE');
-  assert.equal(requests[1].url, '/canvas/items/restore/');
+  assert.equal(requests[1].url, '/canvas/items/restore/?contract=2');
   assert.equal(requests[1].options.method, 'POST');
   assert.deepEqual(JSON.parse(requests[1].options.body), {
     undo_token: 'signed-undo-token',
@@ -152,7 +152,7 @@ test('replaces typed relations through their dedicated endpoint', async () => {
 
   assert.equal(
     requestUrl,
-    '/canvas/items/parent-id/relations/decomposes/',
+    '/canvas/items/parent-id/relations/decomposes/?contract=2',
   );
   assert.deepEqual(requestBody, {
     base_revision: 8,

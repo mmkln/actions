@@ -4,11 +4,11 @@ import './ui/card-resize.css';
 import './features/canvas-creation/styles.css';
 import './features/resource-palette/resource-palette.css';
 import './features/decomposition-step-picker/decomposition-step-picker.css';
-import './features/vector-navigator/styles.css';
+import './features/context-navigator/styles.css';
 import './canvas/membrane/theme.css';
 import './canvas/membrane/nodes.css';
 import { createGlassRenderer } from './canvas/membrane/glass-renderer.js';
-import { createBoardWithVectorNavigator } from './features/vector-navigator/board-adapter.js';
+import { createBoardWithContextNavigator } from './features/context-navigator/board-adapter.js';
 
 import { mountApp } from './app.js';
 import { resolveActionsApiUrl } from './config.js';
@@ -46,7 +46,7 @@ mountApp(root, {
   upstreamApi,
   authSession,
   themeController,
-  createBoard: createBoardWithVectorNavigator,
+  createBoard: createBoardWithContextNavigator,
   createGlassRenderer: import.meta.env.VITE_CANVAS_RENDERER === 'classic'
     ? null : createGlassRenderer,
 });

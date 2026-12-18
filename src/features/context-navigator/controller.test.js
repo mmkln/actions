@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
-import { createVectorNavigator } from './controller.js';
+import { createContextNavigator } from './controller.js';
 
 function harness(t) {
   const window = new Window({ width: 1200, height: 900, url: 'http://localhost/' });
@@ -12,25 +12,25 @@ function harness(t) {
   viewport.tabIndex = 0;
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 900 });
   root.append(viewport);
-  let context = { accountId: 'user', canvasId: 'canvas', vectors: Array.from({ length: 8 }, (_, i) => ({ id: `v${i}`, title: `Vector ${i}` })) };
+  let boardState = { accountId: 'user', canvasId: 'canvas', contexts: Array.from({ length: 8 }, (_, i) => ({ id: `v${i}`, title: `Context ${i}` })) };
   let allowed = true;
   let geometryAvailable = true;
   let camera = { x: 10, y: 20, scale: .8 };
   const moves = [];
   const ports = {
     mountPoint: root, viewport, storage: window.localStorage,
-    readContext: () => structuredClone(context), canOpen: () => allowed,
-    getVectorGeometry: () => geometryAvailable ? ({ islands: [{ bounds: { minX: 1000, minY: 1000, maxX: 1200, maxY: 1100 }, memberIds: ['a'] }] }) : null,
+    readBoardState: () => structuredClone(boardState), canOpen: () => allowed,
+    getContextGeometry: () => geometryAvailable ? ({ islands: [{ bounds: { minX: 1000, minY: 1000, maxX: 1200, maxY: 1100 }, memberIds: ['a'] }] }) : null,
     camera: {
       read: () => ({ ...camera }),
       fitBounds(bounds) { camera = { x: -bounds.x, y: -bounds.y, scale: 1 }; moves.push(camera); },
       restore(value) { camera = value; moves.push(camera); },
     },
   };
-  const navigator = createVectorNavigator(ports);
+  const navigator = createContextNavigator(ports);
   navigator.activate(); navigator.setDisabled(false); viewport.focus();
   const key = (type, options = {}) => {
-    const event = new window.KeyboardEvent(type, { code: 'KeyV', key: 'v', cancelable: true, bubbles: true, ...options });
+    const event = new window.KeyboardEvent(type, { code: 'KeyC', key: 'c', cancelable: true, bubbles: true, ...options });
     document.activeElement.dispatchEvent(event);
     return navigator[type === 'keyup' ? 'handleKeyUp' : 'handleKeyDown'](event);
   };
@@ -38,15 +38,15 @@ function harness(t) {
   t.after(() => { navigator.destroy(); window.close(); });
   return {
     navigator, root, window, document, viewport, ports, key, move, moves,
-    setContext(value) { context = value; navigator.refresh(); },
-    getContext: () => structuredClone(context),
+    setBoardState(value) { boardState = value; navigator.refresh(); },
+    getBoardState: () => structuredClone(boardState),
     setAllowed(value) { allowed = value; }, setGeometry(value) { geometryAvailable = value; },
     input: () => root.querySelector('input'),
     click(selector) { root.querySelector(selector).click(); },
   };
 }
 
-test('hold V release without movement cancels; intentional sector movement navigates once', (t) => {
+test('hold C release without movement cancels; intentional sector movement navigates once', (t) => {
   const h = harness(t);
   h.move(600, 450);
   assert.equal(h.key('keydown'), true);
@@ -59,20 +59,20 @@ test('hold V release without movement cancels; intentional sector movement navig
   h.key('keyup'); h.key('keyup');
   assert.equal(h.moves.length, 1);
   h.navigator.open();
-  h.click('.vector-navigator__back');
+  h.click('.context-navigator__back');
   assert.deepEqual(h.moves[1], { x: 10, y: 20, scale: .8 });
 });
 
-test('focusing search latches the menu; releasing V cannot navigate, Enter searches all vectors', (t) => {
+test('focusing search latches the menu; releasing C cannot navigate, Enter searches all contexts', (t) => {
   const h = harness(t);
   h.move(600, 450); h.key('keydown');
   h.input().focus();
-  h.input().value = 'Vector 7';
+  h.input().value = 'Context 7';
   h.input().dispatchEvent(new h.window.Event('input'));
   h.key('keyup');
   assert.equal(h.navigator.isOpen(), true);
   assert.equal(h.moves.length, 0);
-  assert.equal(h.root.querySelectorAll('[data-vector-id]').length, 1);
+  assert.equal(h.root.querySelectorAll('[data-context-id]').length, 1);
   h.key('keydown', { code: 'Enter', key: 'Enter' });
   assert.equal(h.moves.length, 1);
 });
@@ -98,7 +98,7 @@ test('blur and deactivation cancel holds without camera changes', (t) => {
   assert.equal(h.navigator.isOpen(), false);
   assert.equal(h.moves.length, 0);
   h.navigator.open(); h.navigator.deactivate();
-  assert.equal(h.root.querySelector('.vector-navigator__launcher').hidden, true);
+  assert.equal(h.root.querySelector('.context-navigator__launcher').hidden, true);
 });
 
 test('rename and delete preserve other slots; account/canvas changes cancel and clear history', (t) => {
@@ -106,15 +106,15 @@ test('rename and delete preserve other slots; account/canvas changes cancel and 
   h.navigator.open();
   h.click('[data-slot="0"]');
   h.navigator.open();
-  const next = h.getContext();
-  next.vectors[1].title = 'Renamed'; next.vectors = next.vectors.filter(({ id }) => id !== 'v0');
-  h.setContext(next);
+  const next = h.getBoardState();
+  next.contexts[1].title = 'Renamed'; next.contexts = next.contexts.filter(({ id }) => id !== 'v0');
+  h.setBoardState(next);
   assert.match(h.root.querySelector('[data-slot="0"]').textContent, /Pin/);
   assert.equal(h.root.querySelector('[data-slot="1"]').textContent, 'Renamed');
-  h.setContext({ ...next, canvasId: 'another' });
+  h.setBoardState({ ...next, canvasId: 'another' });
   assert.equal(h.navigator.isOpen(), false);
   h.navigator.open();
-  assert.equal(h.root.querySelector('.vector-navigator__back').disabled, true);
+  assert.equal(h.root.querySelector('.context-navigator__back').disabled, true);
 });
 
 test('missing geometry refuses navigation without changing camera', (t) => {
@@ -133,18 +133,18 @@ test('pin replacement is explicit, persistent and does not navigate', (t) => {
   h.click('[data-replace="2"]');
   assert.equal(h.moves.length, 0);
   h.navigator.close(); h.navigator.open();
-  assert.equal(h.root.querySelector('[data-slot="2"]').textContent, 'Vector 7');
+  assert.equal(h.root.querySelector('[data-slot="2"]').textContent, 'Context 7');
 });
 
 test('destroy removes DOM/listeners and a fresh mount has no inherited state or duplicate controls', (t) => {
   const h = harness(t);
   h.navigator.open(); h.navigator.destroy(); h.navigator.destroy();
-  assert.equal(h.root.querySelector('.vector-navigator'), null);
+  assert.equal(h.root.querySelector('.context-navigator'), null);
   h.window.dispatchEvent(new h.window.Event('blur'));
   assert.equal(h.key('keydown'), false);
-  const fresh = createVectorNavigator(h.ports);
+  const fresh = createContextNavigator(h.ports);
   fresh.activate(); fresh.setDisabled(false); fresh.open();
-  assert.equal(h.root.querySelectorAll('.vector-navigator').length, 1);
-  assert.equal(h.root.querySelector('.vector-navigator__back').disabled, true);
+  assert.equal(h.root.querySelectorAll('.context-navigator').length, 1);
+  assert.equal(h.root.querySelector('.context-navigator__back').disabled, true);
   fresh.destroy();
 });

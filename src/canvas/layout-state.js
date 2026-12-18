@@ -5,7 +5,7 @@ export function layoutPatch(change) {
   const patch = { x, y };
   if (change.positionAnchor) patch.position_anchor = change.positionAnchor;
   if ('width' in change) Object.assign(patch, { width: change.width, height: change.height });
-  if ('vectorItemId' in change) patch.vector_item_id = change.vectorItemId;
+  if ('contextItemId' in change) patch.context_item_id = change.contextItemId;
   return patch;
 }
 
@@ -15,7 +15,7 @@ function merge(map, change) {
 
 // A resize also sends x/y. Do not treat those coordinates as a move if
 // only the size was edited. Keep both axes (and both dimensions) together.
-const FIELDS = [['x', 'y', 'position_anchor'], ['width', 'height'], ['vector_item_id']];
+const FIELDS = [['x', 'y', 'position_anchor'], ['width', 'height'], ['context_item_id']];
 
 function same(a, b, keys) {
   return keys.every(key => (a[key] ?? null) === (b[key] ?? null));
@@ -27,7 +27,7 @@ function diff(item, desired) {
   if (!same(item, desired, FIELDS[1])) {
     Object.assign(change, { width: desired.width, height: desired.height });
   }
-  if (!same(item, desired, FIELDS[2])) change.vectorItemId = desired.vector_item_id;
+  if (!same(item, desired, FIELDS[2])) change.contextItemId = desired.context_item_id;
   return FIELDS.some(keys => !same(item, desired, keys)) ? change : null;
 }
 
@@ -85,7 +85,7 @@ export function createLayoutState() {
       for (const keys of FIELDS) {
         if (same(local, saved, keys)) continue;
         if (same(old, local, keys) && same(old, sent, keys)) continue;
-        if (keys.includes('vector_item_id') && local.vector_item_id && !remote.has(local.vector_item_id)) {
+        if (keys.includes('context_item_id') && local.context_item_id && !remote.has(local.context_item_id)) {
           removed = true;
           continue;
         }

@@ -1,4 +1,7 @@
-export function createActionsApi({ request }) {
+import { withContextContract } from './context-contract.js';
+
+export function createActionsApi({ request: send }) {
+  const request = withContextContract(send);
   return Object.freeze({
     async getCanvas() {
       const canvas = await request('/canvas/?geometry=2');
@@ -26,8 +29,8 @@ export function createActionsApi({ request }) {
             ...(Object.hasOwn(change, 'width')
               ? { width: change.width, height: change.height }
               : {}),
-            ...(Object.hasOwn(change, 'vectorItemId')
-              ? { vector_item_id: change.vectorItemId }
+            ...(Object.hasOwn(change, 'contextItemId')
+              ? { context_item_id: change.contextItemId }
               : {}),
           })),
         }),

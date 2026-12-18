@@ -56,7 +56,7 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
   const items = [
     { id: 'a', kind: 'action', resource_id: 'resource-a', x: 100, y: 200 },
     { id: 'b', kind: 'thought', resource_id: 'resource-b', x: 500, y: 200 },
-    { id: 'v', kind: 'vector', resource_id: 'resource-v', x: 900, y: 500 },
+    { id: 'v', kind: 'context', resource_id: 'resource-v', x: 900, y: 500 },
   ];
   const writes = [];
   const catalogWrites = [];
@@ -398,7 +398,7 @@ test('real app: marquee selects, selected DOM cards move together and persist on
   assert.deepEqual(h.selected(), ['a', 'b']);
 });
 
-test('real app: Escape restores marquee and drag; Ctrl+A excludes invisible vector anchors', async (t) => {
+test('real app: Escape restores marquee and drag; Ctrl+A excludes invisible context anchors', async (t) => {
   const h = await mountCanvas(t);
   h.click('a');
   h.pointer('pointerdown');

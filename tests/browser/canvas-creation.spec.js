@@ -21,7 +21,7 @@ test('right pan stays a pan; canceling a card or closing the menu never writes',
   await expect(menu(page)).toHaveCount(0);
   await page.mouse.click(1360, 100, { button: 'right' });
   await expect(menu(page)).toBeInViewport({ ratio: 1 });
-  await expect(menu(page).getByText('Vector')).toBeVisible();
+  await expect(menu(page).getByText('Context')).toBeVisible();
   await page.keyboard.press('Enter');
   await draft(page).fill('Unsaved action');
   await page.keyboard.press('Escape');
@@ -32,14 +32,14 @@ test('right pan stays a pan; canceling a card or closing the menu never writes',
   expect(await writes(page)).toEqual({ creates: [], placements: [], layouts: [] });
 });
 
-test('in-vector quick create snaps to the nearest cursor grid point at 47% zoom', async ({ page }, testInfo) => {
+test('in-context quick create snaps to the nearest cursor grid point at 47% zoom', async ({ page }, testInfo) => {
   await open(page);
   await page.mouse.click(405, 380, { button: 'right' });
   await expect(menu(page)).toContainText('Create in Upwork');
   const iconPositions = await menu(page).locator('button .icon:first-child')
     .evaluateAll(icons => icons.map(icon => icon.getBoundingClientRect().x + icon.getBoundingClientRect().width / 2));
   expect(Math.max(...iconPositions) - Math.min(...iconPositions)).toBeLessThan(1);
-  await expect(menu(page).getByText('Vector')).toHaveCount(0);
+  await expect(menu(page).getByText('Context')).toHaveCount(0);
   await expect(page.locator('.creation-ghost')).toHaveAttribute('data-kind', 'action');
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
   await menu(page).getByText('Action').click();
@@ -52,7 +52,7 @@ test('in-vector quick create snaps to the nearest cursor grid point at 47% zoom'
   expect(bounds.y + bounds.height / 2).toBeCloseTo(120 + 555 * .47, 1);
   const { placements, layouts } = await writes(page);
   expect(placements[0]).toMatchObject({
-    kind: 'action', vector_item_id: 'u', x: 675, y: 555, position_anchor: 'center',
+    kind: 'action', context_item_id: 'u', x: 675, y: 555, position_anchor: 'center',
   });
   expect(layouts).toEqual([]);
 });
@@ -72,7 +72,7 @@ test('related typed thought retries only placement and inherits membership', asy
   const { creates, placements } = await writes(page);
   expect(creates).toEqual([{ kind: 'thought', title: 'Test hypothesis', parent: null, knowledgeKind: 'hypothesis' }]);
   expect(placements).toHaveLength(2);
-  expect(placements[1]).toMatchObject({ source_item_id: 'item-0', vector_item_id: 'u' });
+  expect(placements[1]).toMatchObject({ source_item_id: 'item-0', context_item_id: 'u' });
 });
 
 test('existing-only search places once, closes and restores ordinary creation', async ({ page }) => {
@@ -87,7 +87,7 @@ test('existing-only search places once, closes and restores ordinary creation', 
   await expect(input).toBeHidden();
   const { creates, placements } = await writes(page);
   expect(creates).toEqual([]);
-  expect(placements).toMatchObject([{ resource_id: 'existing', vector_item_id: 'u' }]);
+  expect(placements).toMatchObject([{ resource_id: 'existing', context_item_id: 'u' }]);
   await page.locator('[data-resource-palette-launcher]').click();
   await expect(input).toHaveValue('');
   await input.fill('Other resource');
@@ -144,7 +144,7 @@ for (const [kind, label, layout] of [
     await expect(created(page).getByRole('img', { name: label })).toHaveCSS('color', accent);
     const { creates, placements } = await writes(page);
     expect(creates).toMatchObject([{ kind: 'thought', knowledgeKind: kind }]);
-    expect(placements).toMatchObject([{ kind: 'thought', vector_item_id: 'u' }]);
+    expect(placements).toMatchObject([{ kind: 'thought', context_item_id: 'u' }]);
   });
 }
 

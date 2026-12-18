@@ -15,7 +15,7 @@ export function readGeometryPalette(element) {
     motiveWire: cssVariable(styles, '--membrane-motive-wire', '#98ebfa'),
     activeWire: cssVariable(styles, '--membrane-active-wire', '#58ffeb'),
     accent: cssVariable(styles, '--accent', '#8661c7'),
-    vectorAccent: cssVariable(styles, '--vector-color', '#8fb9f5'),
+    contextAccent: cssVariable(styles, '--context-color', '#8fb9f5'),
     decompositionAccent: cssVariable(
       styles,
       '--decomposition-accent',
@@ -28,27 +28,27 @@ export function readGeometryPalette(element) {
     ),
     regionFill: cssVariable(
       styles,
-      '--vector-region-fill',
+      '--context-region-fill',
       'rgba(148, 112, 201, 0.055)',
     ),
     regionStroke: cssVariable(
       styles,
-      '--vector-region-stroke',
+      '--context-region-stroke',
       'rgba(171, 137, 220, 0.62)',
     ),
     regionLabel: cssVariable(
       styles,
-      '--vector-region-label',
+      '--context-region-label',
       'rgba(245, 239, 250, 0.94)',
     ),
     regionHoverFill: cssVariable(
       styles,
-      '--vector-region-hover-fill',
+      '--context-region-hover-fill',
       'rgba(143, 185, 245, 0.07)',
     ),
     regionActiveFill: cssVariable(
       styles,
-      '--vector-region-active-fill',
+      '--context-region-active-fill',
       'rgba(143, 185, 245, 0.13)',
     ),
   };
@@ -232,10 +232,10 @@ function drawLinkPreview(context, scene, hit, palette, scale, createPath) {
 
 function drawRegionFill(context, region, interaction, palette) {
   const highlighted = (
-    interaction.activeVectorId === region.vectorItemId
-    || interaction.dropTargetVectorId === region.vectorItemId
+    interaction.activeContextId === region.contextItemId
+    || interaction.dropTargetContextId === region.contextItemId
   );
-  const hovered = interaction.hoveredVectorId === region.vectorItemId;
+  const hovered = interaction.hoveredContextId === region.contextItemId;
   context.fillStyle = highlighted
     ? palette.regionActiveFill
     : hovered
@@ -262,11 +262,11 @@ function strokeWithLabelGap(context, island, draw) {
 
 function drawRegionBorder(context, region, interaction, palette, scale, membrane) {
   const highlighted = (
-    interaction.activeVectorId === region.vectorItemId
-    || interaction.dropTargetVectorId === region.vectorItemId
+    interaction.activeContextId === region.contextItemId
+    || interaction.dropTargetContextId === region.contextItemId
   );
   context.strokeStyle = highlighted
-    ? palette.vectorAccent
+    ? palette.contextAccent
     : palette.regionStroke;
   context.lineWidth = (highlighted ? 1.9 : 1.2) / scale;
   region.islands.forEach((island) => strokeWithLabelGap(context, island, () => {
@@ -280,7 +280,7 @@ function drawRegionLabels(context, region, palette) {
     const dotX = label.x + label.dotRadius;
     const textX = label.x + label.dotRadius * 2 + 10;
     context.save();
-    context.fillStyle = palette.vectorAccent;
+    context.fillStyle = palette.contextAccent;
     context.beginPath();
     context.arc(dotX, label.y, label.dotRadius, 0, Math.PI * 2);
     context.fill();
@@ -303,9 +303,9 @@ export function createGeometryCanvasRenderer({
   let scene = renderableScene(null, createPath);
   let camera = { x: 0, y: 0, scale: 1 };
   let interaction = {
-    hoveredVectorId: null,
-    activeVectorId: null,
-    dropTargetVectorId: null,
+    hoveredContextId: null,
+    activeContextId: null,
+    dropTargetContextId: null,
   };
   let cssWidth = 0;
   let cssHeight = 0;

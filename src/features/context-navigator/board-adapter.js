@@ -1,10 +1,10 @@
 import { createBoardWorkspace } from '../board/controller.js';
-import { createVectorNavigator } from './controller.js';
+import { createContextNavigator } from './controller.js';
 
 // The only module that knows both the board and this optional feature.
-export function createBoardWithVectorNavigator(boardOptions, ports, {
+export function createBoardWithContextNavigator(boardOptions, ports, {
   createBase = createBoardWorkspace,
-  createNavigator = createVectorNavigator,
+  createNavigator = createContextNavigator,
 } = {}) {
   let navigator = null;
   let destroyed = false;

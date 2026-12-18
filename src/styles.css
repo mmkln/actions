@@ -37,13 +37,13 @@
   --danger-strong: #963942;
   --danger-surface: rgba(179, 72, 80, 0.1);
   --warning-color: #b66a16;
-  --vector-surface: #e8eef9;
-  --vector-color: #315f9d;
-  --vector-region-fill: rgba(112, 74, 166, 0.035);
-  --vector-region-stroke: rgba(112, 74, 166, 0.5);
-  --vector-region-label: #3a2845;
-  --vector-region-hover-fill: rgba(49, 95, 157, 0.07);
-  --vector-region-active-fill: rgba(49, 95, 157, 0.13);
+  --context-surface: #e8eef9;
+  --context-color: #315f9d;
+  --context-region-fill: rgba(112, 74, 166, 0.035);
+  --context-region-stroke: rgba(112, 74, 166, 0.5);
+  --context-region-label: #3a2845;
+  --context-region-hover-fill: rgba(49, 95, 157, 0.07);
+  --context-region-active-fill: rgba(49, 95, 157, 0.13);
   --thought-surface: #fff4cf;
   --thought-color: #7b5b15;
   --thought-card-paper: #fbf1e6;
@@ -325,13 +325,13 @@
     0 18px 38px rgba(0, 0, 0, 0.44),
     0 0 26px rgba(240, 106, 80, 0.12),
     inset 0 1px rgba(255, 255, 255, 0.08);
-  --vector-surface: rgba(93, 145, 219, 0.16);
-  --vector-color: #8fb9f5;
-  --vector-region-fill: rgba(148, 112, 201, 0.055);
-  --vector-region-stroke: rgba(171, 137, 220, 0.62);
-  --vector-region-label: rgba(245, 239, 250, 0.94);
-  --vector-region-hover-fill: rgba(143, 185, 245, 0.07);
-  --vector-region-active-fill: rgba(143, 185, 245, 0.13);
+  --context-surface: rgba(93, 145, 219, 0.16);
+  --context-color: #8fb9f5;
+  --context-region-fill: rgba(148, 112, 201, 0.055);
+  --context-region-stroke: rgba(171, 137, 220, 0.62);
+  --context-region-label: rgba(245, 239, 250, 0.94);
+  --context-region-hover-fill: rgba(143, 185, 245, 0.07);
+  --context-region-active-fill: rgba(143, 185, 245, 0.13);
   --goal-surface: rgba(91, 161, 139, 0.16);
   --goal-color: #86c5b0;
   --task-surface: rgba(212, 96, 75, 0.16);
@@ -1095,7 +1095,7 @@ button:disabled {
 
 .board-viewport.is-pan-ready,
 .board-viewport.is-pan-ready .canvas-card,
-.board-viewport.is-vector-handle-hovered {
+.board-viewport.is-context-handle-hovered {
   cursor: grab;
 }
 
@@ -2256,9 +2256,9 @@ button.sequence-card__status:focus-visible {
   background: var(--goal-surface);
 }
 
-.canvas-card--vector .canvas-card__icon {
-  color: var(--vector-color);
-  background: var(--vector-surface);
+.canvas-card--context .canvas-card__icon {
+  color: var(--context-color);
+  background: var(--context-surface);
 }
 
 .canvas-card__body {
@@ -3643,7 +3643,8 @@ button.sequence-card__status:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
 
-.resource-kind-grid.is-strategic {
+.resource-kind-grid.is-strategic,
+.resource-kind-grid.is-canvas {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -3753,7 +3754,8 @@ button.sequence-card__status:focus-visible {
 
 @media (max-width: 700px) {
   .resource-kind-grid.is-quick,
-  .resource-kind-grid.is-strategic {
+  .resource-kind-grid.is-strategic,
+  .resource-kind-grid.is-canvas {
     grid-template-columns: 1fr;
   }
 
@@ -3851,9 +3853,9 @@ button.sequence-card__status:focus-visible {
   background: var(--action-surface);
 }
 
-.resource-search-popover__result-icon.is-vector {
-  color: var(--vector-color);
-  background: var(--vector-surface);
+.resource-search-popover__result-icon.is-context {
+  color: var(--context-color);
+  background: var(--context-surface);
 }
 
 .resource-search-popover__result-icon.is-achievement {

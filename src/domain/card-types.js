@@ -1,6 +1,6 @@
 export const CARD_TYPES = Object.freeze({
   ACTION: 'action',
-  VECTOR: 'vector',
+  CONTEXT: 'context',
   MOTIVE: 'motive',
   THOUGHT: 'thought',
   GOAL: 'goal',
@@ -56,10 +56,10 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     paletteDescription: 'A standalone insight in Flying Thoughts',
     paletteGroup: 'quick',
   }),
-  [CARD_TYPES.VECTOR]: Object.freeze({
-    label: 'Vector',
-    pluralLabel: 'Vectors',
-    icon: 'vector',
+  [CARD_TYPES.CONTEXT]: Object.freeze({
+    label: 'Context',
+    pluralLabel: 'Contexts',
+    icon: 'context',
     source: 'actions',
     sourceLabel: 'Actions',
     searchable: true,
@@ -68,8 +68,8 @@ export const CARD_TYPE_CONFIG = Object.freeze({
     multiline: false,
     parentKind: null,
     maximumTitleLength: 500,
-    paletteDescription: 'A direction to pursue',
-    paletteGroup: 'strategic',
+    paletteDescription: 'Group items on the canvas',
+    paletteGroup: 'canvas',
   }),
   [CARD_TYPES.MOTIVE]: Object.freeze({
     label: 'Motive',

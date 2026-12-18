@@ -8,8 +8,8 @@ export const LABEL_RADIUS = 184;
 export const MOVEMENT_THRESHOLD = 8;
 const SECTOR_HALF_ANGLE = 29;
 
-export function normalizeSlots(slots, vectors) {
-  const available = new Set(vectors.map(({ id }) => id));
+export function normalizeSlots(slots, contexts) {
+  const available = new Set(contexts.map(({ id }) => id));
   const used = new Set();
   return Array.from({ length: SLOT_COUNT }, (_, index) => {
     const id = slots?.[index];
@@ -19,10 +19,10 @@ export function normalizeSlots(slots, vectors) {
   });
 }
 
-export function searchVectors(vectors, query) {
+export function searchContexts(contexts, query) {
   const normalize = (text) => String(text).normalize('NFKC').toLocaleLowerCase().trim();
   const words = normalize(query).split(/\s+/).filter(Boolean);
-  return vectors.filter(({ title }) => words.every((word) => normalize(title).includes(word)))
+  return contexts.filter(({ title }) => words.every((word) => normalize(title).includes(word)))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
@@ -71,7 +71,7 @@ export function sectorOutline(index) {
 }
 
 // Reuse rendered geometry. Include labels; do not measure or move cards here.
-export function vectorTargetBounds(geometry, viewport) {
+export function contextTargetBounds(geometry, viewport) {
   const islands = geometry?.islands ?? [];
   if (!islands.length) return null;
   const rectangles = islands.map(({ bounds, label, memberIds }) => ({

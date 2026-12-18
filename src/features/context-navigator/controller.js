@@ -1,15 +1,15 @@
-import { createVectorNavigatorView } from './view.js';
+import { createContextNavigatorView } from './view.js';
 import { loadSlots, preferenceKey, saveSlots } from './preferences.js';
 import {
-  menuPosition, MOVEMENT_THRESHOLD, normalizeSlots, searchVectors, slotAtPoint,
-  vectorTargetBounds,
+  menuPosition, MOVEMENT_THRESHOLD, normalizeSlots, searchContexts, slotAtPoint,
+  contextTargetBounds,
 } from './model.js';
 
 const EDITABLE = 'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"])';
 
-export function createVectorNavigator({
-  mountPoint, viewport, storage, readContext, canOpen, getVectorGeometry, camera,
-  onOpen = () => {}, createView = createVectorNavigatorView,
+export function createContextNavigator({
+  mountPoint, viewport, storage, readBoardState, canOpen, getContextGeometry, camera,
+  onOpen = () => {}, createView = createContextNavigatorView,
 }) {
   const document = mountPoint.ownerDocument;
   const window = document.defaultView;
@@ -18,7 +18,7 @@ export function createVectorNavigator({
   let active = false;
   let disabled = true;
   let destroyed = false;
-  let context = { accountId: null, canvasId: null, vectors: [] };
+  let boardState = { accountId: null, canvasId: null, contexts: [] };
   let scope = null;
   let initialized = false;
   let slots = Array(6).fill(null);
@@ -46,11 +46,11 @@ export function createVectorNavigator({
 
   function isOpen() { return state.mode !== 'closed'; }
   function size() { return { width: window.innerWidth, height: window.innerHeight }; }
-  function results() { return searchVectors(context.vectors, state.query); }
-  function persistSlots() { saveSlots(storage, context, slots); }
+  function results() { return searchContexts(boardState.contexts, state.query); }
+  function persistSlots() { saveSlots(storage, boardState, slots); }
 
-  function syncContext() {
-    const next = readContext();
+  function syncBoardState() {
+    const next = readBoardState();
     const nextScope = preferenceKey(next);
     if (scope !== nextScope) {
       close({ restoreFocus: false });
@@ -61,20 +61,20 @@ export function createVectorNavigator({
       initialized = saved !== null;
       slots = saved ?? Array(6).fill(null);
     }
-    context = { ...next, vectors: next.vectors ?? [] };
-    if (!initialized && scope && context.vectors.length) {
-      slots = normalizeSlots(searchVectors(context.vectors, '').slice(0, 6).map(({ id }) => id), context.vectors);
+    boardState = { ...next, contexts: next.contexts ?? [] };
+    if (!initialized && scope && boardState.contexts.length) {
+      slots = normalizeSlots(searchContexts(boardState.contexts, '').slice(0, 6).map(({ id }) => id), boardState.contexts);
       initialized = true;
       persistSlots();
     } else {
-      const normalized = normalizeSlots(slots, context.vectors);
+      const normalized = normalizeSlots(slots, boardState.contexts);
       if (JSON.stringify(normalized) !== JSON.stringify(slots)) {
         slots = normalized;
         if (scope) persistSlots();
       }
     }
-    if (!context.vectors.some(({ id }) => id === lastVisited)) lastVisited = null;
-    if (!context.vectors.some(({ id }) => id === state.selectedId)) state.selectedId = null;
+    if (!boardState.contexts.some(({ id }) => id === lastVisited)) lastVisited = null;
+    if (!boardState.contexts.some(({ id }) => id === state.selectedId)) state.selectedId = null;
   }
 
   function render() {
@@ -82,21 +82,21 @@ export function createVectorNavigator({
     const found = results();
     if (!found.some(({ id }) => id === state.resultId)) state.resultId = found[0]?.id ?? null;
     view.render({
-      ...state, active, disabled, vectors: context.vectors, slots, results: found,
+      ...state, active, disabled, contexts: boardState.contexts, slots, results: found,
       canGoBack: history.length > 0, lastVisited,
-      lastVisitedTitle: context.vectors.find(({ id }) => id === lastVisited)?.title ?? null,
+      lastVisitedTitle: boardState.contexts.find(({ id }) => id === lastVisited)?.title ?? null,
     });
   }
 
   function refresh() {
     if (destroyed) return;
-    syncContext();
+    syncBoardState();
     render();
   }
 
   function open(mode) {
     if (destroyed || !active || disabled || isOpen() || !canOpen()) return false;
-    syncContext();
+    syncBoardState();
     if (!scope) return false;
     previousFocus = document.activeElement;
     const bounds = viewport.getBoundingClientRect();
@@ -143,14 +143,14 @@ export function createVectorNavigator({
   }
 
   function navigate(id) {
-    syncContext();
+    syncBoardState();
     if (!isOpen()) return false;
     return jump(id);
   }
 
   function shortcut(id) {
     if (!active || disabled || destroyed || isOpen() || !canOpen()) return;
-    syncContext();
+    syncBoardState();
     if (id === null) {
       camera.fitAll();
       lastVisited = null;
@@ -162,11 +162,11 @@ export function createVectorNavigator({
   }
 
   function jump(id) {
-    const exists = context.vectors.some((vector) => vector.id === id);
-    const bounds = exists ? vectorTargetBounds(getVectorGeometry(id), viewport.getBoundingClientRect()) : null;
+    const exists = boardState.contexts.some((context) => context.id === id);
+    const bounds = exists ? contextTargetBounds(getContextGeometry(id), viewport.getBoundingClientRect()) : null;
     if (!bounds) {
       if (!isOpen()) open('open');
-      state.error = exists ? 'This vector is not ready yet. Try again.' : 'This vector is no longer on the canvas.';
+      state.error = exists ? 'This context is not ready yet. Try again.' : 'This context is no longer on the canvas.';
       render();
       return false;
     }
@@ -190,7 +190,7 @@ export function createVectorNavigator({
   }
 
   function goBack() {
-    syncContext();
+    syncBoardState();
     if (!isOpen() || !history.length) return;
     camera.restore(history.pop());
     lastVisited = null;
@@ -199,8 +199,8 @@ export function createVectorNavigator({
   }
 
   function assign(index, id) {
-    syncContext();
-    if (!isOpen() || !context.vectors.some((vector) => vector.id === id)) return;
+    syncBoardState();
+    if (!isOpen() || !boardState.contexts.some((context) => context.id === id)) return;
     slots = slots.map((slot) => slot === id ? null : slot);
     slots[index] = id;
     persistSlots();
@@ -211,8 +211,8 @@ export function createVectorNavigator({
   }
 
   function togglePin(id) {
-    syncContext();
-    if (!isOpen() || !context.vectors.some((vector) => vector.id === id)) return;
+    syncBoardState();
+    if (!isOpen() || !boardState.contexts.some((context) => context.id === id)) return;
     const existing = slots.indexOf(id);
     if (existing >= 0) {
       slots[existing] = null;
@@ -246,16 +246,16 @@ export function createVectorNavigator({
   function handleKeyDown(event) {
     if (destroyed || event.defaultPrevented || event.isComposing) return false;
     if (!isOpen()) {
-      if (event.code !== 'KeyV' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+      if (event.code !== 'KeyC' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
       if (event.target?.closest?.(EDITABLE) && !view.isLauncherFocused()) return false;
       if (!pointerOnCanvas && document.activeElement !== viewport && !view.isLauncherFocused()) return false;
       if (!open('hold')) return false;
     } else if (event.key === 'Escape') {
       close();
     } else if (event.key === 'Tab') {
-      state.mode = 'open'; // Releasing V after keyboard interaction cannot jump.
+      state.mode = 'open'; // Releasing C after keyboard interaction cannot jump.
       return false;
-    } else if (event.code === 'KeyV' && state.mode === 'hold') {
+    } else if (event.code === 'KeyC' && state.mode === 'hold') {
       // Consume auto-repeat without reopening or changing the origin.
     } else if (event.ctrlKey || event.metaKey || event.altKey) {
       return false;
@@ -274,7 +274,7 @@ export function createVectorNavigator({
   }
 
   function handleKeyUp(event) {
-    if (event.code !== 'KeyV' || state.mode !== 'hold') return false;
+    if (event.code !== 'KeyC' || state.mode !== 'hold') return false;
     const id = state.armed ? state.selectedId : null;
     if (id) navigate(id);
     else close();
@@ -315,7 +315,7 @@ export function createVectorNavigator({
     reset() {
       close({ restoreFocus: false });
       scope = null; initialized = false; slots = Array(6).fill(null);
-      history = []; lastVisited = null; context = { accountId: null, canvasId: null, vectors: [] };
+      history = []; lastVisited = null; boardState = { accountId: null, canvasId: null, contexts: [] };
       render();
     },
     destroy() {

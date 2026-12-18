@@ -110,7 +110,7 @@ test('narrow viewport keeps navigation and search accessible', async ({ page }) 
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/tests/browser/fixtures/membrane.html');
   await expect(page.locator('[data-lens="arrow"]')).toBeVisible();
-  await expect(page.locator('.vector-shortcuts')).toBeHidden();
+  await expect(page.locator('.context-shortcuts')).toBeHidden();
   const search = await page.locator('[data-resource-palette-launcher]').boundingBox();
   const upstream = await page.locator('[data-workspace-switch]').boundingBox();
   const hud = await page.locator('[data-navigation-hud]').boundingBox();
@@ -135,7 +135,7 @@ test('removing and restoring a wire repaints its pixels immediately', async ({ p
   await source.locator('[data-connection-handle="top"]').click();
   await expect(target).toHaveAttribute('aria-pressed', 'true');
   const hasWire = () => page.locator('[data-geometry-canvas]').evaluate(canvas => {
-    // Between the first action and question, inside the otherwise empty vector.
+    // Between the first action and question, inside the otherwise empty context.
     const data = canvas.getContext('2d').getImageData(165, 312, 120, 10).data;
     return data.some((value, i) => i % 4 === 3 && value > 200);
   });
@@ -162,7 +162,7 @@ test('create an independent motive in the palette at 47% zoom', async ({ page })
   await expect(input).toHaveValue('');
 });
 
-test('real board: typed nodes, theme, drag and pinned vectors', async ({ page }, testInfo) => {
+test('real board: typed nodes, theme, drag and pinned contexts', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -186,7 +186,7 @@ test('real board: typed nodes, theme, drag and pinned vectors', async ({ page },
   await action.dragTo(action, {targetPosition: { x: before.width / 2 + 40, y: before.height / 2 }});
   await expect.poll(() => page.evaluate(() => window.layoutWrites.length)).toBeGreaterThan(0);
   expect((await action.boundingBox()).x).toBeGreaterThan(before.x + 30);
-  const tabs = page.locator('.vector-shortcuts');
+  const tabs = page.locator('.context-shortcuts');
   await tabs.getByText('Розвиток').click();
   await expect(action).not.toBeInViewport();
   await tabs.getByText('Upwork').click();

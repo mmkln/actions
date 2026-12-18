@@ -1,4 +1,4 @@
-import { regionContainsPoint } from './vector-region-geometry.js';
+import { regionContainsPoint } from './context-region-geometry.js';
 
 function labelContainsPoint(label, point, padding = 9) {
   return (
@@ -16,9 +16,9 @@ export function createGeometryIndex() {
     scene = nextScene ?? { regions: [], edges: [] };
   }
 
-  function findVector(point, { excludeVectorItemId = null, handleOnly = false } = {}) {
+  function findContext(point, { excludeContextItemId = null, handleOnly = false } = {}) {
     for (const region of [...scene.regions].reverse()) {
-      if (region.vectorItemId === excludeVectorItemId) continue;
+      if (region.contextItemId === excludeContextItemId) continue;
 
       for (let index = region.islands.length - 1; index >= 0; index -= 1) {
         const island = region.islands[index];
@@ -28,11 +28,11 @@ export function createGeometryIndex() {
         ) continue;
 
         return {
-          type: 'vector-island',
-          vectorItemId: region.vectorItemId,
+          type: 'context-island',
+          contextItemId: region.contextItemId,
           islandIndex: index,
           islandMemberIds: region.isEmpty
-            ? [region.vectorItemId]
+            ? [region.contextItemId]
             : island.memberIds,
           allMemberIds: region.allMemberIds,
           isEmpty: region.isEmpty,
@@ -42,12 +42,12 @@ export function createGeometryIndex() {
     return null;
   }
 
-  function hitTestVector(point, options) {
-    return findVector(point, options);
+  function hitTestContext(point, options) {
+    return findContext(point, options);
   }
 
-  function hitTestVectorHandle(point) {
-    return findVector(point, { handleOnly: true });
+  function hitTestContextHandle(point) {
+    return findContext(point, { handleOnly: true });
   }
 
   function getBounds() {
@@ -63,11 +63,11 @@ export function createGeometryIndex() {
     };
   }
 
-  function getVectorGeometry(vectorItemId) {
-    const region = scene.regions.find((entry) => entry.vectorItemId === vectorItemId);
+  function getContextGeometry(contextItemId) {
+    const region = scene.regions.find((entry) => entry.contextItemId === contextItemId);
     if (!region) return null;
     return {
-      vectorItemId,
+      contextItemId,
       isEmpty: region.isEmpty,
       islands: region.islands.map((island) => ({
         bounds: { ...island.bounds },
@@ -77,5 +77,5 @@ export function createGeometryIndex() {
     };
   }
 
-  return Object.freeze({ setScene, hitTestVector, hitTestVectorHandle, getBounds, getVectorGeometry });
+  return Object.freeze({ setScene, hitTestContext, hitTestContextHandle, getBounds, getContextGeometry });
 }

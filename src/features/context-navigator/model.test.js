@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { menuPosition, normalizeSlots, searchVectors, slotAtPoint, vectorTargetBounds } from './model.js';
+import { menuPosition, normalizeSlots, searchContexts, slotAtPoint, contextTargetBounds } from './model.js';
 import { loadSlots, preferenceKey, saveSlots } from './preferences.js';
 
-const vectors = [{ id: 'a', title: 'Контент і комунікація' }, { id: 'b', title: 'Upwork' }];
+const contexts = [{ id: 'a', title: 'Контент і комунікація' }, { id: 'b', title: 'Upwork' }];
 
 test('all six radial sectors, centre, outer bounds and gaps are deterministic', () => {
   const center = { x: 400, y: 400 };
@@ -17,14 +17,14 @@ test('all six radial sectors, centre, outer bounds and gaps are deterministic', 
 });
 
 test('slots preserve positions after rename, deletion, reordering and duplicates', () => {
-  assert.deepEqual(normalizeSlots(['b', 'gone', 'a', 'b'], vectors), ['b', null, 'a', null, null, null]);
-  assert.deepEqual(normalizeSlots(['b', null, 'a'], [...vectors].reverse()), ['b', null, 'a', null, null, null]);
+  assert.deepEqual(normalizeSlots(['b', 'gone', 'a', 'b'], contexts), ['b', null, 'a', null, null, null]);
+  assert.deepEqual(normalizeSlots(['b', null, 'a'], [...contexts].reverse()), ['b', null, 'a', null, null, null]);
 });
 
-test('local search finds all vectors case-insensitively with multiple words', () => {
-  assert.deepEqual(searchVectors(vectors, '  КОМУНІКАЦІЯ контент ').map(({ id }) => id), ['a']);
-  assert.deepEqual(searchVectors(vectors, 'UPW').map(({ id }) => id), ['b']);
-  assert.deepEqual(searchVectors(vectors, 'missing'), []);
+test('local search finds all contexts case-insensitively with multiple words', () => {
+  assert.deepEqual(searchContexts(contexts, '  КОМУНІКАЦІЯ контент ').map(({ id }) => id), ['a']);
+  assert.deepEqual(searchContexts(contexts, 'UPW').map(({ id }) => id), ['b']);
+  assert.deepEqual(searchContexts(contexts, 'missing'), []);
 });
 
 test('menu clamps to screen edges and falls back to a compact list', () => {
@@ -52,21 +52,38 @@ test('preferences are scoped, validated and safe when storage is unavailable', (
   assert.equal(saveSlots(throwing, context, slots), false);
 });
 
+test('pinned items migrate once for the same account and canvas, including empty slots', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  const scope = { accountId: 'owner:1', canvasId: 'board/2' };
+  const oldKey = 'actions:vector-navigator:v1:owner%3A1:board%2F2';
+  const slots = [null, 'b', null, 'a', null, null];
+  values.set(oldKey, JSON.stringify({ version: 1, slots: ['invalid'] }));
+  assert.equal(loadSlots(storage, scope), null);
+  assert.equal(values.has(preferenceKey(scope)), false);
+  values.set(oldKey, JSON.stringify({ version: 1, slots }));
+  assert.equal(loadSlots(storage, { ...scope, accountId: 'other' }), null);
+  assert.deepEqual(loadSlots(storage, scope), slots);
+  assert.equal(values.get(preferenceKey(scope)), values.get(oldKey));
+  saveSlots(storage, scope, Array(6).fill(null));
+  assert.deepEqual(loadSlots(storage, scope), Array(6).fill(null));
+});
+
 test('targets all islands when they fit exactly at 20% zoom', () => {
   const islands = [
     { bounds: { minX: 0, minY: 0, maxX: 200, maxY: 100 }, memberIds: ['a'] },
     { bounds: { minX: 3800, minY: 0, maxX: 4000, maxY: 100 }, memberIds: ['b'] },
   ];
-  assert.deepEqual(vectorTargetBounds({ islands }, { width: 992, height: 800 }),
+  assert.deepEqual(contextTargetBounds({ islands }, { width: 992, height: 800 }),
     { x: 0, y: 0, width: 4000, height: 100 });
 });
 
-test('targets include labels, handle empty vectors and select a stable primary island when dispersed', () => {
+test('targets include labels, handle empty contexts and select a stable primary island when dispersed', () => {
   const island = { bounds: { minX: 0, minY: 0, maxX: 200, maxY: 100 }, memberIds: ['a'], label: { x: 0, y: -30, width: 100, height: 20 } };
-  assert.deepEqual(vectorTargetBounds({ isEmpty: true, islands: [island] }, { width: 1000, height: 800 }), { x: -12, y: -40, width: 212, height: 140 });
+  assert.deepEqual(contextTargetBounds({ isEmpty: true, islands: [island] }, { width: 1000, height: 800 }), { x: -12, y: -40, width: 212, height: 140 });
   const distant = { bounds: { minX: 20000, minY: 0, maxX: 20200, maxY: 100 }, memberIds: ['b', 'c'] };
   const target = { x: 20000, y: 0, width: 200, height: 100 };
-  assert.deepEqual(vectorTargetBounds({ islands: [island, distant] }, { width: 1000, height: 800 }), target);
-  assert.deepEqual(vectorTargetBounds({ islands: [distant, island] }, { width: 1000, height: 800 }), target);
-  assert.equal(vectorTargetBounds(null, {}), null);
+  assert.deepEqual(contextTargetBounds({ islands: [island, distant] }, { width: 1000, height: 800 }), target);
+  assert.deepEqual(contextTargetBounds({ islands: [distant, island] }, { width: 1000, height: 800 }), target);
+  assert.equal(contextTargetBounds(null, {}), null);
 });

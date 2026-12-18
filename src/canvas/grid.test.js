@@ -56,7 +56,7 @@ test('anchor travels with XY through preview, cancellation and rebase', () => {
   assert.deepEqual(layout.resolve(legacy), legacy);
   layout.stage([change]);
   layout.beginBatch();
-  const otherEdit = { ...legacy, vector_item_id: 'b' };
+  const otherEdit = { ...legacy, context_item_id: 'b' };
   assert.deepEqual(layout.reconcile([legacy], [otherEdit]).conflicts, []);
   assert.deepEqual(layout.beginBatch(), [change]);
 });

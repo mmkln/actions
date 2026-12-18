@@ -16,7 +16,7 @@ test('searches the resource catalog through the Actions BFF', async () => {
 
   assert.equal(
     captured.path,
-    '/catalog/search/?limit=12&q=launch+plan',
+    '/catalog/search/?limit=12&q=launch+plan&contract=2',
   );
   assert.equal(captured.options, undefined);
 });
@@ -37,7 +37,7 @@ test('filters catalog searches to requested resource kinds', async () => {
 
   assert.equal(
     captured.path,
-    '/catalog/search/?limit=20&q=launch&kinds=achievement%2Crequirement',
+    '/catalog/search/?limit=20&q=launch&kinds=achievement%2Crequirement&contract=2',
   );
 });
 
@@ -74,7 +74,7 @@ test('resolves mixed resource references with one batch request', async () => {
 
   await api.resolve(references);
 
-  assert.equal(captured.path, '/catalog/resolve/');
+  assert.equal(captured.path, '/catalog/resolve/?contract=2');
   assert.equal(captured.options.method, 'POST');
   assert.deepEqual(JSON.parse(captured.options.body), { references });
 });
@@ -90,7 +90,7 @@ test('creates a source resource through the Actions BFF', async () => {
 
   await api.create({ kind: 'thought', title: 'A useful thought' });
 
-  assert.equal(captured.path, '/catalog/resources/');
+  assert.equal(captured.path, '/catalog/resources/?contract=2');
   assert.equal(captured.options.method, 'POST');
   assert.deepEqual(JSON.parse(captured.options.body), {
     kind: 'thought',
@@ -142,7 +142,7 @@ test('updates a resource through its normalized catalog identity', async () => {
 
   assert.equal(
     captured.path,
-    '/catalog/resources/thought/thought%20id/',
+    '/catalog/resources/thought/thought%20id/?contract=2',
   );
   assert.equal(captured.options.method, 'PATCH');
   assert.deepEqual(JSON.parse(captured.options.body), {
@@ -179,7 +179,7 @@ test('updates thought type alone or together with text in one revision-guarded P
   await api.update({ kind: 'thought', resourceId: 'id', knowledgeKind: 'question', version: 3 });
   await api.update({ kind: 'thought', resourceId: 'id', title: 'Why?', knowledgeKind: 'question', version: 3 });
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].path, '/catalog/resources/thought/id/');
+  assert.equal(calls[0].path, '/catalog/resources/thought/id/?contract=2');
   assert.equal(calls[0].options.method, 'PATCH');
   assert.deepEqual(JSON.parse(calls[0].options.body), { knowledge_kind: 'question', version: 3 });
   assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Why?', knowledge_kind: 'question', version: 3 });
@@ -202,7 +202,7 @@ test('permanently deletes a versioned resource through the BFF', async () => {
 
   assert.equal(
     captured.path,
-    '/catalog/resources/thought/thought%20id/?version=3',
+    '/catalog/resources/thought/thought%20id/?version=3&contract=2',
   );
   assert.deepEqual(captured.options, { method: 'DELETE' });
 });

@@ -67,7 +67,7 @@ function buildEdges({
     items: presentation.items,
     connections,
     getCardRect: (itemId) => rectangles.get(itemId) ?? null,
-    getVectorTitle: () => '',
+    getContextTitle: () => '',
   }).edges;
 }
 

@@ -1,4 +1,4 @@
-import { createVectorIsland } from '../vector-region-geometry.js';
+import { createContextIsland } from '../context-region-geometry.js';
 
 const tau = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -38,7 +38,7 @@ export function buildMembraneRegions(members, edges) {
     for (const edge of edges) {
       if (ids.has(edge.sourceId) && ids.has(edge.targetId)) cloud.push(...edge.geometry.samples);
     }
-    islands.push(createVectorIsland(group, envelope(cloud)));
+    islands.push(createContextIsland(group, envelope(cloud)));
   }
   return islands.sort((a, b) => b.area - a.area);
 }

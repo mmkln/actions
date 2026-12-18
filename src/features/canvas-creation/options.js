@@ -2,8 +2,8 @@ import { CARD_TYPE_CONFIG, CARD_TYPES, CREATABLE_CARD_TYPES } from '../../domain
 import { THOUGHT_KINDS } from '../../domain/thought-kinds.js';
 import { thoughtCardPresentation } from '../../ui/thought-card-presentation.js';
 
-const { ACTION, THOUGHT, MOTIVE, TASK, ACHIEVEMENT, REQUIREMENT, GAP, VECTOR } = CARD_TYPES;
-const order = [ACTION, THOUGHT, MOTIVE, TASK, ACHIEVEMENT, REQUIREMENT, GAP, VECTOR];
+const { ACTION, THOUGHT, MOTIVE, TASK, ACHIEVEMENT, REQUIREMENT, GAP, CONTEXT } = CARD_TYPES;
+const order = [ACTION, THOUGHT, MOTIVE, TASK, ACHIEVEMENT, REQUIREMENT, GAP, CONTEXT];
 
 export function creationChoices(anchor, thoughts) {
   if (thoughts) {
@@ -14,7 +14,7 @@ export function creationChoices(anchor, thoughts) {
   }
   const choices = order
     .filter(kind => CREATABLE_CARD_TYPES.includes(kind))
-    .filter(kind => kind !== VECTOR || !(anchor.sourceItemId || anchor.vectorItemId))
+    .filter(kind => kind !== CONTEXT || !(anchor.sourceItemId || anchor.contextItemId))
     .map(kind => ({
       kind,
       label: CARD_TYPE_CONFIG[kind].label,
@@ -26,7 +26,7 @@ export function creationChoices(anchor, thoughts) {
   return choices;
 }
 
-export function menuTitle({ vectorTitle, sourceItemId }) {
-  if (sourceItemId) return vectorTitle ? 'Create related in ' + vectorTitle : 'Create related';
-  return vectorTitle ? 'Create in ' + vectorTitle : 'Create here';
+export function menuTitle({ contextTitle, sourceItemId }) {
+  if (sourceItemId) return contextTitle ? 'Create related in ' + contextTitle : 'Create related';
+  return contextTitle ? 'Create in ' + contextTitle : 'Create here';
 }

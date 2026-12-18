@@ -67,6 +67,6 @@ test('workspace receives keyup and open-overlay typing, but not unrelated text i
   assert.equal(controller.handleKeyDown({ key: 'v', target: input }), false);
   open = true;
   assert.equal(controller.handleKeyDown({ key: 'Escape', target: input }), true);
-  assert.equal(controller.handleKeyUp({ code: 'KeyV' }), true);
-  assert.deepEqual(events, ['Escape', 'KeyV']);
+  assert.equal(controller.handleKeyUp({ code: 'KeyC' }), true);
+  assert.deepEqual(events, ['Escape', 'KeyC']);
 });

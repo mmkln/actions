@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLayoutState, layoutPatch } from './layout-state.js';
 
-const item = { id: 'a', x: 10, y: 20, width: 320, height: 200, vector_item_id: null };
+const item = { id: 'a', x: 10, y: 20, width: 320, height: 200, context_item_id: null };
 const move = x => ({ itemId: 'a', x, y: 20 });
 
-test('preview > queued > sending > confirmed, with independent size and vector patches', () => {
+test('preview > queued > sending > confirmed, with independent size and context patches', () => {
   const layout = createLayoutState();
-  layout.stage([{ ...move(50), width: null, height: null, vectorItemId: 'v' }]);
+  layout.stage([{ ...move(50), width: null, height: null, contextItemId: 'v' }]);
   const [sent] = layout.beginBatch();
   layout.stage([move(65)]);
   layout.setPreview([move(80)]);
   assert.deepEqual(layout.resolve(item), {
-    ...item, x: 80, width: null, height: null, vector_item_id: 'v',
+    ...item, x: 80, width: null, height: null, context_item_id: 'v',
   });
   assert.equal(item.x, 10);
   layout.finishBatch();
@@ -20,7 +20,7 @@ test('preview > queued > sending > confirmed, with independent size and vector p
   assert.equal(layout.resolve(confirmed).x, 80);
   layout.clearPreview();
   assert.equal(layout.resolve(confirmed).x, 65);
-  assert.equal(layout.resolve(confirmed).vector_item_id, 'v');
+  assert.equal(layout.resolve(confirmed).context_item_id, 'v');
 });
 
 test('a concurrent resize and local move merge without overwriting each other', () => {
@@ -64,9 +64,9 @@ test('a lost acknowledgement keeps a newer move, even back to the original coord
   assert.deepEqual(layout.beginBatch(), [move(10)]);
 });
 
-test('never resends deleted cards or assigns a deleted vector', () => {
+test('never resends deleted cards or assigns a deleted context', () => {
   const layout = createLayoutState();
-  layout.stage([{ ...move(45), vectorItemId: 'gone' }, { itemId: 'b', x: 3, y: 4 }]);
+  layout.stage([{ ...move(45), contextItemId: 'gone' }, { itemId: 'b', x: 3, y: 4 }]);
   layout.beginBatch();
   assert.equal(layout.reconcile([item, { id: 'b' }], [item]).removed, true);
   assert.deepEqual(layout.beginBatch(), [move(45)]);

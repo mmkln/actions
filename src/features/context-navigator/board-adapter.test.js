@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBoardWithVectorNavigator } from './board-adapter.js';
+import { createBoardWithContextNavigator } from './board-adapter.js';
 
 test('adapter composes lifecycle, mutually excludes overlays and destroys once', () => {
   const calls = [];
@@ -22,7 +22,7 @@ test('adapter composes lifecycle, mutually excludes overlays and destroys once',
     handleKeyDown: () => true, handleKeyUp: () => true,
   };
   const originalKeys = Object.keys(base);
-  const adapter = createBoardWithVectorNavigator({ onOpen: () => calls.push(['existing.onOpen']) }, {}, {
+  const adapter = createBoardWithContextNavigator({ onOpen: () => calls.push(['existing.onOpen']) }, {}, {
     createBase(options) { baseOptions = options; return base; },
     createNavigator(options) { featureOptions = options; return feature; },
   });

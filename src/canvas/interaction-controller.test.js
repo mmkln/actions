@@ -130,7 +130,7 @@ function createHarness(overrides = {}) {
   const positions = new Map([
     ['card-1', { x: 100, y: 200 }],
     ['card-2', { x: 300, y: 200 }],
-    ['vector-1', { x: 20, y: 30 }],
+    ['context-1', { x: 20, y: 30 }],
   ]);
   const calls = {
     applied: [],
@@ -159,7 +159,7 @@ function createHarness(overrides = {}) {
     setTimer: (callback, delay) => { timers.set(++nextId, { callback, at: time + delay }); return nextId; },
     clearTimer: (id) => timers.delete(id),
     clientToWorld: ({ x, y }) => ({ x, y }),
-    hitTestVectorHandle: () => null,
+    hitTestContextHandle: () => null,
     getSelection: () => selection,
     onSelectionChange: select,
     getSelectableIds: () => ['card-1', 'card-2'],
@@ -169,10 +169,10 @@ function createHarness(overrides = {}) {
       clickItemId: itemId,
       movingIds: [...selection.selectedIds],
     }),
-    getVectorDragDescriptor: (hit, { shiftKey }) => ({
-      kind: 'vector',
-      vectorItemId: hit.vectorItemId,
-      clickItemId: hit.vectorItemId,
+    getContextDragDescriptor: (hit, { shiftKey }) => ({
+      kind: 'context',
+      contextItemId: hit.contextItemId,
+      clickItemId: hit.contextItemId,
       movingIds: shiftKey ? hit.allMemberIds : hit.islandMemberIds,
     }),
     getItemPosition: (itemId) => positions.get(itemId),
@@ -304,11 +304,11 @@ test('routes card dragging through one six-pixel interaction threshold', () => {
   }]);
 });
 
-test('routes a vector geometry hit into the same item drag pipeline', () => {
+test('routes a context geometry hit into the same item drag pipeline', () => {
   const harness = createHarness({
-    hitTestVectorHandle: () => ({
-      vectorItemId: 'vector-1',
-      islandMemberIds: ['vector-1'],
+    hitTestContextHandle: () => ({
+      contextItemId: 'context-1',
+      islandMemberIds: ['context-1'],
     }),
   });
   harness.viewport.emit('pointerdown', pointerEvent({
@@ -327,16 +327,16 @@ test('routes a vector geometry hit into the same item drag pipeline', () => {
     target: backgroundTarget(),
   }));
 
-  assert.equal(harness.calls.dragStarted[0].kind, 'vector');
-  assert.deepEqual(harness.positions.get('vector-1'), { x: 30, y: 35 });
+  assert.equal(harness.calls.dragStarted[0].kind, 'context');
+  assert.deepEqual(harness.positions.get('context-1'), { x: 30, y: 35 });
   assert.equal(harness.calls.drops.length, 1);
 });
 
-test('routes a vector click to the shared item editor flow', () => {
+test('routes a context click to the shared item editor flow', () => {
   const harness = createHarness({
-    hitTestVectorHandle: () => ({
-      vectorItemId: 'vector-1',
-      islandMemberIds: ['vector-1'],
+    hitTestContextHandle: () => ({
+      contextItemId: 'context-1',
+      islandMemberIds: ['context-1'],
     }),
   });
   harness.viewport.emit('pointerdown', pointerEvent({
@@ -353,7 +353,7 @@ test('routes a vector click to the shared item editor flow', () => {
   }));
 
   assert.deepEqual(harness.calls.clicks, [{
-    itemId: 'vector-1',
+    itemId: 'context-1',
     timestamp: 140,
   }]);
   assert.equal(harness.calls.dragStarted.length, 0);
@@ -643,7 +643,7 @@ test('Escape rolls back camera pan without committing; blur releases Space', () 
 });
 
 for (const modifier of ['ctrlKey', 'metaKey']) {
-  test(`${modifier}+A works from empty selection and ignores vector anchors`, () => {
+  test(`${modifier}+A works from empty selection and ignores context anchors`, () => {
     const h = createHarness();
     assert.equal(key(h, 'KeyA', { [modifier]: true }).defaultPrevented, true);
     assert.deepEqual(h.selected(), ['card-1', 'card-2']);
@@ -692,12 +692,12 @@ test('becoming blocked cancels an active drag and suppresses zoom during gesture
   assert.equal(h.calls.drops.length, 0);
 });
 
-test('Shift dragging a vector handle moves all islands without toggling selection', () => {
+test('Shift dragging a context handle moves all islands without toggling selection', () => {
   const h = createHarness({
-    hitTestVectorHandle: () => ({
-      vectorItemId: 'vector-1',
+    hitTestContextHandle: () => ({
+      contextItemId: 'context-1',
       islandMemberIds: ['card-1'],
-      allMemberIds: ['vector-1', 'card-1', 'card-2'],
+      allMemberIds: ['context-1', 'card-1', 'card-2'],
     }),
   });
   h.select(['card-1']);
@@ -734,9 +734,9 @@ test('right pan reserves the canvas menu immediately but captures immediately an
   assert.equal(contextMenu(h).defaultPrevented, true);
 });
 
-test('right pan takes precedence over cards and vector handles without moving items', () => {
+test('right pan takes precedence over cards and context handles without moving items', () => {
   const h = createHarness({
-    hitTestVectorHandle: () => ({ vectorItemId: 'vector-1', islandMemberIds: ['card-1'] }),
+    hitTestContextHandle: () => ({ contextItemId: 'context-1', islandMemberIds: ['card-1'] }),
   });
   h.select(['card-2']);
   for (const target of [cardTarget('card-1'), backgroundTarget()]) {

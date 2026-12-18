@@ -350,6 +350,21 @@ test('loading, empty results, errors and keyboard scrolling never move the input
   expect(await page.locator(selectors.dialog).evaluate((element) => element.scrollTop)).toBe(0);
 });
 
+test('a context is created from the Canvas section, not Strategic items', async ({ page }) => {
+  await load(page);
+  await open(page);
+  const input = page.locator(selectors.input);
+  await input.fill('Product research');
+  await page.locator(selectors.create).click();
+  const choice = page.locator('[data-resource-create-kind="context"]');
+  await expect(choice).toHaveCount(1);
+  await expect(page.locator('.resource-kind-grid.is-canvas')).toContainText('Context');
+  await expect(page.locator('.resource-kind-grid.is-strategic')).not.toContainText('Context');
+  await choice.click();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+});
+
 test('creation failure keeps the draft and allows retry in the same panel', async ({ page }) => {
   await load(page);
   await open(page);

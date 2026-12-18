@@ -5,8 +5,8 @@ import { snapPoint } from './grid.js';
 
 // Keep origins immutable: Ctrl/Command can change while the pointer is still.
 export function resolveMove(origins, descriptor, sample, scale, snap) {
-  const { primaryItemId, vectorItemId, isEmpty } = descriptor;
-  const id = isEmpty ? vectorItemId : primaryItemId;
+  const { primaryItemId, contextItemId, isEmpty } = descriptor;
+  const id = isEmpty ? contextItemId : primaryItemId;
   const primary = origins.get(id);
   const delta = moveDelta(sample, scale, primary?.center ?? primary, snap);
   if (snap && primary?.center && origins.size === 1) {
@@ -15,7 +15,7 @@ export function resolveMove(origins, descriptor, sample, scale, snap) {
       x: primary.center.x + delta.x, y: primary.center.y + delta.y,
     }];
   }
-  // Preserve all offsets and anchor types in a group or vector island.
+  // Preserve all offsets and anchor types in a group or context island.
   return translateItems(origins, delta);
 }
 

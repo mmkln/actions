@@ -20,16 +20,16 @@ test('renders the card kind through its icon without a duplicate text label', ()
   assert.match(markup, /canvas-card-remove/);
 });
 
-test('renders a vector through the regular card renderer', () => {
+test('renders a context through the regular card renderer', () => {
   const markup = cardView({
-    type: CARD_TYPES.VECTOR,
+    type: CARD_TYPES.CONTEXT,
     title: 'Build an AI product direction',
   });
 
-  assert.match(markup, /canvas-card--vector/);
+  assert.match(markup, /canvas-card--context/);
   assert.match(markup, /Build an AI product direction/);
   assert.match(markup, /canvas-card__icon/);
-  assert.doesNotMatch(markup, />Vector</);
+  assert.doesNotMatch(markup, />Context</);
 });
 
 test('renders each Skopos resource as a supported canvas card', () => {

@@ -89,7 +89,7 @@ test('a wire bows around a third card and uses the existing cubic format', () =>
   assert.ok(curve.end.x < end.x);
 });
 
-test('one vector can have distant islands; moving a member rebuilds wires and hit targets', () => {
+test('one context can have distant islands; moving a member rebuilds wires and hit targets', () => {
   const a = lens('a', 'action', 0, 0);
   const m = lens('m', 'motive', 450, 0);
   const far = lens('q', 'thought', 90000, -70000, 'question');
@@ -99,11 +99,11 @@ test('one vector can have distant islands; moving a member rebuilds wires and hi
     const scene = buildGeometryScene({
       membrane: true,
       items: [
-        { id: 'v', kind: 'vector' },
-        ...nodes.map(node => ({ ...node, vector_item_id: 'v' })),
+        { id: 'v', kind: 'context' },
+        ...nodes.map(node => ({ ...node, context_item_id: 'v' })),
       ],
       getCardRect: id => nodes.find(n => n.id === id),
-      getVectorTitle: () => 'Upwork',
+      getContextTitle: () => 'Upwork',
       connections: [{ id: 'wire', sourceId: a.id, targetId: m.id }],
     });
     index.setScene(scene);
@@ -111,8 +111,8 @@ test('one vector can have distant islands; moving a member rebuilds wires and hi
   }
   const first = rebuild();
   assert.equal(first.regions[0].islands.length, 2);
-  assert.equal(index.hitTestVector({ x: far.x + 10, y: far.y + 10 }).vectorItemId, 'v');
-  assert.equal(index.hitTestVector({ x: 9000, y: -7000 }), null);
+  assert.equal(index.hitTestContext({ x: far.x + 10, y: far.y + 10 }).contextItemId, 'v');
+  assert.equal(index.hitTestContext({ x: 9000, y: -7000 }), null);
   assert.equal(first.edges[0].motive, true);
   const emphasis = nodeEmphasis(first.edges, new Set(['a']));
   assert.ok(emphasis('a') > emphasis('m') && emphasis('m') > emphasis('q'));
@@ -120,6 +120,6 @@ test('one vector can have distant islands; moving a member rebuilds wires and hi
   const moved = rebuild();
   assert.equal(moved.regions[0].islands.length, 3);
   assert.ok(moved.edges[0].geometry.end.x > first.edges[0].geometry.end.x + 1100);
-  assert.equal(index.hitTestVector({ x: 550, y: 80 }), null);
-  assert.deepEqual(index.hitTestVector({ x: m.x + 80, y: 80 }).islandMemberIds, ['m']);
+  assert.equal(index.hitTestContext({ x: 550, y: 80 }), null);
+  assert.deepEqual(index.hitTestContext({ x: m.x + 80, y: 80 }).islandMemberIds, ['m']);
 });

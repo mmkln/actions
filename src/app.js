@@ -20,7 +20,7 @@ import {
   readGeometryPalette,
 } from './canvas/geometry-canvas-renderer.js';
 import { createGeometryIndex } from './canvas/geometry-index.js';
-import { buildGeometryScene, EMPTY_VECTOR_GEOMETRY } from './canvas/geometry-scene.js';
+import { buildGeometryScene, EMPTY_CONTEXT_GEOMETRY } from './canvas/geometry-scene.js';
 import { resolveNodeAppearance } from './canvas/membrane/appearance.js';
 import { createNodeMeasurements } from './canvas/membrane/measurements.js';
 import { manualSize, clampCardSize } from './canvas/card-resize.js';
@@ -449,11 +449,11 @@ export function mountApp(root, {
     mountPoint: root,
     viewport: elements.canvasViewport,
     storage: localStorage,
-    readContext: () => ({
+    readBoardState: () => ({
       accountId: state.user?.id ?? null,
       canvasId: state.canvas?.id ?? null,
-      vectors: (state.canvas?.items ?? [])
-        .filter((item) => item.kind === CARD_TYPES.VECTOR)
+      contexts: (state.canvas?.items ?? [])
+        .filter((item) => item.kind === CARD_TYPES.CONTEXT)
         .map((item) => ({ id: item.id, title: itemResource(item).title })),
     }),
     canOpen: () => (
@@ -464,8 +464,8 @@ export function mountApp(root, {
       && !interactionController.hasActiveInput()
       && elements.accountRoot.querySelector('[data-account-menu]').hidden
     ),
-    getVectorGeometry: (id) => (
-      itemById(id)?.kind === CARD_TYPES.VECTOR ? geometryIndex.getVectorGeometry(id) : null
+    getContextGeometry: (id) => (
+      itemById(id)?.kind === CARD_TYPES.CONTEXT ? geometryIndex.getContextGeometry(id) : null
     ),
     camera: {
       fitAll: () => fitCanvasContent(),
@@ -836,7 +836,7 @@ export function mountApp(root, {
 
   function getCanvasSelectionCards() {
     return (canvasPresentation?.items ?? state.canvas?.items ?? [])
-      .filter(({ kind }) => kind !== CARD_TYPES.VECTOR)
+      .filter(({ kind }) => kind !== CARD_TYPES.CONTEXT)
       .map(item => getCardRect(item.id))
       .filter(Boolean);
   }
@@ -895,13 +895,13 @@ export function mountApp(root, {
     if (canvasPresentation?.bounds) {
       boxes.push(canvasPresentation.bounds);
     }
-    const vectorBounds = isStructuredView() ? null : geometryIndex.getBounds();
-    if (vectorBounds) {
+    const contextBounds = isStructuredView() ? null : geometryIndex.getBounds();
+    if (contextBounds) {
       boxes.push({
-        x: vectorBounds.left,
-        y: vectorBounds.top,
-        width: vectorBounds.right - vectorBounds.left,
-        height: vectorBounds.bottom - vectorBounds.top,
+        x: contextBounds.left,
+        y: contextBounds.top,
+        width: contextBounds.right - contextBounds.left,
+        height: contextBounds.bottom - contextBounds.top,
       });
     }
     if (!boxes.length) return null;
@@ -982,7 +982,7 @@ export function mountApp(root, {
 
   function getCardRect(itemId) {
     const item = itemById(itemId);
-    if (!item || item.kind === CARD_TYPES.VECTOR) return null;
+    if (!item || item.kind === CARD_TYPES.CONTEXT) return null;
     const element = cardElements.get(itemId);
     const geometry = presentationCardGeometry(item);
     const card = !geometry.appearance && element?.querySelector('.canvas-card');
@@ -1012,9 +1012,9 @@ export function mountApp(root, {
     },
   });
   const geometryInteraction = {
-    hoveredVectorId: null,
-    activeVectorId: null,
-    dropTargetVectorId: null,
+    hoveredContextId: null,
+    activeContextId: null,
+    dropTargetContextId: null,
   };
 
   function setGeometryInteraction(patch) {
@@ -1053,8 +1053,8 @@ export function mountApp(root, {
       items: isStructuredView() ? presentation.items : presentation.items.map(layoutState.resolve),
       connections,
       getCardRect,
-      getVectorTitle: (vectorItem) => itemResource(vectorItem).title,
-      vectorKind: CARD_TYPES.VECTOR,
+      getContextTitle: (contextItem) => itemResource(contextItem).title,
+      contextKind: CARD_TYPES.CONTEXT,
       decomposition: presentation.mode === WORKSPACE_VIEW_MODES.DECOMPOSITION
         ? {
             rootId: presentation.rootId,
@@ -1242,7 +1242,7 @@ export function mountApp(root, {
       state.canvas = snapshot;
       state.connections = (snapshot.connections ?? []).map(normalizeConnection);
       void loadResources();
-      if (result.removed) showCanvasActionToast('A moved item or its vector was removed elsewhere.');
+      if (result.removed) showCanvasActionToast('A moved item or its context was removed elsewhere.');
       return result;
     },
     onBusyChange(busy) {
@@ -1430,7 +1430,7 @@ export function mountApp(root, {
   }
 
   function insertionGeometry(resource, snap) {
-    if (resource.kind === CARD_TYPES.VECTOR) return EMPTY_VECTOR_GEOMETRY;
+    if (resource.kind === CARD_TYPES.CONTEXT) return EMPTY_CONTEXT_GEOMETRY;
     if (useMembrane()) {
       const appearance = resolveNodeAppearance(resource.kind, resource.knowledge_kind);
       return measurements.candidate(resource, appearance, snap);
@@ -1447,9 +1447,9 @@ export function mountApp(root, {
     const candidateGeometry = insertionGeometry(resource, snap);
     const { width, height } = candidateGeometry;
     const items = state.canvas?.items ?? [];
-    const populated = new Set(items.map(item => layoutState.resolve(item).vector_item_id));
+    const populated = new Set(items.map(item => layoutState.resolve(item).context_item_id));
     const obstacles = items.filter(item => !populated.has(item.id)).map(item =>
-      getCardRect(item.id) ?? { id: item.id, ...resolveBoardRect(layoutState.resolve(item), EMPTY_VECTOR_GEOMETRY) });
+      getCardRect(item.id) ?? { id: item.id, ...resolveBoardRect(layoutState.resolve(item), EMPTY_CONTEXT_GEOMETRY) });
     const center = anchor?.worldPoint ?? viewportController.clientToWorld({
       x: bounds.left + bounds.width / 2,
       y: bounds.top + bounds.height / 2,
@@ -1491,7 +1491,7 @@ export function mountApp(root, {
       movedExisting: insertion.moved.map(({ id, x, y }) => {
         const item = layoutState.resolve(itemById(id));
         if (!isCentered(item)) return { itemId: id, x, y };
-        const size = getCardRect(id) ?? EMPTY_VECTOR_GEOMETRY;
+        const size = getCardRect(id) ?? EMPTY_CONTEXT_GEOMETRY;
         return { itemId: id, ...centerOf({ ...size, x, y }), positionAnchor: 'center' };
       }),
     };
@@ -1628,12 +1628,12 @@ export function mountApp(root, {
   function findCardDropTarget(item) {
     const rect = getCardRect(item.id);
     if (!rect) return null;
-    return geometryIndex.hitTestVector(
+    return geometryIndex.hitTestContext(
       {
         x: rect.x + rect.width / 2,
         y: rect.y + rect.height / 2,
       },
-      { excludeVectorItemId: layoutState.resolve(item).vector_item_id },
+      { excludeContextItemId: layoutState.resolve(item).context_item_id },
     );
   }
 
@@ -1655,17 +1655,17 @@ export function mountApp(root, {
     };
   }
 
-  function getVectorDragDescriptor(hit, event) {
+  function getContextDragDescriptor(hit, event) {
     const movingIds = hit.isEmpty
-      ? [hit.vectorItemId]
+      ? [hit.contextItemId]
       : event.shiftKey
         ? hit.allMemberIds
         : hit.islandMemberIds;
     return {
-      kind: 'vector',
+      kind: 'context',
       isEmpty: hit.isEmpty,
-      vectorItemId: hit.vectorItemId,
-      clickItemId: hit.vectorItemId,
+      contextItemId: hit.contextItemId,
+      clickItemId: hit.contextItemId,
       movingIds: movingIds.filter((itemId) => Boolean(itemById(itemId))),
     };
   }
@@ -1674,7 +1674,7 @@ export function mountApp(root, {
     const item = itemById(itemId);
     if (!item) return null;
     const current = layoutState.resolve(item);
-    const rect = getCardRect(itemId) ?? resolveBoardRect(current, EMPTY_VECTOR_GEOMETRY);
+    const rect = getCardRect(itemId) ?? resolveBoardRect(current, EMPTY_CONTEXT_GEOMETRY);
     return moveOrigin(current, rect);
   }
 
@@ -1698,8 +1698,8 @@ export function mountApp(root, {
       if (element) bringCardToFront(element);
       element?.classList.add('is-dragging');
     });
-    if (descriptor.kind === 'vector') {
-      setGeometryInteraction({ activeVectorId: descriptor.vectorItemId });
+    if (descriptor.kind === 'context') {
+      setGeometryInteraction({ activeContextId: descriptor.contextItemId });
     }
   }
 
@@ -1708,7 +1708,7 @@ export function mountApp(root, {
     const item = itemById(descriptor.primaryItemId);
     const target = item ? findCardDropTarget(item) : null;
     setGeometryInteraction({
-      dropTargetVectorId: target?.vectorItemId ?? null,
+      dropTargetContextId: target?.contextItemId ?? null,
     });
   }
 
@@ -1721,11 +1721,11 @@ export function mountApp(root, {
           const movedItem = itemById(itemId);
           if (
             !movedItem
-            || movedItem.kind === CARD_TYPES.VECTOR
-            || layoutState.resolve(movedItem).vector_item_id === target.vectorItemId
+            || movedItem.kind === CARD_TYPES.CONTEXT
+            || layoutState.resolve(movedItem).context_item_id === target.contextItemId
           ) return;
           const change = changes.find(({ itemId: id }) => id === itemId);
-          if (change) change.vectorItemId = target.vectorItemId;
+          if (change) change.contextItemId = target.contextItemId;
         });
       }
     }
@@ -1742,8 +1742,8 @@ export function mountApp(root, {
       cardElements.get(itemId)?.classList.remove('is-dragging');
     });
     setGeometryInteraction({
-      activeVectorId: null,
-      dropTargetVectorId: null,
+      activeContextId: null,
+      dropTargetContextId: null,
     });
   }
 
@@ -1799,7 +1799,7 @@ export function mountApp(root, {
   interactionController = createCanvasInteractionController({
     viewport: elements.canvasViewport,
     clientToWorld: (point) => viewportController.clientToWorld(point),
-    hitTestVectorHandle: (point) => geometryIndex.hitTestVectorHandle(point),
+    hitTestContextHandle: (point) => geometryIndex.hitTestContextHandle(point),
     links,
     isSnapEnabled: grid.snapEnabled,
     resize: {
@@ -1843,7 +1843,7 @@ export function mountApp(root, {
     onSelectionChange: updateCanvasSelection,
     getSelectableIds: () => getCanvasSelectionCards().map(({ id }) => id),
     getCardDragDescriptor,
-    getVectorDragDescriptor,
+    getContextDragDescriptor,
     getItemPosition: getCanvasItemPosition,
     previewItemPositions: previewCanvasItemPositions,
     onItemDragStart: startCanvasItemsDrag,
@@ -1862,13 +1862,13 @@ export function mountApp(root, {
         showCanvasActionToast(`You can create up to ${MAX_CONNECTIONS_PER_ITEM} connections.`);
         return;
       }
-      const vectorItemId = source
-        ? layoutState.resolve(source).vector_item_id
-        : geometryIndex.hitTestVector(worldPoint)?.vectorItemId;
-      const vector = vectorItemId && itemById(vectorItemId);
+      const contextItemId = source
+        ? layoutState.resolve(source).context_item_id
+        : geometryIndex.hitTestContext(worldPoint)?.contextItemId;
+      const context = contextItemId && itemById(contextItemId);
       boardWorkspace.openCreationMenu({
-        clientPoint, worldPoint, vectorItemId,
-        vectorTitle: vector && itemResource(vector).title,
+        clientPoint, worldPoint, contextItemId,
+        contextTitle: context && itemResource(context).title,
         sourceItemId: source?.id,
       });
     },
@@ -1880,8 +1880,8 @@ export function mountApp(root, {
     onMarqueeStart: beginCanvasMarquee,
     onMarqueeMove: moveCanvasMarquee,
     onMarqueeFinish: finishCanvasMarquee,
-    onVectorHover: (vectorItemId) => {
-      setGeometryInteraction({ hoveredVectorId: vectorItemId });
+    onContextHover: (contextItemId) => {
+      setGeometryInteraction({ hoveredContextId: contextItemId });
     },
     onWheelZoom: (deltaY, point) => {
       viewportController.zoomByWheel(deltaY, point, { persist: false });
@@ -1908,8 +1908,8 @@ export function mountApp(root, {
     return {
       key: anchor ? 'board:existing' : 'board',
       existingOnly: Boolean(anchor),
-      allowedKinds: anchor?.vectorItemId || anchor?.sourceItemId
-        ? SEARCHABLE_CARD_TYPES.filter(kind => kind !== CARD_TYPES.VECTOR)
+      allowedKinds: anchor?.contextItemId || anchor?.sourceItemId
+        ? SEARCHABLE_CARD_TYPES.filter(kind => kind !== CARD_TYPES.CONTEXT)
         : SEARCHABLE_CARD_TYPES,
       addedLabel: 'Added',
       isAdded: resourceIsOnCanvas,
@@ -1943,7 +1943,7 @@ export function mountApp(root, {
         kind: resource.kind,
         resource_id: resource.resource_id,
         ...(insertion.center ? { ...insertion.center, position_anchor: 'center' } : insertion.position),
-        ...(anchor?.vectorItemId ? { vector_item_id: anchor.vectorItemId } : {}),
+        ...(anchor?.contextItemId ? { context_item_id: anchor.contextItemId } : {}),
         ...(anchor?.sourceItemId ? { source_item_id: anchor.sourceItemId } : {}),
       });
       state.canvas.revision = result.revision;
@@ -2245,7 +2245,7 @@ export function mountApp(root, {
     elements.structuredViewIcon.innerHTML = icon(sequence ? 'sequence' : 'hierarchy');
 
     for (const item of items) {
-      if (item.kind === CARD_TYPES.VECTOR) continue;
+      if (item.kind === CARD_TYPES.CONTEXT) continue;
       const isExternalResource = isExternalCardType(item.kind);
       const hydratedResource = getHydratedResource(
         state.resourceHydration,

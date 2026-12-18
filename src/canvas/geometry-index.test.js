@@ -5,9 +5,9 @@ import { createGeometryIndex } from './geometry-index.js';
 
 function region(overrides = {}) {
   return {
-    vectorItemId: 'vector',
+    contextItemId: 'context',
     isEmpty: false,
-    allMemberIds: ['vector', 'member'],
+    allMemberIds: ['context', 'member'],
     islands: [{
       memberIds: ['member'],
       polygon: [
@@ -23,60 +23,60 @@ function region(overrides = {}) {
   };
 }
 
-test('hit tests a vector island independently from its renderer', () => {
+test('hit tests a context island independently from its renderer', () => {
   const index = createGeometryIndex();
   index.setScene({ regions: [region()], edges: [] });
 
-  assert.deepEqual(index.hitTestVector({ x: 50, y: 50 }), {
-    type: 'vector-island',
-    vectorItemId: 'vector',
+  assert.deepEqual(index.hitTestContext({ x: 50, y: 50 }), {
+    type: 'context-island',
+    contextItemId: 'context',
     islandIndex: 0,
     islandMemberIds: ['member'],
-    allMemberIds: ['vector', 'member'],
+    allMemberIds: ['context', 'member'],
     isEmpty: false,
   });
   assert.equal(
-    index.hitTestVector({ x: 50, y: 50 }, { excludeVectorItemId: 'vector' }),
+    index.hitTestContext({ x: 50, y: 50 }, { excludeContextItemId: 'context' }),
     null,
   );
 });
 
-test('an empty vector always resolves to its own canvas item', () => {
+test('an empty context always resolves to its own canvas item', () => {
   const index = createGeometryIndex();
   index.setScene({
     regions: [region({
       isEmpty: true,
-      allMemberIds: ['vector'],
+      allMemberIds: ['context'],
     })],
     edges: [],
   });
 
   assert.deepEqual(
-    index.hitTestVector({ x: 50, y: 50 }).islandMemberIds,
-    ['vector'],
+    index.hitTestContext({ x: 50, y: 50 }).islandMemberIds,
+    ['context'],
   );
 });
 
-test('only vector labels start dragging, while the entire body remains a drop target', () => {
+test('only context labels start dragging, while the entire body remains a drop target', () => {
   const index = createGeometryIndex();
   index.setScene({ regions: [region()], edges: [] });
-  assert.equal(index.hitTestVectorHandle({ x: 50, y: 0 }).vectorItemId, 'vector');
-  assert.equal(index.hitTestVectorHandle({ x: 50, y: 50 }), null);
-  assert.equal(index.hitTestVector({ x: 50, y: 50 }).vectorItemId, 'vector');
+  assert.equal(index.hitTestContextHandle({ x: 50, y: 0 }).contextItemId, 'context');
+  assert.equal(index.hitTestContextHandle({ x: 50, y: 50 }), null);
+  assert.equal(index.hitTestContext({ x: 50, y: 50 }).contextItemId, 'context');
   index.setScene({ regions: [region({ isEmpty: true })], edges: [] });
-  assert.deepEqual(index.hitTestVectorHandle({ x: 50, y: 0 }).islandMemberIds, ['vector']);
+  assert.deepEqual(index.hitTestContextHandle({ x: 50, y: 0 }).islandMemberIds, ['context']);
 });
 
-test('vector geometry is a detached snapshot and missing vectors return null', () => {
+test('context geometry is a detached snapshot and missing contexts return null', () => {
   const index = createGeometryIndex();
   index.setScene({ regions: [region()], edges: [] });
-  const geometry = index.getVectorGeometry('vector');
+  const geometry = index.getContextGeometry('context');
   geometry.islands[0].bounds.minX = 999;
   geometry.islands[0].memberIds.push('injected');
   geometry.islands[0].label.x = 999;
-  const next = index.getVectorGeometry('vector');
+  const next = index.getContextGeometry('context');
   assert.equal(next.islands[0].bounds.minX, 0);
   assert.deepEqual(next.islands[0].memberIds, ['member']);
   assert.equal(next.islands[0].label.x, 20);
-  assert.equal(index.getVectorGeometry('missing'), null);
+  assert.equal(index.getContextGeometry('missing'), null);
 });

@@ -89,6 +89,10 @@ function viewMarkup() {
                 <h3 id="resource-kind-strategic-heading">STRATEGIC ITEMS</h3>
                 <div class="resource-kind-grid is-strategic">${typeCards('strategic')}</div>
               </section>
+              <section class="resource-kind-section" aria-labelledby="resource-kind-canvas-heading" data-resource-kind-section>
+                <h3 id="resource-kind-canvas-heading">CANVAS</h3>
+                <div class="resource-kind-grid is-canvas">${typeCards('canvas')}</div>
+              </section>
             </div>
             <p class="resource-kind-picker__error" role="status" aria-live="polite" data-resource-palette-create-error hidden></p>
           </section>

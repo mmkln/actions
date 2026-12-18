@@ -8,7 +8,12 @@ catalog resources (`kind: "motive"`); deploy the backend with the motives
 migration before enabling their creation. Other resources, Decomposition,
 Sequence and Upstream retain their existing views.
 
-The DOM owns text and interaction, Canvas 2D owns vector outlines and wires,
+Contexts group placements on the canvas. Use **Contexts** or hold **C**
+to navigate. Existing browser shortcuts are imported once per account and
+canvas. Deploy the backend context migrations first: canvas and catalog
+clients request the new schema with `contract=2`.
+
+The DOM owns text and interaction, Canvas 2D owns context outlines and wires,
 and WebGL 2 draws the glass. If WebGL is unavailable the same geometry is
 painted on the 2D layer. To run the previous board renderer, set
 `VITE_CANVAS_RENDERER=classic` before starting Vite or building. Neither mode
@@ -64,7 +69,7 @@ saved in the ignored `test-results/` directory.
 - Drag with the right mouse button to pan (after 6 screen pixels). The canvas reserves right clicks for panning and suppresses its native context menu from the start of the gesture, including before movement on macOS. Editable controls and UI outside the canvas retain their native menus.
 - Space + left drag and middle-button drag also pan. Touch and structured views retain background panning.
 - Ctrl/Cmd+A selects board cards; Escape cancels the current gesture or clears the selection.
-- Drag a vector by its label (Shift-drag moves all its islands). Its interior remains available for rectangle selection and card drops.
+- Drag a context by its label (Shift-drag moves all its islands). Its interior remains available for rectangle selection and card drops.
 - Double-click an editable card to edit it. Right-click is not a selection gesture.
 
 ## Deployment

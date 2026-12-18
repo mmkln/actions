@@ -17,7 +17,7 @@ test('calculates the visible canvas rectangle in world coordinates', () => {
   );
 });
 
-test('includes cards, vector islands, and the viewport in minimap bounds', () => {
+test('includes cards, context islands, and the viewport in minimap bounds', () => {
   const bounds = getMinimapBounds({
     cards: [{ x: -40, y: 20, width: 80, height: 50 }],
     regions: [{

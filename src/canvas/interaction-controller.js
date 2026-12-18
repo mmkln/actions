@@ -23,7 +23,7 @@ export function createCanvasInteractionController({
   viewport,
   eventTarget = globalThis.window,
   clientToWorld,
-  hitTestVectorHandle,
+  hitTestContextHandle,
   isBlocked = () => false,
   canSelect = () => true,
   canHandleKeyboard = () => true,
@@ -32,7 +32,7 @@ export function createCanvasInteractionController({
   onSelectionChange,
   getSelectableIds,
   getCardDragDescriptor,
-  getVectorDragDescriptor,
+  getContextDragDescriptor,
   getItemPosition,
   isSnapEnabled = () => false,
   previewItemPositions,
@@ -54,7 +54,7 @@ export function createCanvasInteractionController({
   onMarqueeStart,
   onMarqueeMove,
   onMarqueeFinish,
-  onVectorHover = null,
+  onContextHover = null,
   onWheelZoom,
   requestFrame = globalThis.requestAnimationFrame,
   cancelFrame = globalThis.cancelAnimationFrame,
@@ -65,7 +65,7 @@ export function createCanvasInteractionController({
 }) {
   let gesture = null;
   const idleWaiters = new Set();
-  let hoveredVectorId = null;
+  let hoveredContextId = null;
   let spacePressed = false;
   // Claim the right-button menu from pointerdown, including a delayed menu
   // after pointerup has already cleared the gesture.
@@ -135,12 +135,12 @@ export function createCanvasInteractionController({
     }
   }
 
-  function setVectorHover(vectorId) {
-    if (vectorId === hoveredVectorId) return;
-    hoveredVectorId = vectorId;
-    if (vectorId) viewport.classList.add('is-vector-handle-hovered');
-    else viewport.classList.remove('is-vector-handle-hovered');
-    onVectorHover?.(vectorId);
+  function setContextHover(contextId) {
+    if (contextId === hoveredContextId) return;
+    hoveredContextId = contextId;
+    if (contextId) viewport.classList.add('is-context-handle-hovered');
+    else viewport.classList.remove('is-context-handle-hovered');
+    onContextHover?.(contextId);
   }
 
   function setSpacePressed(pressed) {
@@ -232,9 +232,9 @@ export function createCanvasInteractionController({
       return;
     }
 
-    const hit = hitTestVectorHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
+    const hit = hitTestContextHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
     if (hit && canSelect()) {
-      startGesture(event, { type: 'items', vectorHit: hit });
+      startGesture(event, { type: 'items', contextHit: hit });
       return;
     }
 
@@ -293,7 +293,7 @@ export function createCanvasInteractionController({
     }
     const descriptor = current.cardId
       ? getCardDragDescriptor(current.cardId)
-      : getVectorDragDescriptor(current.vectorHit, { shiftKey: current.additive });
+      : getContextDragDescriptor(current.contextHit, { shiftKey: current.additive });
     const origins = new Map((descriptor?.movingIds ?? [])
       .map(id => [id, getItemPosition(id, descriptor)])
       .filter(([, position]) => position));
@@ -407,11 +407,11 @@ export function createCanvasInteractionController({
       return;
     }
     if (isBlocked() || closest(event.target, '.canvas-card-position, ' + EDITABLE_SELECTOR)) {
-      setVectorHover(null);
+      setContextHover(null);
       return;
     }
-    const hit = hitTestVectorHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
-    setVectorHover(hit?.vectorItemId ?? null);
+    const hit = hitTestContextHandle(clientToWorld({ x: event.clientX, y: event.clientY }));
+    setContextHover(hit?.contextItemId ?? null);
   }
 
   function finishItems(current, event, cancelled) {
@@ -425,7 +425,7 @@ export function createCanvasInteractionController({
         onSelectionChange(selectionForItemClick(getSelection(), current.cardId, current));
       }
       if (current.modified) onInteractionReset?.();
-      else onItemClick?.(current.cardId ?? current.vectorHit.vectorItemId, event.timeStamp);
+      else onItemClick?.(current.cardId ?? current.contextHit.contextItemId, event.timeStamp);
     }
     if (current.descriptor) {
       onItemFinish?.(current.descriptor, { cancelled, dragged: current.drag.latest.dragging });
@@ -501,7 +501,7 @@ export function createCanvasInteractionController({
 
   function handlePointerLeave() {
     if (!gesture) {
-      setVectorHover(null);
+      setContextHover(null);
       links?.preview(null);
     }
   }
@@ -592,7 +592,7 @@ export function createCanvasInteractionController({
     if (keepPan) interruptGesture();
     else cancelActiveGesture();
     links?.preview(null);
-    setVectorHover(null);
+    setContextHover(null);
   }
 
   function handleWheel(event) {

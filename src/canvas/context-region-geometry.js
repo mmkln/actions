@@ -388,7 +388,7 @@ function labelForIsland(title, island, primary, scale) {
   };
 }
 
-export function createVectorIsland(members, polygon) {
+export function createContextIsland(members, polygon) {
   return {
     memberIds: members.map(({ id }) => id),
     members,
@@ -399,7 +399,7 @@ export function createVectorIsland(members, polygon) {
   };
 }
 
-export function buildVectorRegion(members) {
+export function buildContextRegion(members) {
   if (!members.length) return [];
   const islands = densityLoops(members)
     .map((loop) => chaikinClosed(simplifyClosed(loop, 2.4), 2))
@@ -408,14 +408,14 @@ export function buildVectorRegion(members) {
         pointInPolygon(center(member), polygon)
       ));
       if (!islandMembers.length) return null;
-      return createVectorIsland(islandMembers, polygon);
+      return createContextIsland(islandMembers, polygon);
     })
     .filter(Boolean)
     .sort((first, second) => second.area - first.area);
   return islands;
 }
 
-export function attachVectorLabels(title, islands, scale = 1) {
+export function attachContextLabels(title, islands, scale = 1) {
   return islands.map((island, index) => ({
     ...island,
     label: labelForIsland(title, island, index === 0, scale),

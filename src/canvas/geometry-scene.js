@@ -1,15 +1,15 @@
 import { getConnectionPathGeometry } from './connection-geometry.js';
 import { resolveBoardRect } from './board-geometry.js';
 import {
-  attachVectorLabels,
-  buildVectorRegion,
-} from './vector-region-geometry.js';
+  attachContextLabels,
+  buildContextRegion,
+} from './context-region-geometry.js';
 import { buildDecompositionTreeGeometry } from './decomposition-geometry.js';
 import { buildSequenceGeometry } from './sequence-geometry.js';
 import { routeConnection } from './membrane/connection-routing.js';
 import { buildMembraneRegions } from './membrane/region-geometry.js';
 
-export const EMPTY_VECTOR_GEOMETRY = Object.freeze({ width: 176, height: 54 });
+export const EMPTY_CONTEXT_GEOMETRY = Object.freeze({ width: 176, height: 54 });
 
 function centeredCard(rectangle) {
   return {
@@ -24,15 +24,15 @@ export function buildGeometryScene({
   items,
   connections,
   getCardRect,
-  getVectorTitle,
-  vectorKind = 'vector',
+  getContextTitle,
+  contextKind = 'context',
   decomposition = null,
   sequence = null,
   membrane = false,
 }) {
   const safeItems = items ?? [];
   const cards = safeItems
-    .filter(({ kind }) => kind !== vectorKind)
+    .filter(({ kind }) => kind !== contextKind)
     .map((item) => {
       const rectangle = getCardRect(item.id);
       return rectangle
@@ -61,10 +61,10 @@ export function buildGeometryScene({
     .filter(Boolean);
 
   const regions = safeItems
-    .filter(({ kind }) => kind === vectorKind)
-    .map((vectorItem) => {
+    .filter(({ kind }) => kind === contextKind)
+    .map((contextItem) => {
       const members = safeItems.filter((item) => (
-        item.vector_item_id === vectorItem.id
+        item.context_item_id === contextItem.id
       ));
       const memberRectangles = members
         .map(({ id }) => cardsById.get(id))
@@ -72,22 +72,22 @@ export function buildGeometryScene({
       const isEmpty = memberRectangles.length === 0;
       const rectangles = isEmpty
         ? [{
-            id: vectorItem.id,
-            ...resolveBoardRect(vectorItem, EMPTY_VECTOR_GEOMETRY),
+            id: contextItem.id,
+            ...resolveBoardRect(contextItem, EMPTY_CONTEXT_GEOMETRY),
           }]
         : memberRectangles;
-      const title = getVectorTitle(vectorItem);
+      const title = getContextTitle(contextItem);
 
       return {
-        vectorItemId: vectorItem.id,
+        contextItemId: contextItem.id,
         title,
         isEmpty,
         allMemberIds: isEmpty
-          ? [vectorItem.id]
-          : [vectorItem.id, ...members.map(({ id }) => id)],
+          ? [contextItem.id]
+          : [contextItem.id, ...members.map(({ id }) => id)],
         islands: membrane
-          ? attachVectorLabels(title, buildMembraneRegions(rectangles, edges), 1.5)
-          : attachVectorLabels(title, buildVectorRegion(rectangles)),
+          ? attachContextLabels(title, buildMembraneRegions(rectangles, edges), 1.5)
+          : attachContextLabels(title, buildContextRegion(rectangles)),
       };
     });
 

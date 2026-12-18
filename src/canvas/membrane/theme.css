@@ -15,10 +15,10 @@
   --membrane-active-wire: #58ffeb;
   --membrane-shadow: 0 1px 5px #000b;
   --texture-dot: #436a9270;
-  --vector-region-fill: #07112464;
-  --vector-region-hover-fill: #10224770;
-  --vector-region-active-fill: #18295080;
-  --vector-region-label: #cbdaef;
+  --context-region-fill: #07112464;
+  --context-region-hover-fill: #10224770;
+  --context-region-active-fill: #18295080;
+  --context-region-label: #cbdaef;
   --composer-surface: #14111be6;
   --minimap-background: var(--composer-surface);
   --minimap-region-stroke: #9584e0;
@@ -39,10 +39,10 @@
   --membrane-active-wire: #0052c8;
   --membrane-shadow: 0 1px 3px #ffffff90;
   --texture-dot: #90b3e780;
-  --vector-region-fill: #dceeff58;
-  --vector-region-hover-fill: #d6e5ff78;
-  --vector-region-active-fill: #bedaff80;
-  --vector-region-label: #335582;
+  --context-region-fill: #dceeff58;
+  --context-region-hover-fill: #d6e5ff78;
+  --context-region-active-fill: #bedaff80;
+  --context-region-label: #335582;
   --composer-surface: #fbfcfff0;
   --composer-border: #d4dfef;
   --minimap-region-stroke: #79a4e8;
@@ -68,7 +68,7 @@
   pointer-events: none;
 }
 
-.is-membrane .vector-navigator__launcher {
+.is-membrane .context-navigator__launcher {
   background: var(--composer-surface);
   border-color: var(--composer-border);
   box-shadow: var(--shadow-control);

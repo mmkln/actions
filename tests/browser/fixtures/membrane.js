@@ -4,11 +4,11 @@ import '/src/ui/card-resize.css';
 import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
-import '/src/features/vector-navigator/styles.css';
+import '/src/features/context-navigator/styles.css';
 import '/src/canvas/membrane/theme.css';
 import '/src/canvas/membrane/nodes.css';
 import { createGlassRenderer } from '/src/canvas/membrane/glass-renderer.js';
-import { createBoardWithVectorNavigator } from '/src/features/vector-navigator/board-adapter.js';
+import { createBoardWithContextNavigator } from '/src/features/context-navigator/board-adapter.js';
 
 import { mountApp } from '/src/app.js';
 import { createThemeController } from '/src/data/theme-controller.js';
@@ -69,12 +69,12 @@ const edges = resizing ? [[0, 1]] : linking ? [[0, 1], [0, 2]] : showcase
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
     [15,16],[16,17],[14,17]];
 const items = nodes.map(([kind, x, y], i) => ({
-  id: 'item-' + i, resource_id: String(i), x, y, vector_item_id: linking ? null : 'u',
+  id: 'item-' + i, resource_id: String(i), x, y, context_item_id: linking ? null : 'u',
   kind: isThoughtKind(kind) ? 'thought' : kind,
 }));
 if (!linking) items.push(
-  { id: 'u', kind: 'vector', resource_id: showcase ? 'Контент' : 'Upwork', x: 0, y: 0 },
-  { id: 'd', kind: 'vector', resource_id: 'Розвиток', x: 0, y: -1100 },
+  { id: 'u', kind: 'context', resource_id: showcase ? 'Контент' : 'Upwork', x: 0, y: 0 },
+  { id: 'd', kind: 'context', resource_id: 'Розвиток', x: 0, y: -1100 },
 );
 const connections = edges.map(([a, b], i) => ({
   id: 'wire-' + i, source_item_id: 'item-' + a, target_item_id: 'item-' + b, kind: 'related',
@@ -160,7 +160,7 @@ mountApp(document.querySelector('#app'), {
     }),
   },
   themeController: createThemeController({ storage: sessionStorage }),
-  createBoard: createBoardWithVectorNavigator,
+  createBoard: createBoardWithContextNavigator,
   createGlassRenderer: params.has('fallback') ? () => null : createGlassRenderer,
 });
 window.layoutWrites = layoutWrites;

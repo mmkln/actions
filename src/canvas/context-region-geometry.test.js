@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildVectorRegion, regionContainsPoint } from './vector-region-geometry.js';
+import { buildContextRegion, regionContainsPoint } from './context-region-geometry.js';
 
 function rectangle(id, x, y, width = 180, height = 80) {
   return { id, x, y, width, height };
@@ -9,7 +9,7 @@ function rectangle(id, x, y, width = 180, height = 80) {
 
 test('leaves approximately 110 world pixels around a single card', () => {
   const member = rectangle('one', 100, 200, 280, 96);
-  const [island] = buildVectorRegion([member]);
+  const [island] = buildContextRegion([member]);
   const { bounds } = island;
   const clearances = [
     member.x - bounds.minX,
@@ -27,7 +27,7 @@ test('leaves approximately 110 world pixels around a single card', () => {
 });
 
 test('builds one adaptive island around nearby members', () => {
-  const islands = buildVectorRegion([
+  const islands = buildContextRegion([
     rectangle('one', 0, 0),
     rectangle('two', 230, 20),
   ]);
@@ -37,8 +37,8 @@ test('builds one adaptive island around nearby members', () => {
   assert.equal(regionContainsPoint(islands[0], { x: 90, y: 40 }), true);
 });
 
-test('keeps distant members as separate islands of the same vector', () => {
-  const islands = buildVectorRegion([
+test('keeps distant members as separate islands of the same context', () => {
+  const islands = buildContextRegion([
     rectangle('one', 0, 0),
     rectangle('two', 800, 0),
   ]);

@@ -1,4 +1,7 @@
-export function createResourceCatalogApi({ request }) {
+import { withContextContract } from './context-contract.js';
+
+export function createResourceCatalogApi({ request: send }) {
+  const request = withContextContract(send);
   return Object.freeze({
     search({ query = '', kinds = [], limit = 20, signal } = {}) {
       const params = new URLSearchParams({ limit: String(limit) });

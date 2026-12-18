@@ -98,10 +98,10 @@ test('cancel restores Auto; extra height reveals text without changing width', a
 });
 
 test('the smallest motive at minimum zoom leaves the resize grip and all connection ports reachable', async ({ page }) => {
-  await open(page, 'motive', .3);
+  await open(page, 'motive', .2);
   await drag(page, -75, -75);
   await page.mouse.up();
-  await expect.poll(async () => (await card(page).boundingBox()).width).toBeCloseTo(66, 0);
+  await expect.poll(async () => (await card(page).boundingBox()).width).toBeCloseTo(44, 0);
   const targets = card(page).locator('[data-connection-handle], [data-resize-handle]');
   await expect(targets).toHaveCount(5);
   const obscured = await targets.evaluateAll(buttons => buttons.filter(button => {

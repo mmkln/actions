@@ -55,9 +55,11 @@ saved in the ignored `test-results/` directory.
 - Left-click a card to select it; Shift-click adds or removes it from the selection.
 - Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
 - Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
+- On small cards, select the card to reveal connection ports and a resize grip on an outer frame. The center stays available for dragging.
 - Use the grid button by Fit to toggle **Show grid** and **Snap to grid** separately. Both default to on. Hold Ctrl or Command during a drag or resize to bypass snapping.
 - Board centers snap every 15 world units. A selection snaps by the grabbed card; islands move in whole steps. Grid placement finds a free point without pushing other cards.
-- Resize a selected card symmetrically in 30-unit steps. Arrow keys on the grip change one dimension (Shift for four steps). Double-click the grip, Enter or Space resets to Auto.
+- With snapping enabled, resizing aligns both the center and the dimensions. Resize symmetrically in 30-unit steps. Arrow keys on the grip change one dimension (Shift for four steps). Double-click the grip, Enter or Space resets to Auto without moving the saved anchor.
+- When both grid settings are on, fine grid dots appear around the grabbed card during a snapped move or resize, even at minimum zoom.
 - Existing top-left placements are not migrated on load. A single-card grid move or resize upgrades its anchor to center. Turning off snapping preserves saved anchors. Camera, connections, marquee, sequence and decomposition are independent of snapping.
 - Drag with the right mouse button to pan (after 6 screen pixels). The canvas reserves right clicks for panning and suppresses its native context menu from the start of the gesture, including before movement on macOS. Editable controls and UI outside the canvas retain their native menus.
 - Space + left drag and middle-button drag also pan. Touch and structured views retain background panning.

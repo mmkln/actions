@@ -1,4 +1,4 @@
-import { buildNodeGeometry, contentBounds, getNodeAnchor, measureNode } from './node-geometry.js';
+import { buildNodeGeometry, contentBounds, measureNode } from './node-geometry.js';
 import { cardView } from '../../ui/card.js';
 import { gridAutoSize } from '../grid.js';
 
@@ -10,12 +10,6 @@ function applyShape(element, shape) {
   element.style.width = shape.width + 'px';
   element.style.height = shape.height + 'px';
   if (shape.pathData) element.style.clipPath = 'path("' + shape.pathData + '")';
-  if (!shape.appearance.material) return;
-  const handle = element.parentElement.querySelector('[data-resize-handle]');
-  if (!handle) return;
-  const anchor = getNodeAnchor({ ...shape, x: 0, y: 0 }, shape.width, shape.height, -12);
-  handle.style.left = anchor.x + 'px';
-  handle.style.top = anchor.y + 'px';
 }
 
 function fitLines(content, height) {

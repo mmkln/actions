@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { manualSize, resizeCard } from './card-resize.js';
+import { manualSize, clampCardSize } from './card-resize.js';
 import { buildNodeGeometry, contentBounds, getNodeAnchor } from './membrane/node-geometry.js';
 
 test('only complete dimensions override automatic sizing', () => {
@@ -10,10 +10,9 @@ test('only complete dimensions override automatic sizing', () => {
 });
 
 test('resize is independent on both axes with contour-specific limits', () => {
-  const origin = { width: 302, height: 160 };
-  assert.deepEqual(resizeCard(origin, { x: 54.7, y: 0 }), { width: 357, height: 160 });
-  assert.deepEqual(resizeCard(origin, { x: 0, y: 45 }), { width: 302, height: 205 });
-  assert.deepEqual(resizeCard(origin, { x: -350, y: 5000 }, { shape: 'arrow' }),
+  assert.deepEqual(clampCardSize({ width: 356.7, height: 160 }), { width: 357, height: 160 });
+  assert.deepEqual(clampCardSize({ width: 302, height: 205 }), { width: 302, height: 205 });
+  assert.deepEqual(clampCardSize({ width: -48, height: 5160 }, { shape: 'arrow' }),
     { width: 240, height: 4096 });
 });
 

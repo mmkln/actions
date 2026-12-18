@@ -120,19 +120,24 @@ function regularArticleView({ type, title, config, loading }) {
   `;
 }
 
-function cardControlsView() {
+function cardControlsView(showOpen) {
   return `
-    ${connectionHandlesView()}
-    <button type="button" class="card-resize-handle" data-resize-handle
-      title="Drag to resize. Double-click to fit content."
-      aria-label="Resize card" aria-description="Use arrow keys to resize. Press Enter to reset.">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M3 13L13 3M8 13L13 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
-    </button>
-    <button class="canvas-card-remove" type="button" title="Remove from this Board" aria-label="Remove from this Board">
-      ${icon('minus')}
-    </button>
+    <div class="card-controls">
+      ${showOpen ? `<button class="membrane-open" type="button" aria-label="Open action" data-card-open>
+        ${icon('chevronRight')}
+      </button>` : ''}
+      ${connectionHandlesView()}
+      <button type="button" class="card-resize-handle" data-resize-handle
+        title="Drag to resize. Double-click to fit content."
+        aria-label="Resize card" aria-description="Use arrow keys to resize. Press Enter to reset.">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 13L13 3M8 13L13 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button class="canvas-card-remove" type="button" title="Remove from this Board" aria-label="Remove from this Board">
+        ${icon('minus')}
+      </button>
+    </div>
   `;
 }
 
@@ -160,9 +165,9 @@ export function cardView({
     gap: gapArticleView,
   }[type] ?? regularArticleView;
   const article = appearance
-    ? membraneNodeView({ type, title, knowledgeKind, link, appearance, loading, canOpen })
+    ? membraneNodeView({ type, title, knowledgeKind, link, appearance, loading })
     : articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
 
-  return `${article}${controls ? cardControlsView() : ''}`;
+  return `${article}${controls ? cardControlsView(appearance && canOpen) : ''}`;
 }
 

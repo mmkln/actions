@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gridAutoSize, snapPoint } from './grid.js';
 import { centerOf, resolveBoardRect, moveDelta, moveOrigin } from './board-geometry.js';
-import { resizeCard } from './card-resize.js';
+import { resolveResize } from './card-transform.js';
 import { translateItems } from './drag-session.js';
 import { resolveCollisionFreePosition } from './placement.js';
 import { createLayoutState } from './layout-state.js';
@@ -24,7 +24,7 @@ test('one absolute snap per group, relative snap for an island, no rounding in f
   const b = { x: -60, y: 45, position_anchor: 'center' };
   const origins = new Map([a, b].map((item, index) => {
     const rect = resolveBoardRect(item, { width: 241, height: 150 });
-    return [String(index), moveOrigin(item, rect, false)];
+    return [String(index), moveOrigin(item, rect)];
   }));
   const sample = { dx: -47, dy: 13 };
   const delta = moveDelta(sample, .47, origins.get('0').center, true);
@@ -38,10 +38,11 @@ test('one absolute snap per group, relative snap for an island, no rounding in f
 });
 
 test('symmetric resize respects the first and last legal grid dimensions', () => {
-  const size = { width: 300, height: 180 };
-  const appearance = { shape: 'hexagon' };
-  assert.deepEqual(resizeCard(size, { x: 14, y: -14 }, appearance, true), { width: 330, height: 150 });
-  assert.deepEqual(resizeCard(size, { x: -500, y: 5000 }, appearance, true), { width: 270, height: 4080 });
+  const rect = { x: 0, y: 0, width: 300, height: 180, appearance: { shape: 'hexagon' } };
+  const origin = { itemId: 'a', rect, symmetric: true };
+  const pos = { itemId: 'a', x: 150, y: 90, positionAnchor: 'center' };
+  assert.deepEqual(resolveResize(origin, { x: 14, y: -14 }, { snap: true }), { ...pos, width: 330, height: 150 });
+  assert.deepEqual(resolveResize(origin, { x: -500, y: 5000 }, { snap: true }), { ...pos, width: 270, height: 4080 });
 });
 
 test('anchor travels with XY through preview, cancellation and rebase', () => {

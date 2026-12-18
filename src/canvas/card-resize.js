@@ -27,11 +27,3 @@ export function clampCardSize(size, appearance, snap = false) {
     height: clamp(size.height, minHeight),
   };
 }
-
-export function resizeCard(origin, delta, appearance, snap = false) {
-  const factor = (origin.centered ?? snap) ? 2 : 1;
-  return clampCardSize({
-    width: origin.width + delta.x * factor,
-    height: origin.height + delta.y * factor,
-  }, appearance, snap);
-}

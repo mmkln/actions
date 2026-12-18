@@ -238,7 +238,7 @@ test('resize uses world deltas, rolls back pointercancel and commits only the fi
   const h = createHarness({
     clientToWorld: ({ x, y }) => ({ x: x / 2 - 100, y: y / 2 + 30 }),
     resize: {
-      describe: () => ({ width: 320, height: 180 }),
+      describe: itemId => ({ itemId, rect: { x: 100, y: 200, width: 320, height: 180 } }),
       preview: (...args) => calls.push(['preview', ...args]),
       cancel: id => calls.push(['cancel', id]),
       commit: (...args) => calls.push(['commit', ...args]),
@@ -260,10 +260,10 @@ test('resize uses world deltas, rolls back pointercancel and commits only the fi
   h.eventTarget.emit('pointermove', pointerEvent({ clientX: 80, clientY: 80 }));
   h.eventTarget.emit('pointerup', pointerEvent({ clientX: 90, clientY: 96 }));
   assert.deepEqual(calls, [
-    ['preview', 'card-1', { width: 340, height: 170 }],
+    ['preview', 'card-1', { itemId: 'card-1', x: 100, y: 200, width: 340, height: 170 }, false],
     ['cancel', 'card-1'],
-    ['preview', 'card-1', { width: 350, height: 200 }],
-    ['commit', 'card-1', { width: 355, height: 208 }],
+    ['preview', 'card-1', { itemId: 'card-1', x: 100, y: 200, width: 350, height: 200 }, false],
+    ['commit', 'card-1', { itemId: 'card-1', x: 100, y: 200, width: 355, height: 208 }],
   ]);
   assert.deepEqual(h.calls.drops, []);
   assert.deepEqual(h.calls.clicks, []);

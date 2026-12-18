@@ -1063,7 +1063,8 @@ button:disabled {
   background-size: var(--canvas-grid-size, 30px) var(--canvas-grid-size, 30px);
 }
 
-.board-viewport::after {
+.board-viewport::after,
+.canvas-grid-detail {
   content: "";
   position: absolute;
   inset: 0;
@@ -1075,6 +1076,18 @@ button:disabled {
   background-size: var(--minor-grid-size) var(--minor-grid-size);
 }
 
+.canvas-grid-detail {
+  opacity: 0;
+  mask-image: radial-gradient(circle at var(--focus-x) var(--focus-y),
+    black var(--focus-radius), transparent calc(var(--focus-radius) + 80px));
+  transition: opacity 120ms ease;
+}
+
+.canvas-grid-detail[data-active] {
+  opacity: 0.65;
+}
+
+.board-viewport[data-hide-grid] .canvas-grid-detail,
 .board-viewport[data-hide-grid]::before,
 .board-viewport[data-hide-grid]::after {
   display: none;

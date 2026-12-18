@@ -13,6 +13,13 @@
   --link-border: #c3cee0;
 }
 
+.card-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --port-offset: calc(-8px * var(--link-inverse-scale, 1));
+}
+
 .connection-handle {
   position: absolute;
   z-index: 4;
@@ -30,10 +37,10 @@
   pointer-events: none;
 }
 
-[data-connection-handle="top"] { top: 0; left: 50%; }
-[data-connection-handle="bottom"] { top: 100%; left: 50%; }
-[data-connection-handle="left"] { top: 50%; left: 0; }
-[data-connection-handle="right"] { top: 50%; left: 100%; }
+[data-connection-handle="top"] { top: var(--port-offset); left: 50%; }
+[data-connection-handle="bottom"] { top: calc(100% - var(--port-offset)); left: 50%; }
+[data-connection-handle="left"] { top: 50%; left: var(--port-offset); }
+[data-connection-handle="right"] { top: 50%; left: calc(100% - var(--port-offset)); }
 
 .connection-handle::after {
   content: "";
@@ -57,6 +64,7 @@
 }
 
 .is-canvas-multiselection-active .connection-handle,
+.is-canvas-multiselection-active .card-controls::before,
 [data-connection-saving]:not(.is-connection-editing) .connection-handle,
 .is-connection-editing .canvas-card-position :is(.canvas-card-remove, [data-card-open], .connection-handle:not(.is-link-origin)) {
   display: none;
@@ -68,6 +76,44 @@
 /* Keep the action chevron clear of the port hit area even after zooming out. */
 .canvas-card-position[data-lens="arrow"] .membrane-open {
   right: max(22px, calc(15px * var(--link-inverse-scale, 1)));
+}
+
+/* At small screen sizes keep the entire card available for selection and
+   dragging. Only the buttons (never the frame) can intercept a pointer. */
+[data-controls="compact"] .card-controls {
+  --port-offset: 0px;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: var(--controls-width);
+  height: var(--controls-height);
+}
+[data-controls="compact"]:is(.is-canvas-selected, :focus-within):not(.is-dragging, .is-resizing)
+.card-controls::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: calc(1px * var(--link-inverse-scale)) solid color-mix(in srgb, var(--card-control-accent) 50%, transparent);
+  border-radius: calc(8px * var(--link-inverse-scale));
+}
+.canvas-card-position[data-controls="compact"]:not(.is-canvas-selected, :focus-within)
+.card-controls > button:not(.is-link-origin) {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-controls="compact"] .card-controls :is(.canvas-card-remove, .membrane-open) {
+  width: 24px;
+  height: 24px;
+  top: 0;
+  left: 100%;
+  right: auto;
+  transform: translate(-50%, -50%) scale(var(--link-inverse-scale));
+}
+[data-controls="compact"] .card-controls .membrane-open {
+  left: 0;
+}
+[data-controls="compact"] .membrane-open .icon {
+  width: 16px;
+  height: 16px;
 }
 .is-connection-editing .board-viewport:focus:not(:focus-visible) { outline: none; }
 .is-connection-editing .canvas-card-position:not(.is-connection-source) .canvas-card {

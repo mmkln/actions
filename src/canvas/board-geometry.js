@@ -14,9 +14,9 @@ export function resolveBoardRect(item, { width, height }) {
     : { x: item.x, y: item.y, width, height };
 }
 
-export function moveOrigin(item, rect, upgrade) {
+export function moveOrigin(item, rect) {
   const center = centerOf(rect);
-  return upgrade || item.position_anchor === 'center'
+  return item.position_anchor === 'center'
     ? { ...center, positionAnchor: 'center', center }
     : { x: item.x, y: item.y, center };
 }

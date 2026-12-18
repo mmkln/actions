@@ -1,7 +1,7 @@
 .card-resize-handle {
   position: absolute;
-  left: calc(100% - 10px);
-  top: calc(100% - 10px);
+  left: var(--grip-x, calc(100% - 10px));
+  top: var(--grip-y, calc(100% - 10px));
   z-index: 5;
   display: none;
   place-items: center;
@@ -17,6 +17,11 @@
   touch-action: none;
   pointer-events: auto;
   transform: translate(-50%, -50%) scale(var(--link-inverse-scale, 1));
+}
+
+[data-controls="compact"] .card-resize-handle {
+  left: 100%;
+  top: 100%;
 }
 
 .card-resize-handle svg {

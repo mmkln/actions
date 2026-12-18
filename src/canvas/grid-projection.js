@@ -1,4 +1,6 @@
-import { GRID_STEP, GRID_MAJOR_STEP } from './grid.js';
+import { GRID_STEP } from './grid.js';
+
+const MAJOR_DOT_SPACING = GRID_STEP * 2;
 
 const GRID_WORLD_DOT_DIAMETER = 1.4;
 const GRID_DOT_FEATHER_DEVICE_PIXELS = 0.5;
@@ -25,7 +27,7 @@ function projectDotGeometry(scale, pixelRatio) {
   };
 }
 
-export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = GRID_MAJOR_STEP) {
+export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = MAJOR_DOT_SPACING) {
   const scale = Number.isFinite(camera?.scale) && camera.scale > 0
     ? camera.scale
     : 1;
@@ -46,7 +48,7 @@ export function projectCanvasGrid(camera, pixelRatio = 1, spacingWorld = GRID_MA
 }
 
 export function syncCanvasGrid(viewport, camera, pixelRatio = globalThis.devicePixelRatio || 1, board = true) {
-  const grid = projectCanvasGrid(camera, pixelRatio, board ? GRID_MAJOR_STEP : 24);
+  const grid = projectCanvasGrid(camera, pixelRatio, board ? MAJOR_DOT_SPACING : 24);
   const minor = projectCanvasGrid(camera, pixelRatio, GRID_STEP);
   viewport.style.setProperty('--minor-grid-size', `${minor.spacing}px`);
   viewport.style.setProperty('--minor-grid-x', `${minor.offsetX}px`);

@@ -25,7 +25,7 @@ function membraneContentView({ type, title, knowledgeKind, link, loading }) {
 }
 
 export function membraneNodeView(props) {
-  const { type, appearance, loading, canOpen } = props;
+  const { type, appearance, loading } = props;
   const { shape, layout, accent, material } = appearance;
   return `
     <article class="canvas-card membrane-node" data-card-type="${type}"
@@ -35,9 +35,6 @@ export function membraneNodeView(props) {
         ${membraneLabelView(appearance)}
         ${membraneContentView(props)}
       </div>
-      ${canOpen ? `<button class="membrane-open" type="button" aria-label="Open action" data-card-open>
-        ${icon('chevronRight')}
-      </button>` : ''}
     </article>
   `;
 }

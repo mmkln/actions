@@ -65,6 +65,20 @@ async function request(path, { method = 'GET', body } = {}) {
   }
   if (mock.rejectWrite)
     throw Object.assign(Error('Invalid'), { status: 400, payload: { code: mock.rejectWrite } });
+  if (method === 'PATCH') {
+    const relation = mock.graph.relations.find((edge) => edge.id === path.split('/').at(-2));
+    return Object.assign(relation, data);
+  }
+  if (path === '/actions/relations/with-action/') {
+    const action = { id: data.request_id, title: data.title, completed: false };
+    const pair = [data.existing_action_id, action.id];
+    if (data.direction === 'incoming') pair.reverse();
+    const [source_id, target_id] = pair;
+    const relation = { id: crypto.randomUUID(), source_id, target_id, kind: data.kind, position: 0 };
+    mock.graph.actions.push(action);
+    mock.graph.relations.push(relation);
+    return { action, relation };
+  }
   if (method === 'POST') {
     const relation = { ...data, id: crypto.randomUUID(), position: mock.graph.relations.length };
     mock.graph.relations.push(relation);

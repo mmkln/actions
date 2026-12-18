@@ -4,11 +4,12 @@ import { createMap } from './map.js';
 import { renderDetails } from './details.js';
 import { createRows, el, icon, markup, states } from './view.js';
 import { setupSearch } from './search.js';
-import { createRelationEditor } from './relations.js';
+import { writeRelation, relationError } from './relations.js';
+import { createRelationMenu, relationList } from './relation-menu.js';
 
 // A visit owns its DOM, camera, observer, and read requests. No graph cache
 // survives leaving the page (other workspaces can change actions).
-export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
+export function createDependenciesWorkspace({ host, api, navigate, onExit, onActionCreated }) {
   let visit;
   let route;
   let pendingWrite;
@@ -25,7 +26,24 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
     const empty = get('empty');
     const previous = get('prev');
     const legend = get('legend');
-    const map = createMap(get, select, scheduleRemember);
+    const notice = get('notice');
+    const catalog = get('unlinked');
+    const busy = () => saving || !!request || disposed || !model;
+    const map = createMap(get, select, scheduleRemember, { busy, open: (draft) => menu.open(draft) });
+    const menu = createRelationMenu({ get, map, current: () => model, select, change, busy });
+    let inverse;
+    get('dismiss').onclick = () => {
+      notice.hidden = true;
+      inverse = null;
+    };
+    get('undo').onclick = async () => {
+      if (!inverse || busy()) return;
+      try {
+        await change(inverse, true);
+      } catch (e) {
+        notice.querySelector('span').textContent = relationError(e);
+      }
+    };
     const search = setupSearch(get, () => ({ model, rows }));
     let model, rows, selected, request, timer;
     let saving = false;
@@ -37,6 +55,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       toggle.title = visible ? 'Сховати деталі' : 'Показати деталі';
       toggle.setAttribute('aria-label', toggle.title);
     }
+    showDetails(false);
     toggle.onclick = () => showDetails(details.hidden);
     get('back').onclick = onExit;
     get('retry').onclick = () => load({ force: true });
@@ -68,17 +87,15 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       timer = setTimeout(remember, 160);
     }
 
-    function show(id, mode, camera, editorOpen = false) {
+    function show(id, mode, camera) {
       selected = id;
       previous.hidden = !history.state?.dependenciesBack;
       const info = model.inspect(id);
-      const editor = createRelationEditor({
-        model,
-        node: info.node,
-        change,
-        open: editorOpen,
-        busy: saving || !!request,
-      });
+      menu.close();
+      catalog.hidden = !model.unlinked.length;
+      catalog.querySelector('b').textContent = model.unlinked.length;
+      catalog.setAttribute('aria-label', 'Незв’язані дії: ' + model.unlinked.length);
+      const editor = relationList(info.node, rows.name, menu.open);
       search.close();
       renderDetails(details, model, info, rows, editor);
       map.show(model, info, camera, mode);
@@ -92,7 +109,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       show(id, mode);
     }
 
-    function restore(camera, editorOpen) {
+    function restore(camera) {
       clearTimeout(timer);
       const saved = history.state?.dependencies;
       if (route.actionId && !model.nodes.has(route.actionId)) {
@@ -105,11 +122,12 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       empty.hidden = true;
       const fallback = model.nodes.has(selected) ? selected : model.initial;
       const id = route.actionId ?? (model.nodes.has(saved?.id) ? saved.id : fallback);
-      show(id, 'reveal', camera ?? (saved?.id === id ? saved.camera : null), editorOpen);
+      show(id, 'reveal', camera ?? (saved?.id === id ? saved.camera : null));
     }
 
     function message(title, description = '', retry = false) {
       selected = null;
+      menu.close();
       map.clear();
       search.close();
       details.replaceChildren();
@@ -119,7 +137,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       get('retry').hidden = !retry;
     }
 
-    async function load({ force = false, saved = false, editorOpen = false } = {}) {
+    async function load({ force = false, saved = false } = {}) {
       if (request || (model && !force)) return;
       request = new AbortController();
       if (!model) message('Завантаження карти…');
@@ -132,7 +150,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
         model = projectDependencies(createActionGraph(payload));
         rows = createRows({ model, map, select, get });
         request = null;
-        restore(selected ? map.snapshot() : null, editorOpen);
+        restore(selected ? map.snapshot() : null);
       } catch (error) {
         if (disposed) return;
         model = rows = null;
@@ -146,34 +164,56 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
       }
     }
 
-    async function change(command) {
-      if (saving || request || disposed) return;
-      const origin = selected;
-      const editor = details.querySelector('.relations');
+    async function change(command, undo = false) {
+      if (busy()) return;
       saving = true;
-      let saved = false;
+      let saved = false,
+        pair;
       try {
-        pendingWrite = command.deleteId ? api.deleteRelation(command.deleteId) : api.createRelation(command);
-        await pendingWrite;
+        pendingWrite = writeRelation(api, command);
+        const reverse = await pendingWrite;
+        const linked = command.operation === 'linked';
+        if (linked) onActionCreated?.();
+        if (command.operation === 'linked' || command.operation === 'add') pair = reverse.edge;
+        if (disposed) return;
         saved = true;
+        inverse = undo ? null : reverse;
+        notice.hidden = undo;
+        notice.querySelector('span').textContent = linked
+          ? 'Дію створено. Скасувати лише зв’язок?'
+          : command.operation === 'remove'
+            ? 'Зв’язок видалено'
+            : command.operation === 'edit'
+              ? 'Зв’язок змінено'
+              : 'Зв’язок додано';
+        get('undo').textContent = linked ? 'Від’єднати' : 'Скасувати';
       } catch (error) {
-        // A removed action or edge requires a fresh graph. Validation errors
-        // stay in the form, without losing the user's choice.
-        if (error.status !== 404) {
-          if (!disposed && !editor.isConnected) {
-            saving = false;
-            show(selected, 'keep');
-          }
-          throw error;
-        }
+        if (error.status !== 404) throw error;
+        inverse = null;
+        notice.hidden = true;
       } finally {
         pendingWrite = null;
         saving = false;
       }
-      if (!disposed) await load({ force: true, saved, editorOpen: selected === origin });
+      if (!disposed) {
+        menu.close();
+        await load({ force: true, saved });
+        if (pair && !disposed && model) map.revealPair(pair.from, pair.to);
+      }
     }
 
     function handleKeyDown(event) {
+      if (event.defaultPrevented) return false;
+      if (event.key === 'Escape' && (map.cancelDrag() || (!saving && menu.close(true)))) {
+        event.preventDefault();
+        return true;
+      }
+      if (!get('overlay').hidden || event.target.closest?.('input,textarea')) return false;
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === 'KeyZ' && inverse) {
+        event.preventDefault();
+        if (!event.repeat) get('undo').click();
+        return true;
+      }
       if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return false;
       if (event.key === 'Escape' && legend.open) {
         legend.open = false;
@@ -200,6 +240,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit }) {
         disposed = true;
         request?.abort();
         clearTimeout(timer);
+        menu.destroy();
         map.destroy();
         host.replaceChildren();
       },

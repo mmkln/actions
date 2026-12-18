@@ -151,6 +151,8 @@ export function projectDependencies(graph) {
     trace,
     branchIds,
     ancestors,
-    initial: first?.to || roots[0],
+    edges: graph.edges,
+    unlinked: order.filter((id) => !nodes.get(id).relations.length),
+    initial: first?.to ?? roots.find((id) => nodes.get(id).relations.length) ?? roots[0],
   };
 }

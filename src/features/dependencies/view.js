@@ -1,10 +1,11 @@
-import { icons } from './map.js';
+import { icons } from './renderer.js';
 
 export const markup = `
     <section id="dep-map" aria-label="Карта залежностей і декомпозиції">
       <div id="dep-surface">
         <canvas aria-hidden="true"></canvas>
         <div id="dep-nodes" role="group" tabindex="-1" aria-label="Дії"></div>
+        <button id="dep-port" type="button" aria-label="Додати зв’язок" title="Перетягніть або натисніть, щоб додати зв’язок" hidden>+</button>
         <div id="dep-action-label" aria-hidden="true" hidden></div>
       </div>
       <div class="dep-tools">
@@ -19,6 +20,9 @@ export const markup = `
         <div id="dep-matches" hidden></div>
       </div>
       </div>
+      <button id="dep-unlinked" type="button" hidden><span>Незв’язані</span> <b></b></button>
+      <div id="dep-overlay" role="dialog" aria-label="Зв’язки дій" hidden></div>
+      <div id="dep-notice" role="status" hidden><span></span><button id="dep-undo">Скасувати</button><button id="dep-dismiss" aria-label="Закрити">×</button></div>
       <button id="dep-toggle-details" type="button" aria-controls="dep-details" aria-expanded="true"
               aria-label="Сховати деталі" title="Сховати деталі">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
@@ -36,7 +40,7 @@ export const markup = `
           <span><i class="sequence"></i>Послідовність</span>
           <span><i class="blocking"></i>Блокування</span>
           <div id="dep-states"></div>
-          <p>Подвійний клік наближає гілку. Esc повертає попередній перегляд.</p>
+          <p>Перетягніть + до іншої дії або на вільне місце. Натисніть лінію для редагування. Подвійний клік наближає гілку. Esc повертає попередній перегляд.</p>
         </div>
       </details>
       <canvas id="dep-overview" hidden aria-hidden="true" title="Перетягнути область перегляду"></canvas>
@@ -55,7 +59,7 @@ export const markup = `
         <button id="dep-retry" hidden>Повторити</button>
       </div>
     </section>
-    <aside id="dep-details" aria-label="Деталі вибраної дії"></aside>
+    <aside id="dep-details" hidden aria-label="Деталі вибраної дії"></aside>
 `;
 
 export const states = {

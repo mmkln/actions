@@ -1,13 +1,5 @@
-import { el } from './view.js';
-import { searchKey } from './search.js';
-
-const choices = [
-  ['decomposition', 'Містить складову', 'Є складовою дії'],
-  ['sequence', 'Передує дії', 'Йде після дії'],
-  ['blocking', 'Блокує дію', 'Заблокована дією'],
-];
-
 const messages = {
+  stale_request: 'Дію вже створено. Оновіть карту, щоб перевірити зв’язок.',
   dependency_cycle: 'Цей зв’язок створить цикл залежностей.',
   different_parents:
     'Послідовність можлива лише між складовими однієї дії або між двома кореневими діями. Перевірте наявну послідовність.',
@@ -25,116 +17,45 @@ export function relationError(error) {
   );
 }
 
-export function createRelationEditor({ model, node, change, open, busy }) {
-  const panel = el('details');
-  panel.className = 'relations';
-  panel.open = open;
-  const summary = el('summary', 'Керувати зв’язками · ' + node.relations.length);
-  panel.append(summary);
-  const form = el('form');
-  const label = (name, control) => {
-    const field = el('label', name);
-    field.append(control);
-    form.append(field);
-  };
-  const kind = el('select');
-  for (const [type, direct, inverse] of choices) {
-    kind.add(new Option(direct, type));
-    kind.add(new Option(inverse, 'reverse:' + type));
-  }
-  label('Вибрана дія', kind);
-  const filter = el('input');
-  filter.type = 'search';
-  filter.placeholder = 'Пошук за назвою';
-  filter.autocomplete = 'off';
-  filter.setAttribute('aria-label', 'Пошук іншої дії');
-  const target = el('select');
-  target.required = true;
-  const submit = el('button', 'Додати зв’язок');
-  submit.type = 'submit';
-  const name = (id) => model.nodes.get(id).action.title;
-  const alert = el('div');
-  alert.setAttribute('role', 'alert');
-  alert.hidden = true;
+export const kinds = [
+  ['decomposition', 'Містить', 'group'],
+  ['sequence', 'Передує', 'arrow'],
+  ['blocking', 'Блокує', 'block'],
+];
 
-  function populate() {
-    const needle = searchKey(filter.value);
-    const ids = model.order.filter((id) => id !== node.id && searchKey(name(id)).includes(needle));
-    target.replaceChildren(new Option(ids.length ? 'Оберіть дію' : 'Немає відповідних дій', ''));
-    for (const id of ids) {
-      const path = model.ancestors(id).map(name).join(' › ');
-      target.add(new Option(path ? name(id) + ' · ' + path : name(id), id));
-    }
-    submit.disabled = true;
+export function unavailable(model, source, target, kind, current) {
+  const a = model.nodes.get(source);
+  const b = model.nodes.get(target);
+  const edges = (node) => node?.relations.filter((e) => e !== current) ?? [];
+  if (edges(a).some((e) => e.to === target)) return messages.duplicate_relation;
+  const parent = (node) => edges(node).find((e) => e.type === 'decomposition' && e.to === node.id)?.from;
+  if (kind === 'decomposition' && parent(b)) return messages.multiple_parents;
+  if (kind === 'sequence') {
+    if (a && b && parent(a) !== parent(b)) return messages.different_parents;
+    if (edges(a).some((e) => e.type === kind && e.from === source)) return messages.multiple_successors;
+    if (edges(b).some((e) => e.type === kind && e.to === target)) return messages.multiple_predecessors;
   }
-  filter.oninput = populate;
-  target.onchange = () => {
-    submit.disabled = !target.value;
-  };
-  if (model.order.length > 10) form.append(filter);
-  label('Інша дія', target);
-  // Avoid constructing every option and breadcrumb on each map click.
-  if (open) populate();
-  panel.ontoggle = () => {
-    if (panel.open && !target.options.length) populate();
-  };
-  form.append(submit);
-  panel.append(form, alert);
+}
 
-  function setBusy(value) {
-    panel.setAttribute('aria-busy', String(value));
-    for (const input of panel.querySelectorAll('input, select, button')) input.disabled = value;
-    submit.disabled = value || !target.value;
-  }
-  async function save(command) {
-    alert.hidden = true;
-    setBusy(true);
-    try {
-      await change(command);
-    } catch (error) {
-      alert.textContent = relationError(error);
-      alert.hidden = false;
-    } finally {
-      setBusy(false);
-    }
-  }
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    if (!target.value || submit.disabled) return;
-    const reverse = kind.value.startsWith('reverse:');
-    void save({
-      kind: kind.value.split(':').at(-1),
-      sourceId: reverse ? target.value : node.id,
-      targetId: reverse ? node.id : target.value,
-    });
+// The inverse describes a connection, never a delete-action operation.
+export async function writeRelation(api, { operation, edge, values }) {
+  const original = edge && {
+    sourceId: edge.from,
+    targetId: edge.to,
+    kind: edge.type,
+    position: edge.position,
   };
-
-  const list = el('ul');
-  for (const edge of node.relations) {
-    const item = el('li');
-    const direct = edge.from === node.id;
-    const title = name(direct ? edge.to : edge.from);
-    const text = el('span', title);
-    const description = choices.find(([type]) => type === edge.type);
-    text.prepend(el('small', description[direct ? 1 : 2]));
-    const remove = el('button', 'Від’єднати');
-    remove.type = 'button';
-    remove.setAttribute('aria-label', 'Від’єднати: ' + title);
-    remove.onclick = () => {
-      const confirm = el('button', 'Видалити зв’язок');
-      const cancel = el('button', 'Скасувати');
-      confirm.onclick = () => void save({ deleteId: edge.id });
-      cancel.onclick = () => {
-        item.replaceChildren(text, remove);
-        remove.focus();
-      };
-      item.replaceChildren(text, confirm, cancel);
-      cancel.focus();
-    };
-    item.append(text, remove);
-    list.append(item);
+  if (operation === 'remove') {
+    await api.deleteRelation(edge.id);
+    return { operation: 'add', values: original };
   }
-  panel.append(list);
-  setBusy(busy);
-  return panel;
+  if (operation === 'edit') {
+    await api.updateRelation(edge.id, values);
+    return { operation: 'edit', edge, values: original };
+  }
+  const created =
+    operation === 'linked'
+      ? (await api.createLinkedAction(values)).relation
+      : await api.createRelation(values);
+  return { operation: 'remove', edge: { id: created.id, from: created.source_id, to: created.target_id } };
 }

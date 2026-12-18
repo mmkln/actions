@@ -27,6 +27,12 @@ export function renderDetails(details, model, info, { row, target, name }, edito
   status.className = 'status ' + node.state;
   let label = node.state === 'ready' && node.children.length ? 'Можна завершити' : states[node.state];
   if (node.state === 'group') label = 'Доступно зараз — ' + steps.length;
+  if (
+    node.state === 'locked' &&
+    required.size &&
+    gates.every((e) => !required.has(e.from) || e.type === 'sequence')
+  )
+    label = 'Очікує попередньої дії';
   if (node.state === 'locked' && required.size > 1)
     label += required.size === 2 ? ' · потрібні обидві умови' : ' · потрібні всі умови';
   status.append(icon(node.state), el('span', label));

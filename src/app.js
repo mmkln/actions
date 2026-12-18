@@ -546,6 +546,9 @@ export function mountApp(root, {
   const dependenciesWorkspace = createDependenciesWorkspace({
     host: elements.dependencies,
     api: actionGraphApi,
+    onActionCreated() {
+      state.upstream = { ...state.upstream, loaded: false };
+    },
     onExit: () => setWorkspaceView(createWorkspaceView()),
     navigate(actionId, { replace }) {
       // Changing focus is not a workspace transition. Keep the current map and camera.

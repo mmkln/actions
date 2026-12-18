@@ -5,11 +5,21 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDecompositionView,
+  openDependenciesView,
   openSequenceView,
   openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
 } from './workspace-view.js';
+
+test('dependencies use action IDs, never a canvas placement ID', () => {
+  const view = openDependenciesView('action-id');
+  const path = workspaceViewUrl('https://actions.test/?foo=bar&item=stale', view);
+  assert.equal(path, '/?foo=bar&view=dependencies&action=action-id');
+  assert.deepEqual(parseWorkspaceView(new URL(path, 'https://actions.test')), view);
+  assert.deepEqual(parseWorkspaceView({ search: '?view=dependencies&item=stale' }), openDependenciesView());
+  assert.equal(workspaceViewUrl('https://actions.test' + path, createWorkspaceView()), '/?foo=bar');
+});
 
 test('opens and parses a decomposition route', () => {
   const view = openDecompositionView('root-id');

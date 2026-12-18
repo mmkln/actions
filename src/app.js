@@ -124,6 +124,7 @@ import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
 import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
+  openDependenciesView,
   openDecompositionView,
   openSequenceView,
   openUpstreamView,
@@ -139,6 +140,7 @@ import {
   moveUpstreamItem,
 } from './domain/upstream-state.js';
 import { mountUpstreamBoard } from './ui/upstream-board.js';
+import { createDependenciesWorkspace } from './features/dependencies/controller.js';
 
 const CARD_DOUBLE_CLICK_WINDOW_MS = 400;
 const MINIMAP_COLLAPSED_STORAGE_KEY = 'actions:minimap-collapsed';
@@ -216,6 +218,7 @@ function shellView() {
 
       </section>
 
+      <section class="dependencies" aria-label="Dependencies" lang="uk" data-dependencies hidden></section>
       <section class="upstream" aria-label="Upstream actions" data-upstream hidden>
         <header class="upstream__toolbar">
           <button class="upstream__back" type="button" aria-label="Back to canvas" data-upstream-back>
@@ -278,10 +281,16 @@ function shellView() {
         </div>
       </aside>
 
-      <button class="workspace-switch" type="button" data-workspace-switch hidden>
-        <span class="workspace-switch__icon" aria-hidden="true">${icon('hierarchy')}</span>
-        <span>Upstream</span>
-      </button>
+      <nav class="workspace-launchers" aria-label="Workspaces" data-workspace-launchers hidden>
+        <button class="workspace-switch" type="button" data-workspace-switch>
+          <span class="workspace-switch__icon" aria-hidden="true">${icon('hierarchy')}</span>
+          <span>Upstream</span>
+        </button>
+        <button class="workspace-switch" type="button" data-dependencies-launcher>
+          <span class="workspace-switch__icon" aria-hidden="true">${icon('link')}</span>
+          <span>Dependencies</span>
+        </button>
+      </nav>
 
       <nav class="structured-view-nav" aria-label="Action views" data-structured-view-nav hidden>
         <button type="button" data-open-decomposition>
@@ -291,6 +300,10 @@ function shellView() {
         <button type="button" data-open-sequence>
           ${icon('sequence')}
           <span>Sequence</span>
+        </button>
+        <button type="button" data-open-dependencies>
+          ${icon('link')}
+          <span>Dependencies</span>
         </button>
       </nav>
 
@@ -319,6 +332,7 @@ export function mountApp(root, {
   api,
   catalogApi,
   upstreamApi,
+  actionGraphApi,
   authSession,
   themeController,
   createBoard = createBoardWorkspace,
@@ -346,6 +360,10 @@ export function mountApp(root, {
     upstreamSearch: root.querySelector('[data-upstream-search]'),
     upstreamSearchClear: root.querySelector('[data-upstream-search-clear]'),
     workspaceSwitch: root.querySelector('[data-workspace-switch]'),
+    workspaceLaunchers: root.querySelector('[data-workspace-launchers]'),
+    dependencies: root.querySelector('[data-dependencies]'),
+    dependenciesLauncher: root.querySelector('[data-dependencies-launcher]'),
+    openDependencies: root.querySelector('[data-open-dependencies]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
     structuredViewIcon: root.querySelector('[data-structured-view-icon]'),
@@ -525,12 +543,27 @@ export function mountApp(root, {
     render: renderUpstream,
     update() {},
   });
+  const dependenciesWorkspace = createDependenciesWorkspace({
+    host: elements.dependencies,
+    api: actionGraphApi,
+    onExit: () => setWorkspaceView(createWorkspaceView()),
+    navigate(actionId, { replace }) {
+      // Changing focus is not a workspace transition. Keep the current map and camera.
+      const view = openDependenciesView(actionId);
+      state.workspaceView = view;
+      window.history[replace ? 'replaceState' : 'pushState'](
+        replace ? {} : { dependenciesBack: true }, '', workspaceViewUrl(window.location, view),
+      );
+      return view;
+    },
+  });
   const workspaceController = createWorkspaceController({
     workspaces: {
       [WORKSPACE_VIEW_MODES.BOARD]: boardWorkspace,
       [WORKSPACE_VIEW_MODES.DECOMPOSITION]: decompositionWorkspace,
       [WORKSPACE_VIEW_MODES.SEQUENCE]: decompositionWorkspace,
       [WORKSPACE_VIEW_MODES.UPSTREAM]: upstreamWorkspace,
+      [WORKSPACE_VIEW_MODES.DEPENDENCIES]: dependenciesWorkspace,
     },
   });
 
@@ -786,10 +819,6 @@ export function mountApp(root, {
 
   function isStructuredView() {
     return isDecompositionView() || isSequenceView();
-  }
-
-  function isUpstreamView() {
-    return state.workspaceView.mode === WORKSPACE_VIEW_MODES.UPSTREAM;
   }
 
   function buildCanvasPresentation() {
@@ -1169,7 +1198,7 @@ export function mountApp(root, {
     return Boolean(
       state.sessionStatus !== 'authenticated'
       || state.canvasLoading
-      || isUpstreamView()
+      || !currentWorkspaceSurface().showCanvas
       || workspaceController.isOverlayOpen()
       || state.saving
       || state.resourceEditor.resource
@@ -1503,10 +1532,17 @@ export function mountApp(root, {
     elements.glassCanvas.hidden = !membrane;
     elements.canvas.hidden = !surface.showCanvas;
     elements.upstream.hidden = !surface.showUpstream;
+    elements.dependencies.hidden = !surface.showDependencies;
+    elements.accountRoot.inert = surface.showDependencies;
+    if (!surface.showCanvas) {
+      elements.decompositionHeader.hidden = true;
+      elements.connectionStatus.hidden = true;
+      root.classList.remove('is-decomposition-view', 'is-sequence-view');
+    }
     elements.navigationHud.hidden = !surface.showCanvas;
     grid.setBoard(surface.showBoardTools);
     elements.decompositionStepPickerHost.hidden = !surface.showStepPicker;
-    elements.workspaceSwitch.hidden = !surface.showBoardTools;
+    elements.workspaceLaunchers.hidden = !surface.showBoardTools;
     elements.structuredViewNav.hidden = !(
       surface.showDecompositionTools || surface.showSequenceTools
     );
@@ -1536,11 +1572,22 @@ export function mountApp(root, {
     workspaceController.activate(state.workspaceView);
     const surface = currentWorkspaceSurface();
     syncWorkspaceChrome(surface);
-    if (surface.showUpstream) {
+    if (surface.showUpstream || surface.showDependencies) {
       workspaceController.render();
       return;
     }
     renderCanvas();
+  }
+
+  function ensureWorkspaceData({ force = false } = {}) {
+    const surface = currentWorkspaceSurface();
+    if (surface.showDependencies) return dependenciesWorkspace.ensureLoaded({ force });
+    if (surface.showUpstream && !state.upstream.loading && (force || !state.upstream.loaded)) {
+      return loadUpstream();
+    }
+    if (surface.showCanvas && !state.canvasLoading && (force || !state.canvas)) {
+      return loadCanvas();
+    }
   }
 
   async function loadUpstream() {
@@ -2132,19 +2179,7 @@ export function mountApp(root, {
     const url = workspaceViewUrl(window.location, view);
     window.history[replace ? 'replaceState' : 'pushState']({}, '', url);
     renderWorkspace();
-    if (
-      view.mode === WORKSPACE_VIEW_MODES.UPSTREAM
-      && !state.upstream.loaded
-      && !state.upstream.loading
-    ) {
-      void loadUpstream();
-    } else if (
-      view.mode !== WORKSPACE_VIEW_MODES.UPSTREAM
-      && !state.canvas
-      && state.sessionStatus === 'authenticated'
-    ) {
-      void loadCanvas();
-    }
+    void ensureWorkspaceData();
     if (
       [WORKSPACE_VIEW_MODES.DECOMPOSITION, WORKSPACE_VIEW_MODES.SEQUENCE]
         .includes(view.mode)
@@ -2203,6 +2238,8 @@ export function mountApp(root, {
 
   function renderCanvas() {
     const authenticated = state.sessionStatus === 'authenticated';
+    // An earlier canvas request may settle after switching workspaces.
+    if (authenticated && !currentWorkspaceSurface().showCanvas) return;
     dirtySizes.clear();
     measurements?.clear();
     controls.clear();
@@ -2440,6 +2477,13 @@ export function mountApp(root, {
   elements.workspaceSwitch.addEventListener('click', () => {
     setWorkspaceView(openUpstreamView());
   });
+  elements.dependenciesLauncher.addEventListener('click', () => {
+    setWorkspaceView(openDependenciesView());
+  });
+  elements.openDependencies.addEventListener('click', () => {
+    const item = itemById(state.workspaceView.rootItemId);
+    if (item?.kind === CARD_TYPES.ACTION) setWorkspaceView(openDependenciesView(item.resource_id));
+  });
   elements.upstreamBack.addEventListener('click', () => {
     setWorkspaceView(createWorkspaceView());
   });
@@ -2467,7 +2511,7 @@ export function mountApp(root, {
     openSequence(state.workspaceView.rootItemId);
   });
   elements.connectionRetry.addEventListener('click', () => {
-    void (isUpstreamView() ? loadUpstream() : loadCanvas());
+    void ensureWorkspaceData({ force: true });
   });
   elements.connectionDismiss.addEventListener('click', () => {
     state.connectionStatusDismissed = true;
@@ -2521,6 +2565,7 @@ export function mountApp(root, {
 
   async function handleSignOut() {
     interactionController?.reset();
+    dependenciesWorkspace.deactivate();
     await authSession.signOut();
     boardWorkspace.reset();
     decompositionWorkspace.reset();
@@ -2585,6 +2630,7 @@ export function mountApp(root, {
     }
     const resourceDialogOpen = workspaceController.isOverlayOpen();
     if (workspaceController.handleKeyDown(event)) return;
+    if (currentWorkspaceSurface().showDependencies) return;
     if (interactionController.handleKeyDown(event)) return;
     if (event.key === 'Escape') {
       if (resourceDialogOpen) return;
@@ -2618,19 +2664,7 @@ export function mountApp(root, {
     clearCanvasSelection();
     workspaceController.closeOverlay({ restoreFocus: false });
     renderWorkspace();
-    if (
-      isUpstreamView()
-      && !state.upstream.loaded
-      && !state.upstream.loading
-    ) {
-      void loadUpstream();
-    } else if (
-      !isUpstreamView()
-      && !state.canvas
-      && state.sessionStatus === 'authenticated'
-    ) {
-      void loadCanvas();
-    }
+    void ensureWorkspaceData();
     if (isStructuredView()) {
       if (previousMode === WORKSPACE_VIEW_MODES.BOARD) {
         boardCameraBeforeView = viewportController.getCamera();
@@ -2661,13 +2695,7 @@ export function mountApp(root, {
     renderSession();
     renderWorkspace();
 
-    if (session.status === 'authenticated') {
-      if (isUpstreamView()) {
-        await loadUpstream();
-      } else {
-        await loadCanvas();
-      }
-    }
+    await ensureWorkspaceData();
   }
 
   initialize();

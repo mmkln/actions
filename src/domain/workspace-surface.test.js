@@ -16,6 +16,7 @@ test('exposes only board-owned tools on the board', () => {
       showDecompositionTools: false,
       showSequenceTools: false,
       showUpstream: false,
+      showDependencies: false,
       showResourcePalette: true,
       showStepPicker: false,
       showUpstreamComposer: false,
@@ -35,6 +36,7 @@ test('exposes only decomposition-owned tools in decomposition', () => {
       showDecompositionTools: true,
       showSequenceTools: false,
       showUpstream: false,
+      showDependencies: false,
       showResourcePalette: false,
       showStepPicker: true,
       showUpstreamComposer: false,
@@ -54,11 +56,19 @@ test('exposes sequence tools and the shared step picker in sequence', () => {
       showDecompositionTools: false,
       showSequenceTools: true,
       showUpstream: false,
+      showDependencies: false,
       showResourcePalette: false,
       showStepPicker: true,
       showUpstreamComposer: false,
     },
   );
+});
+
+test('dependencies does not expose the canvas, search palette or upstream', () => {
+  for (const authenticated of [true, false]) {
+    const surface = deriveWorkspaceSurface({ authenticated, mode: WORKSPACE_VIEW_MODES.DEPENDENCIES });
+    assert.deepEqual(Object.keys(surface).filter(key => surface[key]), authenticated ? ['showDependencies'] : []);
+  }
 });
 
 test('hides every workspace surface for a guest', () => {
@@ -73,6 +83,7 @@ test('hides every workspace surface for a guest', () => {
       showDecompositionTools: false,
       showSequenceTools: false,
       showUpstream: false,
+      showDependencies: false,
       showResourcePalette: false,
       showStepPicker: false,
       showUpstreamComposer: false,

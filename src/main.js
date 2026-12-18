@@ -5,6 +5,7 @@ import './features/canvas-creation/styles.css';
 import './features/resource-palette/resource-palette.css';
 import './features/decomposition-step-picker/decomposition-step-picker.css';
 import './features/context-navigator/styles.css';
+import './features/dependencies/styles.css';
 import './canvas/membrane/theme.css';
 import './canvas/membrane/nodes.css';
 import { createGlassRenderer } from './canvas/membrane/glass-renderer.js';
@@ -18,6 +19,7 @@ import { createAuthSession } from './data/auth-session.js';
 import { createResourceCatalogApi } from './data/resource-catalog-api.js';
 import { createThemeController } from './data/theme-controller.js';
 import { createUpstreamApi } from './data/upstream-api.js';
+import { createActionGraphApi } from './data/action-graph-api.js';
 
 
 const root = document.querySelector('#app');
@@ -38,12 +40,14 @@ const apiClient = createApiClient({ apiBaseUrl, authSession });
 const api = createActionsApi({ request: apiClient.request });
 const catalogApi = createResourceCatalogApi({ request: apiClient.request });
 const upstreamApi = createUpstreamApi({ request: apiClient.request });
+const actionGraphApi = createActionGraphApi({ request: apiClient.request });
 const themeController = createThemeController();
 
 mountApp(root, {
   api,
   catalogApi,
   upstreamApi,
+  actionGraphApi,
   authSession,
   themeController,
   createBoard: createBoardWithContextNavigator,

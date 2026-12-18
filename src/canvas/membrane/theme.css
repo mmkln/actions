@@ -85,10 +85,6 @@
 
 @media (max-width: 760px) {
   .is-membrane { --composer-bottom-inset: max(16px, env(safe-area-inset-bottom)); }
-  .is-membrane .workspace-switch {
-    bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 12px);
-    left: 16px;
-  }
   .is-membrane .navigation-hud:not([data-collapsed="true"]) {
     width: min(202px, calc(100vw - 166px));
   }

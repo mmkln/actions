@@ -22,6 +22,19 @@ rewrites existing positions when the board opens.
 With the dev server running, `/tests/browser/fixtures/membrane.html` opens
 the app with an isolated example board. Add `?fallback` to preview Canvas 2D.
 
+## Dependencies
+
+Open **Dependencies** next to Upstream, or use `/?view=dependencies&action=<action-id>`.
+The map uses `GET /api/v1/actions/graph/` (requires backend migration `actions.0004`).
+Search with `/`, double-click to frame a branch, or press `0` to fit the graph.
+Use the details panel to add or remove decomposition, sequence, and blocking
+relations. Removing a relation leaves the actions intact. Sibling order alone
+never blocks an action. Canvas connections and the existing Decomposition and
+Sequence editors are independent; they are not imported or synchronized.
+
+For an in-memory example without a backend, open
+`/tests/browser/fixtures/dependencies.html?view=dependencies` on the dev server.
+
 ## Development
 
 ```bash

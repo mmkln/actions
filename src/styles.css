@@ -4270,11 +4270,16 @@ button.sequence-card__status:focus-visible {
   transform: translateX(-50%);
 }
 
-.workspace-switch {
+.workspace-launchers {
   position: fixed;
   z-index: 10;
   bottom: max(24px, env(safe-area-inset-bottom));
   left: 24px;
+  display: flex;
+  gap: 8px;
+}
+
+.workspace-switch {
   display: inline-flex;
   height: 42px;
   align-items: center;
@@ -4295,8 +4300,22 @@ button.sequence-card__status:focus-visible {
     background-color 140ms ease;
 }
 
-.workspace-switch[hidden] {
+.workspace-launchers[hidden] {
   display: none;
+}
+
+@media (max-width: 1030px) {
+  .workspace-launchers {
+    bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 12px);
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-launchers, .structured-view-nav {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .structured-view-nav { left: 12px; bottom: 16px; }
 }
 
 .workspace-switch__icon,
@@ -4581,8 +4600,7 @@ button.sequence-card__status:focus-visible {
     scroll-snap-align: start;
   }
 
-  .workspace-switch {
-    bottom: max(16px, env(safe-area-inset-bottom));
+  .workspace-launchers {
     left: 16px;
   }
 

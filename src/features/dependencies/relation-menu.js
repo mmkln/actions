@@ -2,7 +2,7 @@ import { el, icon } from './view.js';
 import { renderPicker } from './action-picker.js';
 import { kinds, relationError, unavailable } from './relations.js';
 
-export function relationList(node, name, open) {
+export function relationList(node, name, open, unlinkedCount) {
   const panel = el('section');
   const add = el('button', '＋ Додати зв’язок');
   add.className = 'row';
@@ -16,13 +16,20 @@ export function relationList(node, name, open) {
     item.onclick = () => open({ source: edge.from, target: edge.to, edge });
     panel.append(item);
   }
+  if (unlinkedCount) {
+    const catalog = el('button', 'Незв’язані дії');
+    catalog.id = 'dep-unlinked';
+    catalog.className = 'row';
+    catalog.append(el('b', String(unlinkedCount)));
+    catalog.onclick = () => open();
+    panel.append(catalog);
+  }
   return panel;
 }
 
 export function createRelationMenu({ get, map, current, change, select, busy }) {
   const panel = get('overlay');
   const surface = get('surface');
-  const catalog = get('unlinked');
   let session;
   const name = (id) => current().nodes.get(id)?.action.title;
   function close(returnFocus = false) {
@@ -32,7 +39,7 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
     panel.hidden = true;
     panel.replaceChildren();
     map.setDraft(null);
-    if (returnFocus) (source ? get('nodes') : catalog).focus({ preventScroll: true });
+    if (returnFocus) get(source ? 'nodes' : 'unlinked')?.focus({ preventScroll: true });
     return true;
   }
   function position() {
@@ -173,7 +180,6 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
     });
     position();
   }
-  catalog.onclick = () => open();
   panel.onkeydown = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();

@@ -1,3 +1,26 @@
+// Place the handle after labels are laid out. Hovering must never reflow the map.
+export function handlePosition(owner, points, radius) {
+  const offset = owner.hit / 2 + radius - 5;
+  let best, least = Infinity;
+  for (const step of [0, -1, 1, 4, -3, 3, 2, -2]) {
+    const angle = (step * Math.PI) / 4;
+    const x = owner.x + Math.cos(angle) * offset;
+    const y = owner.y + Math.sin(angle) * offset;
+    let cost = 0;
+    for (const p of points.values()) {
+      if (p !== owner && Math.hypot(p.x - x, p.y - y) < p.hit / 2 + radius) cost += 10;
+      const c = p.caption;
+      if (c && Math.abs(c.cx - x) < c.dx + radius && Math.abs(c.cy - y) < c.dy + radius) cost++;
+    }
+    if (!cost) return { x, y };
+    if (cost < least) {
+      best = { x, y };
+      least = cost;
+    }
+  }
+  return best;
+}
+
 // The link handle owns its pointer, including after it leaves the circle.
 // Pan and pinch never receive half of a connection gesture.
 export function bindHandle(port, { locate, hit, preview, open, busy }) {

@@ -44,7 +44,7 @@
     position: relative;
     overflow: clip;
     isolation: isolate;
-    background: radial-gradient(ellipse at 50% 48%, #101d32, #071124 53%, #040915 92%);
+    background: radial-gradient(ellipse at 50% 48%, #101f34, #081325 53%, #050a15 92%);
   }
   #dep-surface,
   #dep-nodes,
@@ -657,73 +657,21 @@
     touch-action: none;
     display: grid;
     place-content: center;
-    width: 30px;
-    height: 30px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     color: var(--gold);
-    border: 1.5px solid var(--gold);
+    border: 1px solid var(--gold);
     font:
-      23px/1 'Segoe UI',
+      18px/1 'Segoe UI',
       sans-serif;
     background: #182032;
-    box-shadow: 0 0 15px #f4bc5c42;
     cursor: crosshair;
   }
   #dep-port:hover,
   #dep-port:focus-visible {
     color: #142032;
     background: var(--gold);
-  }
-  #dep-unlinked {
-    position: absolute;
-    right: 135px;
-    top: 21px;
-    height: 40px;
-    background: #0c1422f5;
-    border: 1px solid #3c485f;
-    border-radius: 10px;
-    font-size: 14px;
-    color: #dce7f9;
-    padding: 0 12px;
-  }
-  #dep-unlinked:hover {
-    background: #22324b;
-  }
-  #dep-back,
-  #dep-prev,
-  #dep-toggle-details,
-  #dep-unlinked,
-  #dep-legend summary,
-  #dep-zoom {
-    border-color: #cba86e9c;
-    background: #080f1cdb;
-    color: #f8f6f1;
-  }
-  #dep-unlinked b {
-    background: #ffe5a511;
-    border-radius: 6px;
-    padding: 2px 6px;
-  }
-  @media (min-width: 1041px) {
-    #dep-unlinked,
-    #dep-toggle-details,
-    #dep-back {
-      font-size: 16px;
-    }
-    #dep-finder {
-      width: min(280px, 100%);
-    }
-    #dep-unlinked {
-      right: 148px;
-    }
-  }
-  #dep-unlinked b {
-    font-weight: 600;
-    color: var(--gold);
-    margin-left: 5px;
-  }
-  #dep-map:has(#dep-unlinked:not([hidden])) .dep-tools {
-    right: 317px;
   }
   #dep-notice,
   #dep-overlay {
@@ -856,28 +804,7 @@
   .dep-options .create-linked {
     color: var(--gold);
   }
-  @media (max-width: 1040px) {
-    #dep-unlinked {
-      top: 13px;
-      right: 126px;
-    }
-  }
   @media (max-width: 760px) {
-    #dep-unlinked {
-      top: 12px;
-      right: 56px;
-      height: 38px;
-      padding: 0 8px;
-    }
-    #dep-unlinked span {
-      display: none;
-    }
-    #dep-unlinked::before {
-      content: '◌';
-    }
-    #dep-map:has(#dep-unlinked:not([hidden])) .dep-tools {
-      right: 130px;
-    }
     #dep-notice {
       bottom: 60px;
     }

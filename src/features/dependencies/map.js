@@ -1,6 +1,6 @@
 import * as DependencyLayout from './layout.js';
-import { backdrop, circle, gold, socket, link, edgePath, labels } from './renderer.js';
-import { bindHandle, edgeAt } from './gestures.js';
+import { backdrop, circle, dial, gold, socket, link, edgePath, labels } from './renderer.js';
+import { bindHandle, edgeAt, handlePosition } from './gestures.js';
 
 export function createMap(get, onSelect, onViewChange, interactions) {
   const port = get('port');
@@ -21,9 +21,14 @@ export function createMap(get, onSelect, onViewChange, interactions) {
   const compact = () => phone.matches;
   const minZoom = 0.1,
     maxZoom = 12;
-  const snapshot = () => ({ ...camera, width: canvas.clientWidth, height: canvas.clientHeight });
+  const snapshot = () => ({
+    ...camera,
+    layout: 'orbital',
+    width: canvas.clientWidth,
+    height: canvas.clientHeight,
+  });
   function restore(view) {
-    if (!view || ![view.x, view.y, view.zoom].every(Number.isFinite)) return fit();
+    if (view?.layout !== 'orbital' || ![view.x, view.y, view.zoom].every(Number.isFinite)) return fit();
     // A desktop camera restored into a phone viewport can hide the selection.
     if (canvas.clientWidth < view.width || canvas.clientHeight < view.height) return fit();
     const owner = model.nodes.get(view.branch);
@@ -53,6 +58,10 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     if (!projection || !w || !h) return 1;
     const { top, bottom } = viewport(h);
     return Math.max(minZoom, Math.min(maxZoom, DependencyLayout.fitZoom(projection, w, bottom - top)));
+  }
+
+  function showingWholeMap() {
+    return !camera.branch && !camera.x && !camera.y && camera.zoom === fullZoom(canvas.clientWidth, canvas.clientHeight);
   }
 
   function focusView(n, mode) {
@@ -180,8 +189,11 @@ export function createMap(get, onSelect, onViewChange, interactions) {
   }
 
   function prepareScene(z, branch, style) {
-    const selected = info.node.id;
-    const scale = Math.min(1.35, Math.max(0.13, z));
+    const center = { x: 0, y: 0 },
+      selected = info.node.id;
+    const scale = Math.min(1.25, Math.max(0.55, 1.15 * Math.sqrt(z)));
+    const base = projection.unit * z;
+    center.r = 4;
     points = new Map();
     const geometry = branch ? DependencyLayout.branchPoints(model, branch, 360, 420) : projection.world;
     const steps = new Set([...info.steps, ...info.unlocks]);
@@ -189,9 +201,14 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     for (const p of geometry.values()) {
       const node = model.nodes.get(p.id);
       const hub = node.children.length > 0;
+      const arc = p.span * (p.r || 1) * base;
+      const target = hub ? (node.parent ? 27 : 55) : 16;
       const r = branch
         ? p.r * Math.min(1.16, Math.sqrt(z))
-        : Math.max(5, (hub ? (node.parent ? 46 : 62) : 34) * scale);
+        : Math.max(
+            5,
+            Math.min(target * scale, Math.max(arc * 0.39, 9 * z), base * (hub && !node.parent ? 0.72 : 0.38)),
+          );
       const old = !branch && tween?.positions.get(p.id);
       const offset = old ? 1 - tween.progress : 0;
       const priority = info.required.has(p.id) ? 3 : info.chain.has(p.id) ? 2 : steps.has(p.id) ? 1 : 0;
@@ -203,6 +220,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
         hit: Math.max(branch ? 44 : 26, 2 * r),
         hub,
         root: hub && !node.parent,
+        inside: hub && r >= 39,
         name: node.action.title,
         state: node.state,
         selected: p.id === selected,
@@ -220,7 +238,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
         a,
         b,
         type,
-        line: edgePath(from, to, type, points),
+        line: edgePath(from, to, type, points, center),
         hot:
           a === selected ||
           b === selected ||
@@ -232,11 +250,11 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     edges.sort((a, b) => Number(a.hot) - Number(b.hot));
     style.extentX = projection.halfWidth * z + (style.small ? 30 : 80);
     style.extentY = projection.halfHeight * z + (style.small ? 18 : 37);
-    labels(ctx, points, edges, buttons, style, branch, selected);
+    labels(ctx, points, edges, buttons, style, branch, selected, layout.multi && !branch ? center : null);
     get('scale').textContent = Math.round(z * 100) + '%';
     get('minus').disabled = z <= minZoom;
     get('plus').disabled = z >= maxZoom;
-    return { info, z, branch, style, edges };
+    return { info, z, branch, style, center, base, edges };
   }
 
   function positionScene(w, top, bottom, mid) {
@@ -322,8 +340,8 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     const { top, bottom, mid } = viewport(h);
     const z = camera.zoom;
     // Text size follows the window breakpoint, not the sidebar or camera.
-    const fontSize = branch ? 14 : small ? 12 : window.innerWidth < 970 ? 14 : 16;
-    const limit = branch ? Math.max(86, w * 0.44 - 45) : small ? 92 : fontSize * 12;
+    const fontSize = branch ? 14 : small ? 11 : window.innerWidth < 970 || model.nodes.size > 36 ? 13 : 14;
+    const limit = branch ? Math.max(86, w * 0.44 - 45) : small ? 92 : fontSize * 9.5;
     if (
       !scene ||
       scene.info !== info ||
@@ -333,22 +351,24 @@ export function createMap(get, onSelect, onViewChange, interactions) {
       scene.style.fontSize !== fontSize ||
       scene.style.limit !== limit
     ) {
-      scene = prepareScene(z, branch, { small, fontSize, limit, zoom: z });
+      scene = prepareScene(z, branch, { small, fontSize, limit });
     }
     positionScene(w, top, bottom, mid);
     showName(w, top, bottom);
     ctx.save();
     ctx.translate(origin.x, origin.y);
+    if (!branch) dial(ctx, scene.center, points, layout, scene.base);
     const owner = points.get(focus) ?? points.get(info.node.id);
     if (!handle.active()) {
       port.hidden = !!draft || !owner;
-      if (owner) {
+      if (!port.hidden) {
+        const pos = handlePosition(owner, points, port.offsetWidth / 2);
         port.dataset.source = owner.id;
-        port.style.left = origin.x + owner.x + Math.max(owner.r, compact() ? 25 : 18) + 'px';
-        port.style.top = origin.y + owner.y + 'px';
+        port.style.left = origin.x + pos.x + 'px';
+        port.style.top = origin.y + pos.y + 'px';
       }
     }
-    const visible = draft ? null : highlight?.visible;
+    const visible = draft ? null : highlight?.visible ?? (info.node.state === 'locked' ? info.related : null);
     const routeToTarget = highlight?.route.has(info.node.id);
     for (const e of scene.edges) {
       if (draft?.edge === e.edge) continue;
@@ -368,7 +388,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     for (const p of points.values()) {
       const dim = visible && !visible.has(p.id);
       const onRoute = info.chain.has(p.id) || (routeToTarget && highlight.route.has(p.id));
-      if (scene.highlight !== highlight) {
+      if (scene.highlight !== highlight || scene.visible !== visible) {
         const label = buttons.get(p.id).firstChild;
         label.style.opacity = dim ? (highlight ? '.52' : '.72') : '';
         label.classList.toggle('preview', p.id === focus && !!highlight);
@@ -385,11 +405,12 @@ export function createMap(get, onSelect, onViewChange, interactions) {
       if (start && end) {
         const [from, to] = draft.reverse ? [end, start] : [start, end];
         const kind = draft.kind || 'sequence';
-        link(ctx, edgePath(from, to, kind, points), kind, true, false, false, true);
+        link(ctx, edgePath(from, to, kind, points, scene.center), kind, true, false, false, true);
         circle(ctx, end.x, end.y, end.r + 5, gold, 2);
       }
     }
     scene.highlight = highlight;
+    scene.visible = visible;
     ctx.restore();
     overview(projection.world, w, h, top, bottom, ratio);
     if (!flight) onViewChange(snapshot());
@@ -438,19 +459,19 @@ export function createMap(get, onSelect, onViewChange, interactions) {
   function show(data, selection, view, mode = 'keep') {
     flight = highlight = focus = null;
     const initial = !model;
-    const solo = data.unlinked.includes(selection.node.id) ? selection.node.id : null;
-    if (model !== data || layout.solo !== solo) {
+    if (model !== data) {
+      // In overview the dial, not the selected action, anchors a graph update.
+      const whole = !initial && showingWholeMap();
       const old = points?.get(selection.node.id);
       hoveredEdge = tween = null;
       scene = null;
       model = data;
-      layout = DependencyLayout.layout(model, selection.node.id);
-      layout.solo = solo;
+      layout = DependencyLayout.layout(model);
       projection = DependencyLayout.worldGeometry(layout, model);
       buttons.clear();
       container.replaceChildren();
       focus = null;
-      for (const id of layout.points.keys()) {
+      for (const id of model.order) {
         const n = model.nodes.get(id);
         const btn = document.createElement('button');
         btn.setAttribute('aria-label', n.action.title);
@@ -507,9 +528,11 @@ export function createMap(get, onSelect, onViewChange, interactions) {
       if (initial) fit();
       else if (old && !camera.branch && view) {
         const next = projection.world.get(old.id);
-        const dx = old.x - next.x * camera.zoom,
-          dy = old.y - next.y * camera.zoom;
-        view = { ...view, x: view.x + dx, y: view.y + dy };
+        const dx = whole ? 0 : old.x - next.x * camera.zoom;
+        const dy = whole ? 0 : old.y - next.y * camera.zoom;
+        view = whole
+          ? { ...view, zoom: fullZoom(canvas.clientWidth, canvas.clientHeight) }
+          : { ...view, x: view.x + dx, y: view.y + dy };
         if (points.size < 100 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           const positions = new Map();
           for (const [id, p] of points) positions.set(id, { x: p.x - dx, y: p.y - dy });
@@ -534,6 +557,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     render();
   }
   function revealPair(from, to) {
+    if (showingWholeMap()) return;
     const a = projection.world.get(from),
       b = projection.world.get(to);
     if (!a || !b) return;

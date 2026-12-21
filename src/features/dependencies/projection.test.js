@@ -209,39 +209,97 @@ test('layout retains every node in an empty, deep or broad tree and selection ne
   }
 });
 
-test('sequence dictates horizontal order, components below, isolated actions stay searchable', () => {
-  const model = project(
-    graph('z b a x y', [
-      ['a', 'b', 'sequence'],
-      ['a', 'x'],
-      ['a', 'y'],
-      ['y', 'x', 'sequence'],
+test('crowded siblings spread on their orbit while roots, order and input stay fixed', () => {
+  const ids = ['r', 'a', 'b', 'c', 's'];
+  const m = project(
+    graph(ids.join(' '), [
+      ['r', 'a'],
+      ['r', 'b'],
+      ['r', 'c'],
     ]),
   );
-  const { points } = DependencyLayout.layout(model);
-  assert.deepEqual(model.unlinked, ['z']);
-  assert.ok(!points.has('z') && DependencyLayout.layout(model, 'z').points.has('z'));
-  assert.ok(points.get('a').x < points.get('b').x);
-  assert.ok(points.get('x').y > points.get('a').y);
-  assert.ok(points.get('y').x < points.get('x').x);
-  assert.deepEqual(DependencyLayout.layout(model, 'x').points, points);
+  const layout = DependencyLayout.layout(m);
+  const center = layout.points.get('r').angle;
+  const radius = layout.points.get('a').r;
+  for (const [i, id] of ['a', 'b', 'c'].entries()) {
+    const angle = center + (i - 1) * 0.06;
+    Object.assign(layout.points.get(id), { angle, x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
+  }
+  const original = structuredClone(layout);
+  const scale = 220 / radius;
+  const points = DependencyLayout.spreadOnOrbits(layout, m, scale, scale);
+  assert.deepEqual(layout, original);
+  for (const id of m.roots) assert.deepEqual(points.get(id), layout.points.get(id));
+  for (const [a, b] of [
+    ['a', 'b'],
+    ['b', 'c'],
+  ]) {
+    const p = points.get(a),
+      q = points.get(b);
+    assert.ok(p.angle < q.angle);
+    assert.ok(Math.hypot(p.x - q.x, p.y - q.y) * scale >= 28 - 1e-6);
+  }
 });
 
-test('world coordinates stay fixed and unique across viewport sizes and uneven trees', () => {
+test('orbit adjustment remains bounded on uneven 106, 300 and 500 action trees', () => {
   for (const count of [106, 300, 500]) {
-    const ids = Array.from({ length: count }, (_, i) => String(i));
-    const model = project(
-      graph(
-        ids.join(' '),
-        ids.slice(1).map((id, i) => [ids[Math.floor(i / 4)], id]),
-      ),
-    );
-    const geometry = DependencyLayout.worldGeometry(DependencyLayout.layout(model));
-    const copy = structuredClone(geometry);
-    for (const width of [340, 1440]) assert.ok(DependencyLayout.fitZoom(geometry, width, 720) > 0);
-    assert.deepEqual(geometry, copy);
-    assert.equal(new Set([...geometry.world.values()].map(({ x, y }) => x + ',' + y)).size, count);
+    const ids = Array.from({ length: count }, (_, i) => 'n' + i);
+    const relations = ids
+      .slice(3)
+      .map((id, i) => [ids[i < 10 ? i % 3 : i % 5 === 0 ? 1 : Math.floor(i * 0.81)], id]);
+    const m = project(graph(ids.join(' '), relations));
+    const layout = DependencyLayout.layout(m);
+    for (const scale of [5, 32, 90]) {
+      const points = DependencyLayout.spreadOnOrbits(layout, m, scale, scale * 0.86);
+      assert.equal(points.size, count);
+      const rows = new Map();
+      for (const [id, p] of points) {
+        const original = layout.points.get(id);
+        const root = layout.points.get(m.nodes.get(id).root);
+        assert.ok(Math.abs(Math.hypot(p.x, p.y) - original.r) < 1e-8);
+        assert.ok(Math.abs(p.angle - original.angle) <= Math.PI / 36 + 1e-8);
+        assert.ok(Math.abs(p.angle - root.angle) <= root.span / 2 + 1e-8);
+        if (p.level === 1) assert.deepEqual(p, original);
+        if (!rows.has(p.level)) rows.set(p.level, []);
+        rows.get(p.level).push(id);
+      }
+      for (const ids of rows.values()) {
+        const byAngle = (map) => (a, b) => map.get(a).angle - map.get(b).angle;
+        assert.deepEqual([...ids].sort(byAngle(points)), [...ids].sort(byAngle(layout.points)));
+      }
+    }
   }
+});
+
+test('the radial world stays fixed when the panel or viewport changes size', () => {
+  const m = project(
+    graph('root a b c sub other', [
+      ['root', 'a'],
+      ['root', 'b'],
+      ['root', 'c'],
+      ['a', 'sub'],
+    ]),
+  );
+  const layout = DependencyLayout.layout(m);
+  const geometry = DependencyLayout.worldGeometry(layout, m);
+  const copy = structuredClone(geometry);
+  const zooms = [];
+  for (const [w, h] of [
+    [1154, 799],
+    [802, 799],
+    [580, 799],
+    [1519, 799],
+    [360, 372],
+  ]) {
+    const zoom = DependencyLayout.fitZoom(geometry, w, h);
+    zooms.push(zoom);
+    for (const [id, p] of geometry.world) {
+      assert.ok(Math.abs(Math.hypot(p.x, p.y) - layout.points.get(id).r * geometry.unit) < 1e-8);
+      assert.ok(Math.abs(p.x * zoom) < w / 2 && Math.abs(p.y * zoom) < h / 2);
+    }
+    assert.deepEqual(geometry, copy);
+  }
+  assert.ok(zooms[2] < zooms[0] && zooms[4] < zooms[2]);
 });
 
 test('framing a wide branch can zoom below 100% in a narrow map', () => {

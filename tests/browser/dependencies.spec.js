@@ -28,7 +28,7 @@ test('direct link uses only graph data; camera and focus survive history, search
   await page.goto(url + '&action=launch');
   await expect(title(page)).toHaveText('Опублікувати сайт');
   await expect(page.locator('#dep-details')).toContainText('потрібні обидві умови');
-  await expect(page.locator('#dep-nodes button')).toHaveCount(12);
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await expect(page.locator('[data-canvas]')).toBeHidden();
   await expect(page.locator('[data-workspace-switch]')).toBeHidden();
   const scale = page.locator('#dep-scale');
@@ -46,13 +46,43 @@ test('direct link uses only graph data; camera and focus survive history, search
   await expect(page).toHaveURL(/action=free/);
   await expect(scale).toHaveText(zoomed);
   await page.locator('#dep-fit').click();
-  await expect(scale).not.toHaveText(zoomed);
+  await expect(scale).toHaveText(initial);
   await page.goBack();
   await expect(title(page)).toHaveText('Опублікувати сайт');
   await expect(scale).toHaveText(zoomed);
   await page.goForward();
   await expect(title(page)).toHaveText('Ідеї для блогу');
   await expect.poll(async () => (await calls(page)).map(([path]) => path)).toEqual(['/actions/graph/']);
+});
+
+test('all independent actions share an orbit and changing selection does not move them', async ({ page }) => {
+  await page.goto('/tests/browser/fixtures/dependencies.html');
+  await page.evaluate(() => {
+    window.graphFixture.graph.relations = [];
+  });
+  await page.locator('[data-dependencies-launcher]').click();
+  await expect(port(page)).toBeVisible();
+  const sockets = page.locator('#dep-nodes button:visible');
+  await expect(sockets).toHaveCount(13);
+  const centers = () =>
+    sockets.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [x + width / 2 - innerWidth / 2, y + height / 2 - innerHeight / 2];
+      }),
+    );
+  const before = await centers();
+  const radii = before.map(([x, y]) => Math.hypot(x, y));
+  expect(Math.min(...radii)).toBeGreaterThan(100);
+  expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(1);
+  await node(page, 'free').click();
+  await expect(port(page)).toHaveAttribute('data-source', 'free');
+  expect(await centers()).toEqual(before);
+  await expect(page.locator('#dep-unlinked')).toBeHidden();
+  await node(page, 'design').hover();
+  await expect(port(page)).toHaveAttribute('data-source', 'design');
+  await port(page).click();
+  await expect(editor(page).locator('input')).toBeFocused();
 });
 
 test('drag onto an action, reverse and undo without deleting any action', async ({ page }) => {
@@ -77,7 +107,7 @@ test('drag onto an action, reverse and undo without deleting any action', async 
 test('drag to empty space, cancel with Escape, then create a linked action once', async ({ page }) => {
   await page.goto(url + '&action=site');
   await expect(port(page)).toBeVisible();
-  await drag(page, { x: 900, y: 480 });
+  await drag(page, { x: 90, y: 115 });
   await expect(editor(page).locator('input')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(editor(page)).toBeHidden();
@@ -98,6 +128,7 @@ test('drag to empty space, cancel with Escape, then create a linked action once'
   ]);
   await page.keyboard.press('Control+z');
   await expect(page.locator('#dep-unlinked b')).toHaveText('2');
+  await page.locator('#dep-toggle-details').click();
   await page.locator('#dep-unlinked').click();
   await editor(page).getByText('Новий крок').click();
   await expect(title(page)).toHaveText('Новий крок');
@@ -112,7 +143,12 @@ test('click the visible edge to edit it in place, restore its type and detach', 
   };
   const a = await center('design'),
     b = await center('launch');
-  await page.mouse.click((a.x + b.x) / 2, a.y + (b.x - a.x) * 0.05);
+  // Sequence arcs bend outwards from the centre of the dial.
+  const { width, height } = page.viewportSize();
+  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const bend = 0.06 * Math.sign(dx * (y - height / 2) - dy * (x - width / 2));
+  await page.mouse.click(x - dy * bend, y + dx * bend);
   await expect(editor(page).locator('.detach')).toBeVisible();
   await kind(page, 'blocking').click();
   await expect(page.locator('#dep-notice')).toBeVisible();
@@ -207,14 +243,21 @@ test('no prior relations required: create a child then connect siblings in seque
     window.graphFixture.graph.relations = [];
   });
   await page.locator('[data-dependencies-launcher]').click();
-  await expect(page.locator('#dep-nodes button')).toHaveCount(1);
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await expect(page.locator('#dep-unlinked b')).toHaveText('13');
   await pick(page, 'Ідеї');
   await kind(page, 'decomposition').click();
-  await expect(page.locator('#dep-nodes button')).toHaveCount(2);
+  await expect(page.locator('#dep-unlinked b')).toHaveText('11');
+  // Adding a new orbit must not push the dial off centre in whole-map mode.
+  await expect(page.locator('#dep-nodes')).toHaveCSS(
+    'transform',
+    `matrix(1, 0, 0, 1, ${page.viewportSize().width / 2}, ${page.viewportSize().height / 2})`,
+  );
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await pick(page, 'Реклама');
   await kind(page, 'sequence').click();
-  await expect(page.locator('#dep-nodes button')).toHaveCount(3);
+  await expect(page.locator('#dep-unlinked b')).toHaveText('10');
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   const writes = (await calls(page)).filter(([, method]) => method === 'POST').map(([, , body]) => body);
   expect(writes).toEqual([
     { kind: 'decomposition', source_id: 'site', target_id: 'free' },

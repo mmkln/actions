@@ -27,7 +27,6 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit, onAct
     const previous = get('prev');
     const legend = get('legend');
     const notice = get('notice');
-    const catalog = get('unlinked');
     const busy = () => saving || !!request || disposed || !model;
     const map = createMap(get, select, scheduleRemember, { busy, open: (draft) => menu.open(draft) });
     const menu = createRelationMenu({ get, map, current: () => model, select, change, busy });
@@ -92,10 +91,7 @@ export function createDependenciesWorkspace({ host, api, navigate, onExit, onAct
       previous.hidden = !history.state?.dependenciesBack;
       const info = model.inspect(id);
       menu.close();
-      catalog.hidden = !model.unlinked.length;
-      catalog.querySelector('b').textContent = model.unlinked.length;
-      catalog.setAttribute('aria-label', 'Незв’язані дії: ' + model.unlinked.length);
-      const editor = relationList(info.node, rows.name, menu.open);
+      const editor = relationList(info.node, rows.name, menu.open, model.unlinked.length);
       search.close();
       renderDetails(details, model, info, rows, editor);
       map.show(model, info, camera, mode);

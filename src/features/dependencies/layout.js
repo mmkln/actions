@@ -1,92 +1,160 @@
-// Stable world coordinates, independent of the viewport. The projection
-// already orders siblings and roots by explicit sequence chains.
-export function layout(model, selection = model.initial) {
-  const { nodes, order, roots } = model;
-  const sizes = new Map();
-  for (const id of order.slice().reverse()) {
-    const children = nodes.get(id).children;
-    let width = 0,
-      depth = 1;
-    for (const key of children) {
-      const child = sizes.get(key);
-      width += child.width;
-      depth = Math.max(depth, child.depth + 1);
+const turn = Math.PI * 2;
+
+// Give each subtree a continuous sector. A chain shares one orbit,
+// while a decomposition moves out by one orbit. No force simulation
+// or changes in geometry when moving between selected actions.
+export function layout(model) {
+  const { roots, nodes, order, blocks } = model;
+  const points = new Map(),
+    weights = new Map();
+  for (let i = order.length - 1; i >= 0; i--) {
+    const n = nodes.get(order[i]);
+    weights.set(n.id, n.children.length ? 0.6 + n.children.reduce((s, k) => s + weights.get(k), 0) : 1);
+  }
+  const multi = roots.length > 1;
+  const depth = order.reduce((d, k) => Math.max(d, nodes.get(k).depth), 0) + Number(multi);
+  const levels = Array.from({ length: depth + 1 }, () => []);
+  const heads = [...roots];
+  const reverse = new Set();
+  // Keep cross-branch blockers close, preserving the order of real
+  // top-level sequences. Reverse only the direction around the dial.
+  if (!roots.some((k) => nodes.get(k).incoming.some((e) => e.type === 'sequence'))) {
+    for (const e of blocks) {
+      const a = nodes.get(e.to).root,
+        b = nodes.get(e.from).root;
+      if (a === b) continue;
+      heads.splice(heads.indexOf(b), 1);
+      heads.splice(heads.indexOf(a) + 1, 0, b);
+      reverse.add(b);
     }
-    sizes.set(id, { width: Math.max(width, nodes.get(id).parent ? 222 : 360), depth });
   }
 
-  // Pack independent clusters separately. Cross-branch dependencies keep
-  // trees on the same row, without turning a blocker into a parent.
-  const groups = new Map(),
-    membership = new Map();
-  for (const id of roots) {
-    if (!nodes.get(id).relations.length && id !== selection) continue;
-    if (!membership.has(id)) {
-      const connected = new Set([id]);
-      for (const key of connected) {
-        membership.set(key, id);
-        for (const edge of nodes.get(key).relations) {
-          connected.add(edge.from);
-          connected.add(edge.to);
-        }
-      }
-      groups.set(id, { roots: [], w: 0, h: 0 });
+  // Reserve room for small roots next to disproportionately deep ones.
+  const rootWeight = (k) => Math.sqrt(weights.get(k));
+  function distribute(keys, angle, spread, backwards, weight = (k) => weights.get(k)) {
+    const total = keys.reduce((s, k) => s + weight(k), 0);
+    let start = angle - spread / 2;
+    for (const id of backwards ? [...keys].reverse() : keys) {
+      const span = (spread * weight(id)) / total;
+      const level = nodes.get(id).depth + Number(multi);
+      const point = { id, level, angle: start + span / 2, span };
+      points.set(id, point);
+      levels[level].push(point);
+      start += span;
     }
-    const group = groups.get(membership.get(id));
-    group.roots.push(id);
-    group.w += sizes.get(id).width + 100;
-    group.h = Math.max(group.h, sizes.get(id).depth * 240);
   }
-
-  const points = new Map();
-  const area = [...groups.values()].reduce((sum, group) => sum + group.w * group.h, 0);
-  // Keep two small trees side by side, without forcing a wide forest onto one line.
-  const rowWidth = Math.max(1200, Math.sqrt(area * 1.8));
-  let x = 0,
-    y = 0,
-    height = 0;
-  for (const group of groups.values()) {
-    if (x && x + group.w > rowWidth) {
-      y += height + 80;
-      x = height = 0;
+  // Rotate the first sector away from the top-left search field.
+  const first = heads.length
+    ? (turn * rootWeight(heads[0])) / heads.reduce((s, k) => s + rootWeight(k), 0)
+    : 0;
+  const angle = heads.length <= 2 ? 0 : -Math.PI / 2 + 0.38;
+  distribute(heads, angle + (turn - first) / 2, turn, false, rootWeight);
+  for (const id of order) {
+    const n = nodes.get(id);
+    if (!n.children.length) continue;
+    const p = points.get(id);
+    const full = !p.level;
+    const spread = full ? turn : Math.min(Math.PI * 1.32, p.span * 0.96);
+    distribute(n.children, full ? Math.PI / 2 : p.angle, spread, reverse.has(n.root));
+  }
+  const radii = [0];
+  for (let level = 1; level < levels.length; level++) {
+    const row = levels[level].sort((a, b) => a.angle - b.angle);
+    const gap = level === 1 ? 1.65 : level === 2 ? 1.35 : 1;
+    let radius = radii[level - 1] + gap;
+    // Grow crowded orbits instead of capping the number of actions.
+    for (let i = 0; i < row.length; i++) {
+      const arc = (row[(i + 1) % row.length].angle - row[i].angle + turn) % turn;
+      if (arc > 0) radius = Math.max(radius, (level === 1 ? 1.1 : 0.52) / arc);
     }
-    for (const id of group.roots) {
-      const { width } = sizes.get(id);
-      points.set(id, { id, x: x + width / 2, y });
-      x += width + 100;
-    }
-    x += 116;
-    height = Math.max(height, group.h);
+    radii.push(radius);
   }
   for (const p of points.values()) {
-    const { children } = nodes.get(p.id);
-    let left = p.x - children.reduce((sum, key) => sum + sizes.get(key).width, 0) / 2;
-    for (const id of children) {
-      const { width } = sizes.get(id);
-      points.set(id, { id, x: left + width / 2, y: p.y + 240 });
-      left += width;
-    }
+    p.r = radii[p.level];
+    p.x = Math.cos(p.angle) * p.r;
+    p.y = Math.sin(p.angle) * p.r;
   }
-  return { points };
+  return { points, radii, multi, size: radii.at(-1) || 1 };
 }
 
-export function worldGeometry({ points }) {
-  const world = new Map();
-  let minX = Infinity,
-    maxX = -Infinity,
-    maxY = 0;
+// World-space pass only. Each root keeps its sector and each depth keeps
+// its radius. Never feed camera zoom or label measurements into this pass.
+export function spreadOnOrbits(layout, model, sx, sy) {
+  const points = new Map(layout.points),
+    groups = new Map();
   for (const p of points.values()) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
+    if (!p.level || (layout.multi && p.level === 1)) continue;
+    const root = layout.points.get(model.nodes.get(p.id).root);
+    if (!groups.has(root)) groups.set(root, new Map());
+    const rows = groups.get(root);
+    if (!rows.has(p.level)) rows.set(p.level, []);
+    rows.get(p.level).push(p);
   }
-  for (const p of points.values())
-    world.set(p.id, { id: p.id, x: p.x - (minX + maxX) / 2, y: p.y - maxY / 2 });
-  return {
-    world,
-    halfWidth: Math.max(220, (maxX - minX) / 2 + 130),
-    halfHeight: maxY / 2 + 145,
-  };
+  for (const [root, rows] of groups)
+    for (const row of rows.values()) {
+      if (row.length < 2) continue;
+      row.sort((a, b) => a.angle - b.angle);
+      const radius = row[0].r * Math.min(sx, sy);
+      const span = layout.multi ? root.span : turn;
+      const center = layout.multi ? root.angle : Math.PI / 2;
+      // 26 px target plus 2 px clearance. Share limited space evenly.
+      const step = Math.min(span / row.length, 2 * Math.asin(Math.min(1, 14 / radius)));
+      function solve(step) {
+        const lo = center - span / 2 + step / 2,
+          hi = lo + Math.max(0, span - row.length * step);
+        // Subtract i*step so the min-gap constraint becomes monotonicity.
+        // Merge out-of-order runs (PAVA) to minimise squared displacement.
+        const runs = [];
+        row.forEach((p, i) => {
+          runs.push({ mean: p.angle - i * step, size: 1 });
+          while (runs.length > 1 && runs.at(-2).mean > runs.at(-1).mean) {
+            const b = runs.pop(),
+              a = runs.at(-1);
+            a.mean = (a.mean * a.size + b.mean * b.size) / (a.size + b.size);
+            a.size += b.size;
+          }
+        });
+        let i = 0;
+        const offsets = [];
+        for (const { mean, size } of runs)
+          for (let j = 0; j < size; j++, i++)
+            offsets.push(Math.max(lo, Math.min(hi, mean)) + i * step - row[i].angle);
+        return offsets;
+      }
+      // A dense branch may have no exact solution. Limit displacement
+      // uniformly so even a saturated row cannot reverse its order.
+      const limit = Math.PI / 36;
+      let offsets = solve(step);
+      if (offsets.some((d) => Math.abs(d) > limit)) {
+        // Sacrifice the extra clearance before reducing the hit separation.
+        offsets = solve(Math.min(step, 2 * Math.asin(Math.min(1, 13.3 / radius))));
+      }
+      const amount = limit / offsets.reduce((max, d) => Math.max(max, Math.abs(d)), limit);
+      row.forEach((p, j) => {
+        const angle = p.angle + offsets[j] * amount;
+        points.set(p.id, { ...p, angle, x: p.r * Math.cos(angle), y: p.r * Math.sin(angle) });
+      });
+    }
+  return points;
+}
+
+// At 100% use the same desktop-sized drawing for every viewport. A
+// single unit for both axes preserves the angles and circular orbits.
+export function worldGeometry(layout, model) {
+  let rx = layout.size * 0.63,
+    ry = rx;
+  for (const p of layout.points.values()) {
+    rx = Math.max(rx, Math.abs(p.x));
+    ry = Math.max(ry, Math.abs(p.y));
+  }
+  const unit = Math.min(520 / rx, 380 / ry);
+  const world = spreadOnOrbits(layout, model, unit, unit);
+  for (const [id, p] of world) {
+    rx = Math.max(rx, Math.abs(p.x));
+    ry = Math.max(ry, Math.abs(p.y));
+    world.set(id, { ...p, x: p.x * unit, y: p.y * unit });
+  }
+  return { world, unit, halfWidth: rx * unit, halfHeight: ry * unit };
 }
 
 // Only an explicit fit or the initial view should depend on available space.
@@ -121,23 +189,6 @@ export function frameView(points, ids, width, height, minimum = 1, labelSpace = 
   );
   if (zoom <= minimum) return { x: 0, y: 0, zoom: minimum };
   return { zoom, x: (-(x0 + x1) * zoom) / 2, y: (-(y0 + y1) * zoom) / 2 };
-}
-
-// Preserve the camera if possible. Otherwise zoom out only as much as the
-// two endpoints need, then clamp the centre into the shared visible range.
-export function pairView(camera, a, b, width, height) {
-  const x = Math.max(12, width / 2 - Math.min(width * 0.3, 128));
-  const y = Math.max(12, height / 2 - Math.min(height * 0.35, 136));
-  const z = Math.max(
-    0.1,
-    Math.min(camera.zoom, (2 * x) / (Math.abs(a.x - b.x) || 1), (2 * y) / (Math.abs(a.y - b.y) || 1)),
-  );
-  function offset(axis, room) {
-    const min = Math.min(a[axis], b[axis]) * z;
-    const max = Math.max(a[axis], b[axis]) * z;
-    return Math.max(-room - min, Math.min(room - max, (camera[axis] * z) / camera.zoom));
-  }
-  return { x: offset('x', x), y: offset('y', y), zoom: z, branch: null };
 }
 
 // Reveal the node and its measured label without recentering the map.
@@ -207,4 +258,21 @@ export function branchPoints(model, owner, w, room) {
     points.set(id, { id, x: w * (0.055 - 0.04 * offset ** 2), y: (i - mid) * gap, r: 21 });
   });
   return points;
+}
+
+// Preserve the camera if possible. Otherwise zoom out only as much as the
+// two endpoints need, then clamp the centre into the shared visible range.
+export function pairView(camera, a, b, width, height) {
+  const x = Math.max(12, width / 2 - Math.min(width * 0.3, 128));
+  const y = Math.max(12, height / 2 - Math.min(height * 0.35, 136));
+  const z = Math.max(
+    0.1,
+    Math.min(camera.zoom, (2 * x) / (Math.abs(a.x - b.x) || 1), (2 * y) / (Math.abs(a.y - b.y) || 1)),
+  );
+  function offset(axis, room) {
+    const min = Math.min(a[axis], b[axis]) * z;
+    const max = Math.max(a[axis], b[axis]) * z;
+    return Math.max(-room - min, Math.min(room - max, (camera[axis] * z) / camera.zoom));
+  }
+  return { x: offset('x', x), y: offset('y', y), zoom: z, branch: null };
 }

@@ -20,7 +20,6 @@ export const markup = `
         <div id="dep-matches" hidden></div>
       </div>
       </div>
-      <button id="dep-unlinked" type="button" hidden><span>Незв’язані</span> <b></b></button>
       <div id="dep-overlay" role="dialog" aria-label="Зв’язки дій" hidden></div>
       <div id="dep-notice" role="status" hidden><span></span><button id="dep-undo">Скасувати</button><button id="dep-dismiss" aria-label="Закрити">×</button></div>
       <button id="dep-toggle-details" type="button" aria-controls="dep-details" aria-expanded="true"

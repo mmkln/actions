@@ -76,42 +76,59 @@ export function backdrop(width, height, ratio) {
   return sky;
 }
 
+export function dial(ctx, center, points, layout, unit) {
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  const colors = ['#b8753028', '#326db92b', '#3775652b', '#83406929', '#6951ac27'];
+  const size = unit * layout.size;
+  let branch = 0;
+  for (const p of points.values()) {
+    if (p.level !== 1) continue;
+    light(
+      ctx,
+      (p.x - center.x) * 1.24,
+      (p.y - center.y) * 1.24,
+      Math.min(size * 0.8, 430, 2000 / layout.points.size + 45),
+      colors[branch++ % colors.length],
+    );
+  }
+  ctx.save();
+  ctx.scale(unit, unit);
+  ctx.lineWidth = 0.85 / unit;
+  const outer = layout.size * 1.08;
+  circle(ctx, 0, 0, outer, '#b2cadd20', ctx.lineWidth);
+  ctx.setLineDash([1 / unit, 5 / unit]);
+  for (const r of layout.radii.slice(1)) circle(ctx, 0, 0, r, '#fbd29854', ctx.lineWidth);
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  ctx.restore();
+}
+
 export function socket(ctx, p, focus, onRoute, dim) {
-  const { x, y, r, hub, state, selected } = p;
   paths ??= Object.fromEntries(Object.entries(icons).map(([key, path]) => [key, new Path2D(path)]));
+  const { x, y, r, hub, state, selected } = p;
   const ink = dim
     ? '#94a9c5'
     : onRoute && state !== 'done'
       ? gold
-      : { ready: gold, done: '#aeffcd', locked: '#becce0', closed: '#a2aec3', group: gold }[state];
-  const fill = { ready: '#303048', done: '#174334', locked: '#202c40', closed: '#1c2330', group: '#0b1321' }[
+      : { ready: gold, done: '#aeffcd', locked: '#becce0', closed: '#a2aec3', group: '#d0dced' }[state];
+  const fill = { ready: '#523911', done: '#174334', locked: '#202c40', closed: '#1c2330', group: '#0b1321' }[
     state
   ];
   const trim = selected || onRoute ? gold : state === 'locked' ? '#8c9fb8' : ink;
   if (!dim && (selected || focus || state === 'ready'))
     light(ctx, x, y, r * 2.35, focus ? '#ffbd4f66' : '#ffbc4c32');
   if (focus && !selected) circle(ctx, x, y, r + 3, onRoute ? gold : '#d4e4ff', 1.3);
-  if (hub || selected || r >= 23) {
-    light(ctx, x, y, r * 2.7, selected ? '#e0953733' : '#6ca8f322');
-    circle(ctx, x, y, r + (hub ? 6 : 4), selected ? '#ffe4a8' : trim, selected ? 2 : 1.2);
-    if (hub && r > 38) {
-      ctx.beginPath();
-      ctx.arc(x, y, r * 2.35, Math.PI * 0.78, Math.PI * 1.47);
-      ctx.strokeStyle = '#e7c9822a';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      light(ctx, x - 2.35 * r, y, 6, '#ffd265aa');
-      circle(ctx, x - 2.35 * r, y, 1.3, null, 0, gold);
-    }
-  }
+  if (selected) circle(ctx, x, y, r + 3.5, gold, 1.6);
   const shade = ctx.createLinearGradient(x, y - r, x, y + r);
   shade.addColorStop(0, dim || onRoute || hub ? '#1c2a42' : fill);
   shade.addColorStop(1, hub ? '#070e1c' : '#0a1221');
   circle(ctx, x, y, r, trim, onRoute || hub ? 1.65 : 1.35, shade);
   if (p.textOnly) return;
   ctx.save();
-  ctx.translate(x, y);
-  const s = (r * (hub ? 0.82 : 1)) / 20;
+  ctx.translate(x, y + (p.inside ? -r * 0.37 : 0));
+  const s = (p.inside ? r * 0.54 : Math.min(r * (state === 'locked' ? 1.35 : 1.16), 26)) / 20;
   ctx.scale(s, s);
   ctx.translate(-10, -10);
   ctx.strokeStyle = selected && state === 'locked' ? '#ff907f' : ink;
@@ -125,8 +142,9 @@ export function socket(ctx, p, focus, onRoute, dim) {
   ctx.restore();
 }
 
-// Clip both ends at the painted rims. Keep the same curve for painting and hit testing.
-export function edgePath(a, b, type, points) {
+// Sequence arrows follow a short arc around their parent. Cross-links
+// curve away from other nodes and terminate in a bar at the blocked end.
+export function edgePath(a, b, type, points, center) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     len = Math.hypot(dx, dy) || 1;
@@ -146,17 +164,18 @@ export function edgePath(a, b, type, points) {
       t1,
     };
   }
-  if (type === 'decomposition') return path({ x: mid.x + dx * 0.23, y: mid.y - dy * 0.22 });
+  if (type === 'decomposition') return path(mid);
   const tight = len - a.r - b.r < 21;
-  if (tight && type === 'sequence' && len > 2 * Math.max(a.r, b.r))
-    return path(control(Math.min(6, len * 0.1)));
-  if (!tight && type === 'sequence') return path(control(Math.min(len * 0.085, 50)));
+  if (!tight && type === 'sequence' && len < Math.hypot(a.x - center.x, a.y - center.y) * 1.5) {
+    const side = Math.sign(dx * (mid.y - center.y) - dy * (mid.x - center.x));
+    return path(control(side * len * 0.12));
+  }
   let best,
     score = Infinity;
   for (const bend of tight ? [0.85, -0.85, 1.15, -1.15] : [0.15, -0.15, 0.42, -0.42, 0.73, -0.73]) {
     const c = control(bend * len);
     let cost = Math.abs(bend);
-    for (const p of points.values()) {
+    for (const p of [center, ...points.values()]) {
       if (p === a || p === b) continue;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len)));
       const x = a.x + t * dx + 2 * t * (1 - t) * (c.x - mid.x);
@@ -198,11 +217,11 @@ export function link(ctx, line, type, active, resolved, dim, preview) {
   ctx.quadraticCurveTo(c.x, c.y, ex, ey);
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = preview ? 2.5 : active && seq ? 2.1 : 1.3;
+  ctx.lineWidth = preview ? 2.5 : active ? 1.9 : 1.25;
   if (block) ctx.setLineDash([4, 3]);
-  if (!dim && (active || preview) && seq) {
+  if (!dim && preview && seq) {
     ctx.shadowColor = '#ffc45277';
-    ctx.shadowBlur = 9;
+    ctx.shadowBlur = 5;
   }
   ctx.stroke();
   ctx.setLineDash([]);
@@ -211,9 +230,9 @@ export function link(ctx, line, type, active, resolved, dim, preview) {
   if (seq) {
     ctx.beginPath();
     ctx.moveTo(1, 0);
-    ctx.lineTo(-10, -5);
-    ctx.lineTo(-7, 0);
-    ctx.lineTo(-10, 5);
+    ctx.lineTo(-6, -3.5);
+    ctx.lineTo(-4.5, 0);
+    ctx.lineTo(-6, 3.5);
     ctx.closePath();
     ctx.fill();
   } else if (block) {
@@ -255,13 +274,14 @@ function caption(ctx, p, font, limit, rows = 2) {
 
 // Lay out every caption relative to its socket, including off-screen ones.
 // The viewport clips the result, but never changes the placement.
-export function labels(ctx, points, edges, buttons, style, branch, selected) {
+export function labels(ctx, points, edges, buttons, style, branch, selected, center) {
   const { small, fontSize, limit } = style;
   const occupied = [];
   function reserve(x, y, width, height) {
     occupied.push({ x, y, w: width / 2 + 3, h: height / 2 + 2 });
   }
   const crowd = [...points.values()];
+  if (center) reserve(center.x, center.y, center.r * 2, center.r * 2);
   for (const p of crowd) reserve(p.x, p.y, p.hit, p.hit);
   // Try several line breaks and positions before dropping a caption.
   // Label the most constrained sockets first. Hover must never move
@@ -296,30 +316,27 @@ export function labels(ctx, points, edges, buttons, style, branch, selected) {
       touch +
       'px';
     button.setAttribute('aria-pressed', p.id === selected);
-    const size = p.root && !branch ? fontSize + (small ? 1 : r > 50 ? 8 : 3) : fontSize;
+    const size = p.inside ? Math.max(11, Math.floor(r * 0.27)) : fontSize;
     const lineHeight = size + 2;
     const font =
-      (p.hub || p.id === selected ? 650 : 550) +
+      (p.hub || p.id === selected ? 650 : 500) +
       ' ' +
       size +
       'px/' +
       lineHeight +
       "px 'Segoe UI', sans-serif";
     const options = [];
-    const pad = touch / 2 + (p.hub && r > 50 ? 24 : p.hub || p.id === selected ? 14 : 10);
-    {
+    if (p.inside) {
+      const cap = caption(ctx, p, font, r * 1.75);
+      if (!cap.text.includes('…')) options.push({ cx: x, cy: y + r * 0.25, text: cap.text });
+      else p.inside = false;
+    }
+    const pad = touch / 2 + (p.id === selected ? 13 : 6);
+    if (!p.inside) {
       const formats = [
-        [
-          p.root && r > 50
-            ? Math.min(396, 350 * style.zoom)
-            : p.hub
-              ? limit
-              : Math.min(limit, Math.max(84, 208 * style.zoom)),
-          2,
-        ],
+        [limit, 2],
         [size * 6.2, 2],
       ];
-      if (p.selected) formats.unshift([limit, 2]);
       const outerSpace = Math.floor(style.extentX - Math.abs(x) - pad - 3);
       if (!branch && outerSpace >= 42 && outerSpace < limit) {
         if (outerSpace < size * 6.2) formats.push([outerSpace, 2]);
@@ -330,8 +347,8 @@ export function labels(ctx, points, edges, buttons, style, branch, selected) {
         const dx = cap.width / 2,
           dy = (cap.rows * lineHeight) / 2;
         const positions = [
-          [0, pad + dy, p.root ? 10 : 0],
-          [0, -pad - dy, p.root ? 0 : 6],
+          [0, pad + dy, 0],
+          [0, -pad - dy, 1],
           [pad + dx, 0, 2],
           [-pad - dx, 0, 2],
         ];
@@ -344,18 +361,15 @@ export function labels(ctx, points, edges, buttons, style, branch, selected) {
             );
           }
         for (const [ox, oy, base] of positions) {
-          // Keep the entire label on the map at Fit. A clamped candidate
+          // Keep the entire label on the dial at Fit. A clamped candidate
           // must still clear all node targets and higher-priority labels.
           const room = Math.max(0, style.extentX - dx);
-          const cx = branch || (p.root && r > 50) ? x + ox : Math.max(-room, Math.min(room, x + ox));
+          const cx = branch ? x + ox : Math.max(-room, Math.min(room, x + ox));
           const cy = y + oy;
           const candidate = { cx, cy, dx, dy, text: cap.text };
           if (conflicts(candidate)) continue;
           let score =
-            base +
-            (width < Math.min(limit, 208 * style.zoom) ? 5 : 0) +
-            (cap.text.includes('…') ? (p.selected ? 120 : 16) : 0) +
-            (rows === 1 ? 10 : 0);
+            base + (width < limit ? 5 : 0) + (cap.text.includes('…') ? 16 : 0) + (rows === 1 ? 10 : 0);
           // Prefer inward-facing captions at the edge of the full map.
           if (!branch && (Math.abs(cx) + dx > style.extentX || Math.abs(cy) + dy > style.extentY))
             score += 50;
@@ -383,14 +397,14 @@ export function labels(ctx, points, edges, buttons, style, branch, selected) {
       a.options.length - b.options.length,
   );
   for (const { p, title, font, options, touch } of entries) {
-    let best = options.find((option) => !conflicts(option));
+    let best = p.inside ? options[0] : options.find((option) => !conflicts(option));
     if (!best && small && p.root && p.r >= 25) {
       if (p.state === 'group') {
         p.textOnly = true;
         best = { cx: p.x, cy: p.y, text: caption(ctx, p, font, p.r * 1.73).text };
       }
     }
-    if (best && !p.textOnly) reserve(best.cx, best.cy, best.dx * 2, best.dy * 2);
+    if (best && !p.inside && !p.textOnly) reserve(best.cx, best.cy, best.dx * 2, best.dy * 2);
     title.hidden = !best;
     p.shortLabel = !best || best.text.includes('…');
     if (!best) continue;
@@ -404,6 +418,6 @@ export function labels(ctx, points, edges, buttons, style, branch, selected) {
       'px;font:' +
       font +
       ';color:' +
-      (p.selected ? '#fff7df' : p.state === 'locked' ? '#dce4ef' : '#f4f7ff');
+      (p.selected ? gold : p.state === 'locked' ? '#dce4ef' : '#f4f7ff');
   }
 }

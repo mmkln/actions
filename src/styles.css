@@ -529,13 +529,6 @@ button:disabled {
   pointer-events: none;
 }
 
-.topbar__brand {
-  color: var(--text-primary);
-  font-size: 18px;
-  font-weight: 750;
-  letter-spacing: -0.025em;
-}
-
 .topbar__actions {
   position: relative;
   display: flex;

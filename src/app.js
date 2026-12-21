@@ -149,7 +149,6 @@ function shellView() {
   return `
     <main class="app-shell">
       <header class="topbar">
-        <span class="topbar__brand" data-guest-brand hidden>Actions</span>
         <div class="topbar__actions" data-account-actions>
           <button class="account-trigger" type="button" aria-label="Account" aria-expanded="false" data-account-button disabled>
             <span class="account-avatar" data-account-avatar aria-hidden="true" hidden>M</span>
@@ -348,7 +347,6 @@ export function mountApp(root, {
   root.innerHTML = shellView();
 
   const elements = {
-    guestBrand: root.querySelector('[data-guest-brand]'),
     guestLanding: root.querySelector('[data-guest-landing]'),
     guestSignIn: root.querySelector('[data-guest-sign-in]'),
     guestStatus: root.querySelector('[data-guest-status]'),
@@ -1650,7 +1648,6 @@ export function mountApp(root, {
     const { checking } = surface;
 
     elements.guestLanding.hidden = !surface.showGuestLanding;
-    elements.guestBrand.hidden = !surface.showGuestLanding;
     elements.guestSignIn.disabled = checking;
     elements.guestSignIn.textContent = checking ? 'Checking…' : 'Sign in';
     elements.guestStatus.textContent = state.error?.message ?? 'Uses your Majom ID';

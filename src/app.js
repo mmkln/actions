@@ -486,7 +486,6 @@ export function mountApp(root, {
       itemById(id)?.kind === CARD_TYPES.CONTEXT ? geometryIndex.getContextGeometry(id) : null
     ),
     camera: {
-      fitAll: () => fitCanvasContent(),
       read: () => viewportController.getCamera(),
       fitBounds: (bounds) => viewportController.fitBounds(bounds, { padding: 96, persist: true }),
       restore: (camera) => viewportController.reset(camera, { persist: true }),

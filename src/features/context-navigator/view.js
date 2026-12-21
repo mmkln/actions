@@ -12,7 +12,6 @@ export function createContextNavigatorView(mountPoint, handlers) {
     <button class="context-navigator__launcher" type="button" aria-haspopup="dialog" aria-expanded="false" hidden>
       ${icon('context')}<span>Contexts</span><kbd>C</kbd>
     </button>
-    <nav class="context-shortcuts" aria-label="Pinned contexts" hidden></nav>
     <dialog class="context-navigator__dialog" aria-label="Context navigator" tabindex="-1">
       <section class="context-navigator__panel">
         <div class="context-navigator__ring" aria-label="Context shortcuts"></div>
@@ -39,8 +38,6 @@ export function createContextNavigatorView(mountPoint, handlers) {
   mountPoint.append(host);
   const find = (selector) => host.querySelector(selector);
   const launcher = find('.context-navigator__launcher');
-  const shortcuts = find('.context-shortcuts');
-  let shortcutSignature = '';
   const dialog = find('dialog');
   const panel = find('.context-navigator__panel');
   const ring = find('.context-navigator__ring');
@@ -110,33 +107,7 @@ export function createContextNavigatorView(mountPoint, handlers) {
     return button;
   }
 
-  function renderShortcuts(model) {
-    const pinned = model.slots.map(id => model.contexts.find(v => v.id === id)).filter(Boolean);
-    shortcuts.hidden = !model.active || !pinned.length;
-    if (shortcuts.hidden) return;
-    const signature = JSON.stringify(pinned.map(({ id, title }) => [id, title]));
-    if (signature !== shortcutSignature) {
-      shortcutSignature = signature;
-      shortcuts.replaceChildren(...[{ id: null, title: 'Show entire canvas' }, ...pinned].map(({ id, title }) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = title;
-        if (id === null) {
-          button.innerHTML = icon('overview');
-          button.setAttribute('aria-label', title);
-        } else button.textContent = title;
-        button.addEventListener('click', () => handlers.onShortcut(id));
-        return button;
-      }));
-    }
-    Array.from(shortcuts.children).forEach((button, i) => {
-      button.disabled = model.disabled;
-      button.setAttribute('aria-current', String((pinned[i - 1]?.id ?? null) === model.lastVisited));
-    });
-  }
-
   function render(model) {
-    renderShortcuts(model);
     launcher.hidden = !model.active;
     launcher.disabled = model.disabled;
     launcher.setAttribute('aria-expanded', String(model.mode !== 'closed'));

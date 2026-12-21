@@ -110,7 +110,8 @@ test('narrow viewport keeps navigation and search accessible', async ({ page }) 
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/tests/browser/fixtures/membrane.html');
   await expect(page.locator('[data-lens="arrow"]')).toBeVisible();
-  await expect(page.locator('.context-shortcuts')).toBeHidden();
+  await expect(page.locator('.context-shortcuts')).toHaveCount(0);
+  await expect(page.locator('.context-navigator__launcher')).toBeVisible();
   const search = await page.locator('[data-resource-palette-launcher]').boundingBox();
   const upstream = await page.locator('[data-workspace-switch]').boundingBox();
   const hud = await page.locator('[data-navigation-hud]').boundingBox();
@@ -162,7 +163,7 @@ test('create an independent motive in the palette at 47% zoom', async ({ page })
   await expect(input).toHaveValue('');
 });
 
-test('real board: typed nodes, theme, drag and pinned contexts', async ({ page }, testInfo) => {
+test('real board: typed nodes, theme, drag and context navigation without a pinned bar', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -186,10 +187,16 @@ test('real board: typed nodes, theme, drag and pinned contexts', async ({ page }
   await action.dragTo(action, {targetPosition: { x: before.width / 2 + 40, y: before.height / 2 }});
   await expect.poll(() => page.evaluate(() => window.layoutWrites.length)).toBeGreaterThan(0);
   expect((await action.boundingBox()).x).toBeGreaterThan(before.x + 30);
-  const tabs = page.locator('.context-shortcuts');
-  await tabs.getByText('Розвиток').click();
+  await expect(page.locator('.context-shortcuts')).toHaveCount(0);
+  const launcher = page.locator('.context-navigator__launcher');
+  await launcher.click();
+  const search = page.getByRole('searchbox', { name: 'Find a context' });
+  await search.fill('Розвиток');
+  await search.press('Enter');
   await expect(action).not.toBeInViewport();
-  await tabs.getByText('Upwork').click();
+  await launcher.click();
+  await search.fill('Upwork');
+  await search.press('Enter');
   await expect(action).toBeInViewport();
   expect(errors).toEqual([]);
 });

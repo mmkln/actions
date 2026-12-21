@@ -38,7 +38,7 @@ export function createContextNavigator({
   }
 
   const view = createView(mountPoint, {
-    onOpen: () => open('open'), onClose: () => close(), onShortcut: shortcut,
+    onOpen: () => open('open'), onClose: () => close(),
     onSearch: startSearch, onQuery: setQuery, onBack: goBack,
     onSelect: choose, onPin: togglePin, onSlot: chooseSlot,
     onReplace: replaceSlot, onCancelAssignment: cancelAssignment,
@@ -83,7 +83,7 @@ export function createContextNavigator({
     if (!found.some(({ id }) => id === state.resultId)) state.resultId = found[0]?.id ?? null;
     view.render({
       ...state, active, disabled, contexts: boardState.contexts, slots, results: found,
-      canGoBack: history.length > 0, lastVisited,
+      canGoBack: history.length > 0,
       lastVisitedTitle: boardState.contexts.find(({ id }) => id === lastVisited)?.title ?? null,
     });
   }
@@ -145,27 +145,9 @@ export function createContextNavigator({
   function navigate(id) {
     syncBoardState();
     if (!isOpen()) return false;
-    return jump(id);
-  }
-
-  function shortcut(id) {
-    if (!active || disabled || destroyed || isOpen() || !canOpen()) return;
-    syncBoardState();
-    if (id === null) {
-      camera.fitAll();
-      lastVisited = null;
-      render();
-      viewport.focus({ preventScroll: true });
-    } else if (slots.includes(id)) {
-      jump(id);
-    }
-  }
-
-  function jump(id) {
     const exists = boardState.contexts.some((context) => context.id === id);
     const bounds = exists ? contextTargetBounds(getContextGeometry(id), viewport.getBoundingClientRect()) : null;
     if (!bounds) {
-      if (!isOpen()) open('open');
       state.error = exists ? 'This context is not ready yet. Try again.' : 'This context is no longer on the canvas.';
       render();
       return false;
@@ -175,8 +157,7 @@ export function createContextNavigator({
     history.push({ ...previousCamera });
     history = history.slice(-20);
     lastVisited = id;
-    if (isOpen()) close({ restoreFocus: false });
-    else render();
+    close({ restoreFocus: false });
     viewport.focus({ preventScroll: true });
     return true;
   }

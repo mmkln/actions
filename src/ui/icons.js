@@ -13,7 +13,6 @@ const paths = {
   signpost: '<path d="M11.5 22V2"/><path d="M11.5 4H5L2 7l3 3h6.5"/><path d="M11.5 12H19l3 3-3 3h-7.5"/>',
   action: '<path d="M7 17 17 7M10 7h7v7"/>',
   motive: '<path d="M12 20C7 16 3 13 3 8a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5-4 8-9 12Z"/>',
-  overview: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   context: '<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2.1 4.9-4.9 2.1 2.1-4.9 4.9-2.1Z"/>',
   spark: '<path d="M12 2.75c.46 4.86 2.39 6.79 7.25 7.25-4.86.46-6.79 2.39-7.25 7.25C11.54 12.39 9.61 10.46 4.75 10 9.61 9.54 11.54 7.61 12 2.75Z"/>',
   target: '<circle cx="12" cy="12" r="7.25"/><circle cx="12" cy="12" r="2.75"/><path d="m14.2 9.8 5.05-5.05M16.25 4.75h3v3"/>',

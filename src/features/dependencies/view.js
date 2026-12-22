@@ -1,10 +1,10 @@
 import { icons } from './renderer.js';
 
-export const markup = `
-    <section id="dep-map" aria-label="Карта залежностей і декомпозиції">
+export const mapMarkup = (labels) => `
+    <section id="dep-map" aria-label="${labels.map}">
       <div id="dep-surface">
         <canvas aria-hidden="true"></canvas>
-        <div id="dep-nodes" role="group" tabindex="-1" aria-label="Дії"></div>
+        <div id="dep-nodes" role="group" tabindex="-1" aria-label="${labels.nodes}"></div>
         <button id="dep-port" type="button" aria-label="Додати зв’язок" title="Перетягніть або натисніть, щоб додати зв’язок" hidden>+</button>
         <div id="dep-action-label" aria-hidden="true" hidden></div>
       </div>
@@ -14,13 +14,13 @@ export const markup = `
       <div id="dep-finder">
         <div class="field">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-          <input id="dep-query" type="search" placeholder="Знайти дію" aria-label="Знайти дію" aria-controls="dep-matches" autocomplete="off">
+          <input id="dep-query" type="search" placeholder="${labels.search}" aria-label="${labels.search}" aria-controls="dep-matches" autocomplete="off">
           <kbd>/</kbd>
         </div>
         <div id="dep-matches" hidden></div>
       </div>
       </div>
-      <div id="dep-overlay" role="dialog" aria-label="Зв’язки дій" hidden></div>
+      <div id="dep-overlay" role="dialog" aria-label="${labels.dialog}" hidden></div>
       <div id="dep-notice" role="status" hidden><span></span><button id="dep-undo">Скасувати</button><button id="dep-dismiss" aria-label="Закрити">×</button></div>
       <button id="dep-toggle-details" type="button" aria-controls="dep-details" aria-expanded="true"
               aria-label="Сховати деталі" title="Сховати деталі">
@@ -35,11 +35,9 @@ export const markup = `
       <details id="dep-legend">
         <summary aria-label="Умовні позначення" title="Умовні позначення">?</summary>
         <div>
-          <span><i></i>Склад</span>
-          <span><i class="sequence"></i>Послідовність</span>
-          <span><i class="blocking"></i>Блокування</span>
+          ${labels.legend.map(([kind, label]) => `<span><i class="${kind}"></i>${label}</span>`).join('')}
           <div id="dep-states"></div>
-          <p>Перетягніть + до іншої дії або на вільне місце. Натисніть лінію для редагування. Подвійний клік наближає гілку. Esc повертає попередній перегляд.</p>
+          <p>${labels.help}</p>
         </div>
       </details>
       <canvas id="dep-overview" hidden aria-hidden="true" title="Перетягнути область перегляду"></canvas>
@@ -58,7 +56,7 @@ export const markup = `
         <button id="dep-retry" hidden>Повторити</button>
       </div>
     </section>
-    <aside id="dep-details" hidden aria-label="Деталі вибраної дії"></aside>
+    <aside id="dep-details" hidden aria-label="${labels.details}"></aside>
 `;
 
 export const states = {
@@ -93,7 +91,7 @@ export function icon(type) {
 
 export function createRows({ model, map, select, get }) {
   const details = get('details');
-  const name = (id) => model.nodes.get(id).action.title;
+  const name = (id) => model.nodes.get(id).title;
   function target(id) {
     const btn = el('button');
     for (const event of ['pointerenter', 'focus']) btn.addEventListener(event, () => map.preview(id));
@@ -109,7 +107,7 @@ export function createRows({ model, map, select, get }) {
     const n = model.nodes.get(id);
     const btn = target(id);
     btn.className = 'row';
-    const text = el('span', n.action.title);
+    const text = el('span', n.title);
     if (caption) text.append(el('small', caption));
     btn.append(icon(type || n.state), text);
     return btn;

@@ -4296,14 +4296,27 @@ button.sequence-card__status:focus-visible {
   display: none;
 }
 
-@media (max-width: 1030px) {
+@media (max-width: 1340px) {
   .workspace-launchers {
     bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 12px);
   }
 }
 
+@media (max-width: 1100px) {
+  .workspace-launchers {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .is-canvas-selection-active .workspace-launchers {
+    bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 70px);
+  }
+}
+
 @media (max-width: 760px) {
-  .workspace-launchers, .structured-view-nav {
+  .structured-view-nav {
     flex-direction: column;
     align-items: flex-start;
   }

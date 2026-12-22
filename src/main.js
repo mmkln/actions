@@ -20,6 +20,7 @@ import { createResourceCatalogApi } from './data/resource-catalog-api.js';
 import { createThemeController } from './data/theme-controller.js';
 import { createUpstreamApi } from './data/upstream-api.js';
 import { createActionGraphApi } from './data/action-graph-api.js';
+import { createRequirementGraphApi } from './data/requirement-graph-api.js';
 
 
 const root = document.querySelector('#app');
@@ -48,6 +49,7 @@ mountApp(root, {
   catalogApi,
   upstreamApi,
   actionGraphApi,
+  requirementGraphApi: createRequirementGraphApi({ request: apiClient.request }),
   authSession,
   themeController,
   createBoard: createBoardWithContextNavigator,

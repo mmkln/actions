@@ -6,11 +6,22 @@ import {
   createWorkspaceView,
   openDecompositionView,
   openDependenciesView,
+  openRequirementsView,
   openSequenceView,
   openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
 } from './workspace-view.js';
+
+test('requirement routes round-trip separately from actions and placements', () => {
+  for (const id of ['id', 'achievement:goal', null]) {
+    const view = openRequirementsView(id);
+    const path = workspaceViewUrl('https://actions.test/?foo=bar&action=stale&item=stale', view);
+    assert.ok(!path.includes('stale'));
+    assert.deepEqual(parseWorkspaceView(new URL(path, 'https://actions.test')), view);
+    assert.equal(workspaceViewUrl('https://actions.test' + path, createWorkspaceView()), '/?foo=bar');
+  }
+});
 
 test('dependencies use action IDs, never a canvas placement ID', () => {
   const view = openDependenciesView('action-id');

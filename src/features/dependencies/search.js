@@ -9,7 +9,7 @@ export function searchKey(text) {
     .replace(/\s+/g, ' ');
 }
 
-export function setupSearch(get, current) {
+export function setupSearch(get, current, notFound) {
   const query = get('query'),
     matches = get('matches');
   function close() {
@@ -30,7 +30,7 @@ export function setupSearch(get, current) {
       const path = model.ancestors(id).map(name).join(' › ');
       matches.append(row(id, path || 'Верхній рівень'));
     }
-    if (!matches.childElementCount) matches.append(el('p', 'Дій не знайдено'));
+    if (!matches.childElementCount) matches.append(el('p', notFound));
   }
   query.addEventListener('input', search);
   query.addEventListener('focus', search);

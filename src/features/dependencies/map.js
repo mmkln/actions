@@ -129,15 +129,15 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     c.stroke();
     for (const p of world.values()) {
       const chosen = p.id === info.node.id;
-      circle(c, p.x * k, p.y * k, chosen ? 3 : 1.4, null, 0, chosen ? gold : '#b2c5e0');
+      circle(c, p.x * k, p.y * k, chosen ? 3 : 1.4, null, 0, chosen ? model.accent ?? gold : '#b2c5e0');
     }
     const x = (-camera.x * k) / z,
       y = (-camera.y * k) / z,
       dx = (w * k) / (2 * z),
       dy = ((bottom - top) * k) / (2 * z);
     miniView = { k, x, y, dx, dy };
-    c.fillStyle = '#ffcc661a';
-    c.strokeStyle = gold;
+    c.fillStyle = model.accent ? model.accent + '1a' : '#ffcc661a';
+    c.strokeStyle = model.accent ?? gold;
     c.lineWidth = 1.3;
     c.fillRect(x - dx, y - dy, 2 * dx, 2 * dy);
     c.strokeRect(x - dx, y - dy, 2 * dx, 2 * dy);
@@ -173,17 +173,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     focus = id;
     highlight = null;
     if (id && !compact() && info && model.nodes.has(id)) {
-      const hovered = id === info.node.id ? info : model.trace(id);
-      const route = info.route(id);
-      const visible = new Set([
-        ...info.chain,
-        ...info.path,
-        ...route,
-        ...hovered.related,
-        ...model.branchIds(id),
-      ]);
-      for (const edge of hovered.node.outgoing) visible.add(edge.to);
-      highlight = { visible, route };
+      highlight = info.preview(id);
     }
     render();
   }
@@ -196,11 +186,10 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     center.r = 4;
     points = new Map();
     const geometry = branch ? DependencyLayout.branchPoints(model, branch, 360, 420) : projection.world;
-    const steps = new Set([...info.steps, ...info.unlocks]);
     for (const [id, btn] of buttons) btn.hidden = !geometry.has(id);
     for (const p of geometry.values()) {
       const node = model.nodes.get(p.id);
-      const hub = node.children.length > 0;
+      const hub = node.hub ?? node.children.length > 0;
       const arc = p.span * (p.r || 1) * base;
       const target = hub ? (node.parent ? 27 : 55) : 16;
       const r = branch
@@ -211,7 +200,6 @@ export function createMap(get, onSelect, onViewChange, interactions) {
           );
       const old = !branch && tween?.positions.get(p.id);
       const offset = old ? 1 - tween.progress : 0;
-      const priority = info.required.has(p.id) ? 3 : info.chain.has(p.id) ? 2 : steps.has(p.id) ? 1 : 0;
       points.set(p.id, {
         ...p,
         x: p.x * z + (old ? (old.x - p.x * z) * offset : 0),
@@ -221,10 +209,12 @@ export function createMap(get, onSelect, onViewChange, interactions) {
         hub,
         root: hub && !node.parent,
         inside: hub && r >= 39,
-        name: node.action.title,
+        name: node.title,
+        badge: node.badge,
+        accent: model.accent,
         state: node.state,
         selected: p.id === selected,
-        priority,
+        priority: info.priority(p.id),
       });
     }
     const edges = [];
@@ -239,11 +229,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
         b,
         type,
         line: edgePath(from, to, type, points, center),
-        hot:
-          a === selected ||
-          b === selected ||
-          info.causes.has(edge) ||
-          (type === 'decomposition' && info.path.includes(b)),
+        hot: info.activeEdge(edge),
         resolved: from.state === 'done',
       });
     }
@@ -360,15 +346,15 @@ export function createMap(get, onSelect, onViewChange, interactions) {
     if (!branch) dial(ctx, scene.center, points, layout, scene.base);
     const owner = points.get(focus) ?? points.get(info.node.id);
     if (!handle.active()) {
-      port.hidden = !!draft || !owner;
+      port.hidden = !!draft || !owner || !model.nodes.get(owner.id).canConnect;
       if (!port.hidden) {
-        const pos = handlePosition(owner, points, port.offsetWidth / 2);
+        const pos = handlePosition(owner, points, port.offsetWidth / 2, scene.edges);
         port.dataset.source = owner.id;
         port.style.left = origin.x + pos.x + 'px';
         port.style.top = origin.y + pos.y + 'px';
       }
     }
-    const visible = draft ? null : highlight?.visible ?? (info.node.state === 'locked' ? info.related : null);
+    const visible = draft ? null : highlight?.visible ?? info.visible;
     const routeToTarget = highlight?.route.has(info.node.id);
     for (const e of scene.edges) {
       if (draft?.edge === e.edge) continue;
@@ -404,9 +390,9 @@ export function createMap(get, onSelect, onViewChange, interactions) {
         (draft.point && { x: draft.point.x - origin.x, y: draft.point.y - origin.y, r: 0 });
       if (start && end) {
         const [from, to] = draft.reverse ? [end, start] : [start, end];
-        const kind = draft.kind || 'sequence';
+        const kind = draft.kind || interactions.defaultKind;
         link(ctx, edgePath(from, to, kind, points, scene.center), kind, true, false, false, true);
-        circle(ctx, end.x, end.y, end.r + 5, gold, 2);
+        circle(ctx, end.x, end.y, end.r + 5, model.accent ?? gold, 2);
       }
     }
     scene.highlight = highlight;
@@ -474,8 +460,10 @@ export function createMap(get, onSelect, onViewChange, interactions) {
       for (const id of model.order) {
         const n = model.nodes.get(id);
         const btn = document.createElement('button');
-        btn.setAttribute('aria-label', n.action.title);
-        btn.dataset.actionId = id;
+        btn.setAttribute('aria-label', n.title);
+        btn.dataset.nodeId = id;
+        btn.dataset[n.role + 'Id'] = id;
+        if (n.badge) btn.setAttribute('aria-description', n.badge);
         btn.append(document.createElement('span'));
         btn.addEventListener('click', (e) => {
           // At low zoom two enlarged touch targets can overlap.
@@ -508,7 +496,7 @@ export function createMap(get, onSelect, onViewChange, interactions) {
           render();
         });
         btn.addEventListener('keydown', (event) => {
-          if (event.key === '+' && !interactions.busy()) {
+          if (event.key === '+' && n.canConnect && !interactions.busy()) {
             event.preventDefault();
             interactions.open({ source: id });
             return;
@@ -616,11 +604,16 @@ export function createMap(get, onSelect, onViewChange, interactions) {
   }
   const handle = bindHandle(port, {
     locate,
-    preview: setDraft,
-    open: interactions.open,
+    preview: (next) => {
+      if (next?.target && !model.nodes.get(next.target)?.canConnect) next.target = null;
+      setDraft(next);
+    },
+    open: (next) => {
+      if (!next.target || model.nodes.get(next.target)?.canConnect) interactions.open(next);
+    },
     busy: () => pointers.size || interactions.busy(),
     hit: (e) =>
-      hit(e, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-action-id]')?.dataset.actionId),
+      hit(e, document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-node-id]')?.dataset.nodeId),
   });
   port.onpointerleave = () => {
     if (!handle.active()) preview(null);

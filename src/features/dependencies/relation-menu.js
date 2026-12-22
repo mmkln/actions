@@ -1,6 +1,6 @@
 import { el, icon } from './view.js';
 import { renderPicker } from './action-picker.js';
-import { kinds, relationError, unavailable } from './relations.js';
+import { kinds, relationError } from './relations.js';
 
 export function relationList(node, name, open, unlinkedCount) {
   const panel = el('section');
@@ -27,11 +27,11 @@ export function relationList(node, name, open, unlinkedCount) {
   return panel;
 }
 
-export function createRelationMenu({ get, map, current, change, select, busy }) {
+export function createRelationMenu({ get, map, current, change, select, busy, relations }) {
   const panel = get('overlay');
   const surface = get('surface');
   let session;
-  const name = (id) => current().nodes.get(id)?.action.title;
+  const name = (id) => current().nodes.get(id)?.title;
   function close(returnFocus = false) {
     if (!session) return false;
     const source = session.source;
@@ -120,9 +120,11 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
         panel.removeAttribute('aria-busy');
       }
     }
-    for (const [kind, label, glyph] of kinds) {
+    if (relations.explanation) panel.append(el('p', relations.explanation));
+    for (const [kind, label, glyph] of relations.kinds) {
+      if (edge && !relations.allowEdit) continue;
       const unchanged = edge?.type === kind && !reverse;
-      const reason = unavailable(current(), from, to, kind, edge);
+      const reason = relations.unavailable(current(), from, to, kind, edge);
       const btn = option(label, () => {
         if (unchanged) return close(true);
         if (reason) return;
@@ -137,6 +139,7 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
       if (reason) {
         btn.title = reason;
         btn.setAttribute('aria-disabled', 'true');
+        if (relations.kinds.length === 1) hint.textContent = reason;
       }
       btn.onfocus = btn.onpointerenter = () => {
         session.kind = kind;
@@ -148,12 +151,14 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
         position();
       };
     }
-    option('Змінити напрямок', () => {
+    if (!edge || relations.allowEdit) option('Змінити напрямок', () => {
       session.reverse = !reverse;
       menu();
     }).className = 'reverse';
-    if (edge) option('Від’єднати', () => commit({ operation: 'remove', edge })).className = 'detach';
-    else option('Обрати іншу дію', () => open({ source, initial, point: session.point }));
+    if (edge) {
+      if (!relations.allowEdit) option('Закрити', () => close(true));
+      option('Від’єднати', () => commit({ operation: 'remove', edge })).className = 'detach';
+    } else option(relations.chooseOther, () => open({ source, initial, point: session.point }));
     panel.append(hint, error);
     position();
     const preferred =
@@ -164,12 +169,13 @@ export function createRelationMenu({ get, map, current, change, select, busy }) 
   function open(draft = {}) {
     if (busy()) return;
     get('legend').open = false;
-    session = { ...draft, kind: draft.edge?.type || 'sequence' };
+    session = { ...draft, kind: draft.edge?.type || relations.defaultKind };
     panel.hidden = false;
     panel.replaceChildren();
     if (draft.target || draft.title) return menu();
     renderPicker(panel, {
       model: current(),
+      relations,
       ...draft,
       choose: (choice) => {
         if (!draft.source) {

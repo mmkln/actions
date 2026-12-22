@@ -14,7 +14,9 @@ export function deriveWorkspaceSurface({ authenticated, mode }) {
     showDecompositionTools: decomposition,
     showSequenceTools: sequence,
     showUpstream: upstream,
-    showDependencies: authenticated && mode === WORKSPACE_VIEW_MODES.DEPENDENCIES,
+    showDependencies: authenticated && (
+      mode === WORKSPACE_VIEW_MODES.DEPENDENCIES || mode === WORKSPACE_VIEW_MODES.REQUIREMENTS
+    ),
     showResourcePalette: board,
     showStepPicker: decomposition || sequence,
     showUpstreamComposer: upstream,

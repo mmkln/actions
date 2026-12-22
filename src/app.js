@@ -125,6 +125,7 @@ import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
   openDependenciesView,
+  openRequirementsView,
   openDecompositionView,
   openSequenceView,
   openUpstreamView,
@@ -141,6 +142,7 @@ import {
 } from './domain/upstream-state.js';
 import { mountUpstreamBoard } from './ui/upstream-board.js';
 import { createDependenciesWorkspace } from './features/dependencies/controller.js';
+import { createRequirementsWorkspace } from './features/requirements/controller.js';
 
 const CARD_DOUBLE_CLICK_WINDOW_MS = 400;
 const MINIMAP_COLLAPSED_STORAGE_KEY = 'actions:minimap-collapsed';
@@ -289,6 +291,10 @@ function shellView() {
           <span class="workspace-switch__icon" aria-hidden="true">${icon('link')}</span>
           <span>Dependencies</span>
         </button>
+        <button class="workspace-switch" type="button" data-requirements-launcher>
+          <span class="workspace-switch__icon" aria-hidden="true">${icon('requirement')}</span>
+          <span>Requirements</span>
+        </button>
       </nav>
 
       <nav class="structured-view-nav" aria-label="Action views" data-structured-view-nav hidden>
@@ -332,6 +338,7 @@ export function mountApp(root, {
   catalogApi,
   upstreamApi,
   actionGraphApi,
+  requirementGraphApi,
   authSession,
   themeController,
   createBoard = createBoardWorkspace,
@@ -361,6 +368,7 @@ export function mountApp(root, {
     workspaceLaunchers: root.querySelector('[data-workspace-launchers]'),
     dependencies: root.querySelector('[data-dependencies]'),
     dependenciesLauncher: root.querySelector('[data-dependencies-launcher]'),
+    requirementsLauncher: root.querySelector('[data-requirements-launcher]'),
     openDependencies: root.querySelector('[data-open-dependencies]'),
     decompositionHeader: root.querySelector('[data-decomposition-header]'),
     decompositionBack: root.querySelector('[data-decomposition-back]'),
@@ -540,30 +548,41 @@ export function mountApp(root, {
     render: renderUpstream,
     update() {},
   });
-  const dependenciesWorkspace = createDependenciesWorkspace({
-    host: elements.dependencies,
-    api: actionGraphApi,
-    onActionCreated() {
-      state.upstream = { ...state.upstream, loaded: false };
-    },
-    onExit: () => setWorkspaceView(createWorkspaceView()),
-    navigate(actionId, { replace }) {
+  function graphNavigation(openView) {
+    return (id, { replace }) => {
       // Changing focus is not a workspace transition. Keep the current map and camera.
-      const view = openDependenciesView(actionId);
+      const view = openView(id);
       state.workspaceView = view;
       window.history[replace ? 'replaceState' : 'pushState'](
-        replace ? {} : { dependenciesBack: true }, '', workspaceViewUrl(window.location, view),
+        replace ? {} : { [view.mode + 'Back']: true }, '', workspaceViewUrl(window.location, view),
       );
       return view;
-    },
-  });
+    };
+  }
+  const graphWorkspaces = {
+    [WORKSPACE_VIEW_MODES.DEPENDENCIES]: createDependenciesWorkspace({
+      host: elements.dependencies,
+      api: actionGraphApi,
+      onActionCreated() {
+        state.upstream = { ...state.upstream, loaded: false };
+      },
+      onExit: () => setWorkspaceView(createWorkspaceView()),
+      navigate: graphNavigation(openDependenciesView),
+    }),
+    [WORKSPACE_VIEW_MODES.REQUIREMENTS]: createRequirementsWorkspace({
+      host: elements.dependencies,
+      api: requirementGraphApi,
+      onExit: () => setWorkspaceView(createWorkspaceView()),
+      navigate: graphNavigation(openRequirementsView),
+    }),
+  };
   const workspaceController = createWorkspaceController({
     workspaces: {
       [WORKSPACE_VIEW_MODES.BOARD]: boardWorkspace,
       [WORKSPACE_VIEW_MODES.DECOMPOSITION]: decompositionWorkspace,
       [WORKSPACE_VIEW_MODES.SEQUENCE]: decompositionWorkspace,
       [WORKSPACE_VIEW_MODES.UPSTREAM]: upstreamWorkspace,
-      [WORKSPACE_VIEW_MODES.DEPENDENCIES]: dependenciesWorkspace,
+      ...graphWorkspaces,
     },
   });
 
@@ -902,6 +921,9 @@ export function mountApp(root, {
     root.classList.toggle('is-canvas-multiselection-active', count > 1);
     elements.canvasSelectionToolbar.hidden = count === 0;
     elements.canvasSelectionCount.textContent = `${count} selected`;
+    const selected = count === 1 && itemById([...state.canvasSelection.selectedIds][0]);
+    elements.requirementsLauncher.title = selected?.kind === CARD_TYPES.REQUIREMENT
+      ? 'Open selected requirement on the map' : 'Open requirements map';
     cardElements.forEach((element, itemId) => {
       element.classList.toggle(
         'is-canvas-selected',
@@ -1581,7 +1603,7 @@ export function mountApp(root, {
 
   function ensureWorkspaceData({ force = false } = {}) {
     const surface = currentWorkspaceSurface();
-    if (surface.showDependencies) return dependenciesWorkspace.ensureLoaded({ force });
+    if (surface.showDependencies) return graphWorkspaces[state.workspaceView.mode].ensureLoaded({ force });
     if (surface.showUpstream && !state.upstream.loading && (force || !state.upstream.loaded)) {
       return loadUpstream();
     }
@@ -2340,7 +2362,7 @@ export function mountApp(root, {
             knowledgeKind: resource.knowledge_kind,
             link: resource.link,
             loading,
-            canOpen: canOpenAction,
+            canOpen: canOpenAction || item.kind === CARD_TYPES.REQUIREMENT,
             controls: true,
           });
         if (appearance) {
@@ -2365,10 +2387,11 @@ export function mountApp(root, {
       const removeButton = position.querySelector('.canvas-card-remove');
       const openButton = position.querySelector('[data-card-open]');
       const completionButton = position.querySelector('[data-sequence-completion]');
-      if (openButton && canOpenAction) {
+      if (openButton && (canOpenAction || item.kind === CARD_TYPES.REQUIREMENT)) {
         openButton.addEventListener('click', (event) => {
           event.stopPropagation();
-          openDecomposition(item.id);
+          if (item.kind === CARD_TYPES.REQUIREMENT) setWorkspaceView(openRequirementsView(item.resource_id));
+          else openDecomposition(item.id);
         });
       }
       completionButton?.addEventListener('pointerdown', (event) => {
@@ -2479,6 +2502,11 @@ export function mountApp(root, {
   elements.dependenciesLauncher.addEventListener('click', () => {
     setWorkspaceView(openDependenciesView());
   });
+  elements.requirementsLauncher.addEventListener('click', () => {
+    const ids = state.canvasSelection.selectedIds;
+    const item = ids.size === 1 && itemById([...ids][0]);
+    setWorkspaceView(openRequirementsView(item?.kind === CARD_TYPES.REQUIREMENT ? item.resource_id : null));
+  });
   elements.openDependencies.addEventListener('click', () => {
     const item = itemById(state.workspaceView.rootItemId);
     if (item?.kind === CARD_TYPES.ACTION) setWorkspaceView(openDependenciesView(item.resource_id));
@@ -2564,7 +2592,7 @@ export function mountApp(root, {
 
   async function handleSignOut() {
     interactionController?.reset();
-    dependenciesWorkspace.deactivate();
+    for (const workspace of Object.values(graphWorkspaces)) workspace.deactivate();
     await authSession.signOut();
     boardWorkspace.reset();
     decompositionWorkspace.reset();

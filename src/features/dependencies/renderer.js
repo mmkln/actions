@@ -1,6 +1,9 @@
 const tau = 2 * Math.PI;
 export const gold = '#ffd786';
+export const ice = '#bce4fa';
 export const icons = {
+  requirement: 'M10 1.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M10 5.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9 M10 9.5v1',
+  achievement: 'M10 1.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M6 10l3 3 5-6',
   ready: 'M10 2 L18 10 10 18 2 10Z M10 7L13 10 10 13 7 10Z',
   locked: 'M4.5 9H15.5V18H4.5Z M6.5 9V6A3.5 3.5 0 0 1 13.5 6V9 M10 13V14',
   closed: 'M4 10H16',
@@ -107,20 +110,23 @@ export function dial(ctx, center, points, layout, unit) {
 
 export function socket(ctx, p, focus, onRoute, dim) {
   paths ??= Object.fromEntries(Object.entries(icons).map(([key, path]) => [key, new Path2D(path)]));
-  const { x, y, r, hub, state, selected } = p;
+  const { x, y, r, hub, state, selected, accent = gold } = p;
   const ink = dim
     ? '#94a9c5'
     : onRoute && state !== 'done'
-      ? gold
-      : { ready: gold, done: '#aeffcd', locked: '#becce0', closed: '#a2aec3', group: '#d0dced' }[state];
-  const fill = { ready: '#523911', done: '#174334', locked: '#202c40', closed: '#1c2330', group: '#0b1321' }[
+      ? accent
+      : { ready: gold, done: '#aeffcd', locked: '#becce0', closed: '#a2aec3', group: '#d0dced',
+          requirement: ice, achievement: '#c4d2e7' }[state];
+  const fill = { ready: '#523911', done: '#174334', locked: '#202c40', closed: '#1c2330', group: '#0b1321', requirement: '#174968' }[
     state
   ];
-  const trim = selected || onRoute ? gold : state === 'locked' ? '#8c9fb8' : ink;
-  if (!dim && (selected || focus || state === 'ready'))
+  const trim = selected || onRoute ? accent : state === 'locked' ? '#8c9fb8' : ink;
+  if (!dim && accent === ice && (selected || focus || onRoute))
+    light(ctx, x, y, r * 2.45, focus || selected ? '#65caff75' : '#62c1ff40');
+  else if (!dim && (selected || focus || state === 'ready'))
     light(ctx, x, y, r * 2.35, focus ? '#ffbd4f66' : '#ffbc4c32');
-  if (focus && !selected) circle(ctx, x, y, r + 3, onRoute ? gold : '#d4e4ff', 1.3);
-  if (selected) circle(ctx, x, y, r + 3.5, gold, 1.6);
+  if (focus && !selected) circle(ctx, x, y, r + 3, onRoute ? accent : '#d4e4ff', 1.3);
+  if (selected) circle(ctx, x, y, r + 3.5, accent, 1.6);
   const shade = ctx.createLinearGradient(x, y - r, x, y + r);
   shade.addColorStop(0, dim || onRoute || hub ? '#1c2a42' : fill);
   shade.addColorStop(1, hub ? '#070e1c' : '#0a1221');
@@ -148,12 +154,13 @@ export function edgePath(a, b, type, points, center) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     len = Math.hypot(dx, dy) || 1;
+  const structural = type === 'decomposition' || type === 'membership';
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const control = (bend) => ({ x: mid.x - (dy / len) * bend, y: mid.y + (dx / len) * bend });
   function path(c) {
     const t0 = Math.atan2(c.y - a.y, c.x - a.x),
       t1 = Math.atan2(b.y - c.y, b.x - c.x);
-    const end = b.r + (type === 'decomposition' ? 0 : b.selected ? 6 : 2);
+    const end = b.r + (structural ? 0 : b.selected ? 6 : 2);
     const start = a.r + (a.selected ? 4 : 0);
     return {
       x: a.x + Math.cos(t0) * start,
@@ -164,7 +171,7 @@ export function edgePath(a, b, type, points, center) {
       t1,
     };
   }
-  if (type === 'decomposition') return path(mid);
+  if (structural) return path(mid);
   const tight = len - a.r - b.r < 21;
   if (!tight && type === 'sequence' && len < Math.hypot(a.x - center.x, a.y - center.y) * 1.5) {
     const side = Math.sign(dx * (mid.y - center.y) - dy * (mid.x - center.x));
@@ -194,9 +201,11 @@ export function edgePath(a, b, type, points, center) {
 export function link(ctx, line, type, active, resolved, dim, preview) {
   const { x, y, c, ex, ey, t1 } = line;
   const block = type === 'blocking',
-    seq = type === 'sequence';
+    seq = type === 'sequence' || type === 'prerequisite';
   const color = dim
     ? '#8297b2'
+    : type === 'prerequisite' ? (active || preview ? ice : '#7fc8f5')
+    : type === 'membership' ? '#849ab6'
     : block
       ? resolved
         ? '#9ab2a5'
@@ -220,7 +229,7 @@ export function link(ctx, line, type, active, resolved, dim, preview) {
   ctx.lineWidth = preview ? 2.5 : active ? 1.9 : 1.25;
   if (block) ctx.setLineDash([4, 3]);
   if (!dim && preview && seq) {
-    ctx.shadowColor = '#ffc45277';
+    ctx.shadowColor = type === 'prerequisite' ? '#7ad6ff88' : '#ffc45277';
     ctx.shadowBlur = 5;
   }
   ctx.stroke();
@@ -344,8 +353,8 @@ export function labels(ctx, points, edges, buttons, style, branch, selected, cen
       }
       for (const [width, rows] of formats) {
         const cap = caption(ctx, p, font, width, rows);
-        const dx = cap.width / 2,
-          dy = (cap.rows * lineHeight) / 2;
+        const dx = Math.max(cap.width, p.badge ? measureBadge(ctx, p.badge) : 0) / 2,
+          dy = (cap.rows * lineHeight + (p.badge ? 19 : 0)) / 2;
         const positions = [
           [0, pad + dy, 0],
           [0, -pad - dy, 1],
@@ -409,7 +418,14 @@ export function labels(ctx, points, edges, buttons, style, branch, selected, cen
     p.shortLabel = !best || best.text.includes('…');
     if (!best) continue;
     if (best.dx) p.caption = best;
-    if (title.textContent !== best.text) title.textContent = best.text;
+    if (title.firstChild?.nodeValue !== best.text) {
+      title.textContent = best.text;
+      if (p.badge) {
+        const badge = document.createElement('small');
+        badge.textContent = p.badge;
+        title.append(badge);
+      }
+    }
     title.style.cssText =
       'left:' +
       (touch / 2 + best.cx - p.x) +
@@ -418,6 +434,11 @@ export function labels(ctx, points, edges, buttons, style, branch, selected, cen
       'px;font:' +
       font +
       ';color:' +
-      (p.selected ? gold : p.state === 'locked' ? '#dce4ef' : '#f4f7ff');
+      (p.selected ? p.accent ?? gold : p.state === 'locked' ? '#dce4ef' : '#f4f7ff');
   }
+}
+
+function measureBadge(ctx, text) {
+  ctx.font = "600 11px 'Segoe UI', sans-serif";
+  return ctx.measureText(text).width + 14;
 }

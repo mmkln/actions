@@ -4,7 +4,7 @@ const turn = Math.PI * 2;
 // while a decomposition moves out by one orbit. No force simulation
 // or changes in geometry when moving between selected actions.
 export function layout(model) {
-  const { roots, nodes, order, blocks } = model;
+  const { roots, nodes, order, blocks = [] } = model;
   const points = new Map(),
     weights = new Map();
   for (let i = order.length - 1; i >= 0; i--) {
@@ -18,7 +18,7 @@ export function layout(model) {
   const reverse = new Set();
   // Keep cross-branch blockers close, preserving the order of real
   // top-level sequences. Reverse only the direction around the dial.
-  if (!roots.some((k) => nodes.get(k).incoming.some((e) => e.type === 'sequence'))) {
+  if (blocks.length && !roots.some((k) => nodes.get(k).incoming.some((e) => e.type === 'sequence'))) {
     for (const e of blocks) {
       const a = nodes.get(e.to).root,
         b = nodes.get(e.from).root;

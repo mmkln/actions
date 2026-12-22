@@ -11,6 +11,48 @@
   color-scheme: dark;
   --line: #2a3447;
   --gold: #ffd481;
+  &[data-graph='requirements'] {
+    --gold: #bce4fa;
+    #dep-nodes:focus-visible {
+      outline: none;
+    }
+    #dep-nodes:focus-visible [aria-pressed='true'] {
+      outline: 1px dashed var(--gold);
+      outline-offset: 6px;
+    }
+    .requirement {
+      color: var(--gold);
+    }
+    .achievement {
+      color: #c4d2e7;
+    }
+    #dep-nodes small {
+      display: block;
+      width: max-content;
+      margin: 3px auto 0;
+      padding: 0 7px;
+      font: 600 11px/16px 'Segoe UI', sans-serif;
+      color: #ffda93;
+      border-radius: 8px;
+      background: #38291c;
+    }
+    .requirement-edge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .requirement-edge .row {
+      min-width: 0;
+    }
+    .requirement-edge button:last-child {
+      padding: 8px;
+      font-size: 20px;
+      color: var(--gold);
+    }
+    #dep-details {
+      overflow-wrap: anywhere;
+    }
+  }
   --mint: #88e8bd;
   --coral: #ff907f;
   --soft: #a4b3c9;

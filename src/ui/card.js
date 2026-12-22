@@ -120,10 +120,11 @@ function regularArticleView({ type, title, config, loading }) {
   `;
 }
 
-function cardControlsView(showOpen) {
+function cardControlsView(showOpen, type) {
+  const openLabel = type === 'requirement' ? 'Open requirements map' : 'Open action';
   return `
     <div class="card-controls">
-      ${showOpen ? `<button class="membrane-open" type="button" aria-label="Open action" data-card-open>
+      ${showOpen ? `<button class="membrane-open" type="button" aria-label="${openLabel}" title="${openLabel}" data-card-open>
         ${icon('chevronRight')}
       </button>` : ''}
       ${connectionHandlesView()}
@@ -168,6 +169,6 @@ export function cardView({
     ? membraneNodeView({ type, title, knowledgeKind, link, appearance, loading })
     : articleView({ type, title, knowledgeKind, link, config, loading, canOpen });
 
-  return `${article}${controls ? cardControlsView(appearance && canOpen) : ''}`;
+  return `${article}${controls ? cardControlsView(appearance && canOpen, type) : ''}`;
 }
 

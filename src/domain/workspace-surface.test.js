@@ -64,10 +64,12 @@ test('exposes sequence tools and the shared step picker in sequence', () => {
   );
 });
 
-test('dependencies does not expose the canvas, search palette or upstream', () => {
-  for (const authenticated of [true, false]) {
-    const surface = deriveWorkspaceSurface({ authenticated, mode: WORKSPACE_VIEW_MODES.DEPENDENCIES });
-    assert.deepEqual(Object.keys(surface).filter(key => surface[key]), authenticated ? ['showDependencies'] : []);
+test('dependency maps do not expose the canvas, search palette or upstream', () => {
+  for (const mode of [WORKSPACE_VIEW_MODES.DEPENDENCIES, WORKSPACE_VIEW_MODES.REQUIREMENTS]) {
+    for (const authenticated of [true, false]) {
+      const surface = deriveWorkspaceSurface({ authenticated, mode });
+      assert.deepEqual(Object.keys(surface).filter(key => surface[key]), authenticated ? ['showDependencies'] : []);
+    }
   }
 });
 

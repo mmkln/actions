@@ -5,6 +5,7 @@ import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
 import '/src/features/context-navigator/styles.css';
+import '/src/features/dependencies/styles.css';
 import '/src/canvas/membrane/theme.css';
 import '/src/canvas/membrane/nodes.css';
 import { createGlassRenderer } from '/src/canvas/membrane/glass-renderer.js';
@@ -92,6 +93,12 @@ const writes = { creates: [], placements: [], layouts: layoutWrites };
 window.creationWrites = writes;
 window.linkWrites = [];
 mountApp(document.querySelector('#app'), {
+  requirementGraphApi: {
+    getGraph: async () => ({
+      achievements: [], dependencies: [], gaps: [],
+      requirements: [{ id: '2', title: nodes[2][3], achievement: null }],
+    }),
+  },
   api: {
     addItem: async item => {
       writes.placements.push(item);

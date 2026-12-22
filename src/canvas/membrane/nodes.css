@@ -186,6 +186,16 @@
   transition: opacity .12s;
 }
 .membrane-open .icon { width: 24px; height: 24px; }
+.canvas-card-position[data-lens="ticket"] .membrane-open {
+  left: 0;
+  right: auto;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%) scale(var(--link-inverse-scale, 1));
+  background: var(--requirement-color);
+}
+.canvas-card-position[data-lens="ticket"] .membrane-open .icon { width: 16px; height: 16px; }
 .canvas-card-position:is(:hover, :focus-within, .is-canvas-selected):not(.is-dragging) .membrane-open {
   opacity: 1;
   pointer-events: auto;

@@ -13,7 +13,10 @@ export function projectDependencies(graph) {
     const node = graph.nodes.get(id);
     const children = ordered(node.children);
     const state = states.get(id);
-    nodes.set(id, { ...node, children, state, closed: state === 'done' || state === 'closed' });
+    nodes.set(id, {
+      ...node, title: node.action.title, role: 'action', canConnect: true,
+      children, state, closed: state === 'done' || state === 'closed',
+    });
     order.push(...children);
   }
   function ancestors(id) {
@@ -136,7 +139,22 @@ export function projectDependencies(graph) {
         if (!groups.has(owner)) groups.set(owner, []);
         groups.get(owner).push(key);
       }
-    return { ...info, unlocks, required, groups, shared, outside, chain };
+    const suggested = new Set([...steps, ...unlocks]);
+    return {
+      ...info, unlocks, required, groups, shared, outside, chain,
+      visible: node.state === 'locked' ? info.related : null,
+      priority: (key) => required.has(key) ? 3 : chain.has(key) ? 2 : suggested.has(key) ? 1 : 0,
+      activeEdge: (edge) =>
+        edge.from === id || edge.to === id || info.causes.has(edge) ||
+        (edge.type === 'decomposition' && info.path.includes(edge.to)),
+      preview(key) {
+        const hovered = key === id ? info : trace(key);
+        const path = route(key);
+        const visible = new Set([...chain, ...info.path, ...path, ...hovered.related, ...branchIds(key)]);
+        for (const edge of hovered.node.outgoing) visible.add(edge.to);
+        return { visible, route: path };
+      },
+    };
   }
   const first =
     blocks.find((e) => !done(e.from) && !done(e.to)) ||

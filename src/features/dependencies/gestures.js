@@ -1,5 +1,5 @@
 // Place the handle after labels are laid out. Hovering must never reflow the map.
-export function handlePosition(owner, points, radius) {
+export function handlePosition(owner, points, radius, edges = []) {
   const offset = owner.hit / 2 + radius - 5;
   let best, least = Infinity;
   for (const step of [0, -1, 1, 4, -3, 3, 2, -2]) {
@@ -7,6 +7,12 @@ export function handlePosition(owner, points, radius) {
     const x = owner.x + Math.cos(angle) * offset;
     const y = owner.y + Math.sin(angle) * offset;
     let cost = 0;
+    // Keep the prerequisite arrowhead visible, even under the selected node's handle.
+    for (const { a, b, type, line } of edges) {
+      if (type !== 'prerequisite') continue;
+      if (b === owner.id && Math.hypot(line.ex - x, line.ey - y) < radius + 8) cost += 5;
+      if (a === owner.id && Math.hypot(line.x - x, line.y - y) < radius + 3) cost += 2;
+    }
     for (const p of points.values()) {
       if (p !== owner && Math.hypot(p.x - x, p.y - y) < p.hit / 2 + radius) cost += 10;
       const c = p.caption;
@@ -80,6 +86,7 @@ export function edgeAt(edges, { x, y }) {
   let best,
     distance = 9;
   for (const { edge, line } of edges) {
+    if (edge.editable === false) continue;
     const { c, ex, ey } = line;
     let x0 = line.x,
       y0 = line.y;

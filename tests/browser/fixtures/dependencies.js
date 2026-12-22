@@ -4,6 +4,7 @@ import '/src/features/resource-palette/resource-palette.css';
 import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
 import { mountApp } from '/src/app.js';
 import { createActionGraphApi } from '/src/data/action-graph-api.js';
+import { createRequirementGraphApi } from '/src/data/requirement-graph-api.js';
 
 document.documentElement.dataset.theme = 'dark';
 const titles = {
@@ -40,6 +41,21 @@ const edges = [
 ];
 const mock = (window.graphFixture = {
   calls: [],
+  requirements: {
+    achievements: [{ id: 'site', title: 'Запустити сайт' }, { id: 'crm', title: 'Обробка заявок' }],
+    requirements: [
+      { id: 'form', title: 'Форма приймає заявки', achievement: 'site' },
+      { id: 'secure', title: 'З’єднання захищене', achievement: 'site' },
+      { id: 'save', title: 'Заявка є в CRM', achievement: 'crm' },
+      { id: 'notify', title: 'Менеджер отримує сповіщення', achievement: 'crm' },
+      { id: 'export', title: 'Експорт даних', achievement: null },
+    ],
+    dependencies: [
+      { id: 'first', source_id: 'form', target_id: 'save' },
+      { id: 'second', source_id: 'save', target_id: 'notify' },
+    ],
+    gaps: [{ id: 'g', title: 'Не налаштовано інтеграцію', requirement: 'save' }],
+  },
   graph: {
     actions: Object.entries(titles).map(([id, title]) => ({
       id,
@@ -59,12 +75,22 @@ const mock = (window.graphFixture = {
 async function request(path, { method = 'GET', body } = {}) {
   const data = body && JSON.parse(body);
   mock.calls.push([path, method, data]);
+  const requirements = path.startsWith('/sources/majom/requirements/');
   if (method === 'GET') {
     if (mock.failRead) throw Error('Offline');
-    return structuredClone(mock.graph);
+    return structuredClone(requirements ? mock.requirements : mock.graph);
   }
   if (mock.rejectWrite)
     throw Object.assign(Error('Invalid'), { status: 400, payload: { code: mock.rejectWrite } });
+  if (requirements && method === 'POST') {
+    const edge = { id: crypto.randomUUID(), ...data };
+    mock.requirements.dependencies.push(edge);
+    return edge;
+  }
+  if (requirements && method === 'DELETE') {
+    mock.requirements.dependencies = mock.requirements.dependencies.filter((e) => e.id !== path.split('/').at(-2));
+    return null;
+  }
   if (method === 'PATCH') {
     const relation = mock.graph.relations.find((edge) => edge.id === path.split('/').at(-2));
     return Object.assign(relation, data);
@@ -92,13 +118,17 @@ async function request(path, { method = 'GET', body } = {}) {
 }
 mountApp(document.querySelector('#app'), {
   actionGraphApi: createActionGraphApi({ request }),
+  requirementGraphApi: createRequirementGraphApi({ request }),
   api: {
     getCanvas: async () => {
       mock.calls.push(['canvas']);
       return {
         id: 'board',
         revision: 1,
-        items: [{ id: 'card', kind: 'action', resource_id: 'site', x: 200, y: 200 }],
+        items: [
+          { id: 'card', kind: 'action', resource_id: 'site', x: 200, y: 200 },
+          { id: 'ticket', kind: 'requirement', resource_id: 'save', x: 600, y: 200 },
+        ],
         connections: [],
       };
     },
@@ -106,7 +136,9 @@ mountApp(document.querySelector('#app'), {
   catalogApi: {
     resolve: async (references) => {
       mock.calls.push(['resolve']);
-      return { results: references.map((ref) => ({ ...ref, title: titles[ref.resource_id], version: 1 })) };
+      return { results: references.map((ref) => ({
+        ...ref, title: titles[ref.resource_id] ?? 'Заявка є в CRM', version: 1,
+      })) };
     },
   },
   authSession: {

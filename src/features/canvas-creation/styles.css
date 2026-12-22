@@ -30,10 +30,10 @@
 
 .canvas-creation :is([data-kind="action"], [data-kind="task"]) { --accent: var(--coral); }
 .canvas-creation :is([data-kind="gap"], [data-kind="thought"], [data-kind="question"]) { --accent: var(--amber); }
-.canvas-creation :is([data-kind="hypothesis"], [data-kind="requirement"], [data-kind="context"]) { --accent: var(--blue); }
+.canvas-creation :is([data-kind="hypothesis"], [data-kind="context"]) { --accent: var(--blue); }
+.canvas-creation [data-kind="requirement"] { --accent: var(--requirement-color); }
 .canvas-creation [data-kind="motive"] { --accent: var(--teal); }
 .canvas-creation [data-kind="achievement"] { --accent: var(--green); }
-.is-membrane .canvas-creation [data-kind="requirement"] { --accent: var(--membrane-rose); }
 .is-membrane .canvas-creation [data-accent] { --accent: var(--node-accent); }
 
 .canvas-creation button {

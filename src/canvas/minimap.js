@@ -47,7 +47,7 @@ function readPalette(canvas) {
       cyan: cssVariable(styles, '--membrane-cyan', '#74e6f5'),
       lavender: cssVariable(styles, '--membrane-lavender', '#dbb5ff'),
       mint: cssVariable(styles, '--membrane-mint', '#63efda'),
-      rose: cssVariable(styles, '--membrane-rose', '#ff829f'),
+      ice: cssVariable(styles, '--requirement-color', '#bce4fa'),
       motive: '#23c9b0',
       action: cssVariable(styles, '--action-card-paper-light', '#3b82f6'),
       thought: cssVariable(styles, '--thought-card-paper', '#fff7d6'),

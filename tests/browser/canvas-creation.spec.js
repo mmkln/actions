@@ -148,20 +148,24 @@ for (const [kind, label, layout] of [
   });
 }
 
-test('requirement preview, editor and saved ticket share their shape and placement', async ({ page }) => {
+test('requirement preview, editor and saved ticket share their accent, shape and placement', async ({ page }) => {
   await open(page);
   await page.mouse.click(405, 380, { button: 'right' });
   const choice = menu(page).getByRole('menuitem', { name: 'Requirement' });
   await choice.hover();
+  const accent = await choice.locator('svg').evaluate(el => getComputedStyle(el).color);
+  await expect(page.locator('.creation-ghost .ticket-stub')).toHaveCSS('color', accent);
   await expect(page.locator('.creation-ghost[data-lens="ticket"] .creation-outline path')).toHaveCount(1);
   await choice.click();
   await draft(page).fill('Результат видно в перші 3 секунди');
   const editor = page.locator('.creation-editor__card');
   await expect(editor.locator('.ticket-stub svg')).toBeVisible();
+  await expect(editor.locator('.ticket-stub')).toHaveCSS('color', accent);
   const before = await editor.boundingBox();
   await draft(page).press('Enter');
   await expect(created(page)).toHaveAttribute('data-lens', 'ticket');
   await expect(created(page).locator('.ticket-stub svg')).toHaveCount(1);
+  await expect(created(page).locator('.ticket-stub')).toHaveCSS('color', accent);
   const after = await created(page).boundingBox();
   for (const key of ['width', 'height', 'x', 'y']) {
     expect(Math.abs(after[key] - before[key])).toBeLessThan(1);

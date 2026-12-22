@@ -5,7 +5,7 @@ const resources = {
   action: { shape: 'arrow', layout: 'action', material: 'coral' },
   motive: { shape: 'ellipse', layout: 'motive', material: 'teal', label: 'Мотив' },
   requirement: {
-    shape: 'ticket', layout: 'ticket', material: 'rose', accent: 'rose',
+    shape: 'ticket', layout: 'ticket', material: 'ice', accent: 'ice',
     icon: 'requirement', label: 'Вимога',
   },
 };

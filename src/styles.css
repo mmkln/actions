@@ -146,8 +146,8 @@
     inset 0 1px rgba(255, 255, 255, 0.32);
   --achievement-surface: #e7f1e2;
   --achievement-color: #3d7044;
-  --requirement-surface: #e8edf7;
-  --requirement-color: #456a9e;
+  --requirement-color: #246486;
+  --requirement-surface: color-mix(in srgb, var(--requirement-color) 12%, transparent);
   --requirement-card-paper: #f1eee8;
   --requirement-card-paper-light: #fbf9f5;
   --requirement-card-highlight: rgba(255, 255, 255, 0.56);
@@ -360,8 +360,7 @@
     inset 0 1px rgba(255, 255, 255, 0.09);
   --achievement-surface: rgba(105, 157, 100, 0.17);
   --achievement-color: #9ac98e;
-  --requirement-surface: rgba(90, 126, 174, 0.18);
-  --requirement-color: #9bbce4;
+  --requirement-color: #bce4fa;
   --requirement-card-paper: #e7e3dd;
   --requirement-card-paper-light: #f3f0ea;
   --requirement-card-highlight: rgba(255, 255, 255, 0.42);

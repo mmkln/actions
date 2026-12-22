@@ -16,7 +16,7 @@ for (const mode of ['glass', 'fallback']) {
     });
     await page.goto('/tests/browser/fixtures/membrane.html?ticket&scale=1&' + mode);
     const card = page.locator('[data-lens="ticket"] .membrane-node');
-    await expect(card).toHaveAttribute('data-material', 'rose');
+    await expect(card).toHaveAttribute('data-material', 'ice');
     await expect(card.locator('.membrane-label')).toHaveText('Вимога');
     await expect(card.locator('.ticket-stub svg')).toBeVisible();
     await expect(card.locator('.membrane-title')).toHaveText('Результат видно в перші 3 секунди');
@@ -29,6 +29,9 @@ for (const mode of ['glass', 'fallback']) {
         await page.mouse.move(10, 10);
       }
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const accent = theme === 'dark' ? 'rgb(188, 228, 250)' : 'rgb(36, 100, 134)';
+      await expect(card.locator('.membrane-label')).toHaveCSS('color', accent);
+      await expect(card.locator('.ticket-stub svg')).toHaveCSS('color', accent);
       expect(await card.boundingBox()).toEqual(before);
       const hits = await card.evaluate(el => {
         const box = el.getBoundingClientRect();

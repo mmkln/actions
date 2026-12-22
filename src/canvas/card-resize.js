@@ -7,6 +7,7 @@ const minimums = {
   hexagon: [266, 136],
   ellipse: [220, 136],
   capsule: [260, 136],
+  ticket: [200, 108], // Preserve sizes saved by the original rectangular requirement.
   text: [150, 112],
   source: [228, 144],
   rectangle: [200, 108],

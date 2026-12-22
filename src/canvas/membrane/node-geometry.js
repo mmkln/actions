@@ -1,4 +1,5 @@
 import { gridAutoSize } from '../grid.js';
+import { ticketAnchorDistance, ticketAutoSize, ticketContentBounds, ticketGeometry } from './ticket-geometry.js';
 
 // The same contour drives the DOM clip, 2D fallback, link anchors and WebGL.
 // Polygon vertices are the centres of the corner arcs, relative to the centre.
@@ -19,6 +20,7 @@ function roundedPolygon(vertices, radius, rx, ry) {
 }
 
 function measureAutoSize({ shape }, width, height) {
+  if (shape === 'ticket') return ticketAutoSize(width, height);
   if (shape === 'text') return { width, height: height + 12 };
   if (shape === 'ellipse') {
     return {
@@ -41,6 +43,9 @@ export function measureNode(appearance, width, height, centered = false) {
 export function buildNodeGeometry(appearance, { width, height }) {
   const { shape } = appearance;
   const rx = width / 2, ry = height / 2;
+  if (shape === 'ticket') {
+    return { width, height, appearance, rx, ry, vertices: new Float32Array(0), ...ticketGeometry(width, height) };
+  }
   let radius = 0, pathData = null;
   const vertices = [];
   if (shape === 'ellipse') {
@@ -69,6 +74,8 @@ export function buildNodeGeometry(appearance, { width, height }) {
 // A manual lens must fit its text inside the contour, not the bounding box.
 export function contentBounds({ appearance, width, height, radius }) {
   switch (appearance.shape) {
+    case 'ticket':
+      return ticketContentBounds(width, height);
     case 'ellipse':
       return { width: width * .74, height: height * .66 };
     case 'capsule':
@@ -103,7 +110,9 @@ export function getNodeAnchor(node, dx, dy, gap = node.appearance?.material ? 7 
   if (!length) return { x: cx, y: cy };
   const u = dx / length, v = dy / length;
   let distance;
-  if (appearance?.shape === 'ellipse') {
+  if (node.ticket) {
+    distance = ticketAnchorDistance(node, u, v);
+  } else if (appearance?.shape === 'ellipse') {
     distance = 1 / Math.hypot(u / node.rx, v / node.ry);
   } else if (node.vertices?.length) {
     let lo = 0, hi = Math.hypot(node.rx, node.ry);

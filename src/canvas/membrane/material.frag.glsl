@@ -1,6 +1,7 @@
 #version 300 es
 precision highp float;
 uniform vec2 center,axes,light;
+uniform vec2 ticketCut;
 uniform vec2 vertices[6];
 uniform int count;
 uniform vec3 tint,alt,dye;
@@ -8,6 +9,16 @@ uniform bool daylight;
 uniform float zoom,radius,level;
 out vec4 fragColor;
 float sd(vec2 p){
+  if(ticketCut.y>0.){
+    // Rounded rectangle minus the two circular bites at the perforation.
+    vec2 q=abs(p)-axes+radius;
+    float body=length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
+    vec2 notch=vec2(abs(p.x-ticketCut.x),abs(p.y)-axes.y);
+    // Outside the ticket only the lips, not the missing half of the circle,
+    // cast light into the opening.
+    if(notch.y>0. && notch.x<ticketCut.y) return length(notch-vec2(ticketCut.y,0.));
+    return max(body,ticketCut.y-length(notch));
+  }
   if(count==0){
     vec2 v=p/axes;
     return (length(v)-1.)*clamp(length(v)/max(length(v/axes),.00001),min(axes.x,axes.y),max(axes.x,axes.y));
@@ -30,6 +41,7 @@ void main(){
   if(d < -22.)discard;
   vec2 n=normalize(vec2(sd(p+vec2(1,0))-sd(p-vec2(1,0)),
                         sd(p+vec2(0,1))-sd(p-vec2(0,1)))+vec2(1.e-6));
+  if(ticketCut.y>0.) n*=1.-smoothstep(3.,23.,d);
   vec2 uv=p/axes;
   vec2 source=normalize(vec2(-.61,-.83)+light*.27);
   float facing=dot(n,source);

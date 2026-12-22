@@ -92,6 +92,43 @@
 [data-layout="source"] .membrane-label { gap: .6em; }
 [data-shape="hexagon"] .membrane-label { padding-inline-start: .45em; }
 
+.is-membrane .canvas-card-position[data-lens="ticket"] .canvas-card.membrane-node,
+.creation-editor__card[data-layout="ticket"],
+.creation-ghost[data-layout="ticket"] {
+  padding-inline: var(--ticket-start) var(--ticket-end);
+}
+.is-membrane .canvas-card-position[data-lens="ticket"] .canvas-card.membrane-node {
+  justify-content: start;
+}
+[data-layout="ticket"] .membrane-content {
+  max-width: 264px;
+  padding: 0;
+  text-align: left;
+  align-items: flex-start;
+  gap: .28em;
+}
+.ticket-stub {
+  position: absolute;
+  inset: var(--ticket-notch) auto var(--ticket-notch) 0;
+  width: var(--ticket-stub);
+  display: grid;
+  place-items: center;
+  color: var(--node-accent);
+  pointer-events: none;
+}
+.ticket-stub .icon {
+  width: 75%;
+  height: auto;
+  stroke-width: 1.65;
+}
+.ticket-stub::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  border-right: 1.5px dashed currentColor;
+  opacity: .65;
+}
+
 .is-membrane .canvas-card-position[data-lens] .canvas-card[data-layout="source"] {
   overflow: visible;
   border-radius: 0;

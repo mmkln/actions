@@ -179,7 +179,7 @@ test('ordinary palette placement uses a free grid point without pushing other ca
   await expect.poll(async () => center(await created.boundingBox(), .47)).toEqual({ x, y });
 });
 
-for (const kind of ['hypothesis', 'task']) {
+for (const kind of ['hypothesis', 'task', 'requirement']) {
   test(kind + ' symmetric resize, modifier, keyboard and reset', async ({ page }) => {
     await open(page, .6, kind);
     const grip = card(page).locator('[data-resize-handle]');
@@ -217,7 +217,7 @@ for (const kind of ['hypothesis', 'task']) {
 
 for (const [kind, scale] of [
   ['action', .2], ['question', .21], ['motive', .25], ['hypothesis', .3],
-  ['decision', .47], ['excerpt', .75], ['task', 1],
+  ['decision', .47], ['excerpt', .75], ['task', 1], ['requirement', .2],
 ]) {
   test('minimum ' + kind + ' remains draggable and resizable at ' + scale, async ({ page }) => {
     await open(page, scale, kind);

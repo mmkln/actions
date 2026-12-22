@@ -17,7 +17,7 @@ test('resize is independent on both axes with contour-specific limits', () => {
 });
 
 test('fixed shapes preserve bounds and valid wire anchors at extreme aspect ratios', () => {
-  for (const shape of ['arrow', 'ellipse', 'capsule', 'hexagon', 'text']) {
+  for (const shape of ['arrow', 'ellipse', 'capsule', 'hexagon', 'text', 'ticket']) {
     for (const size of [{ width: 301, height: 1173 }, { width: 900, height: 160 }]) {
       const node = buildNodeGeometry({ shape }, size);
       const rect = contentBounds(node);

@@ -22,10 +22,16 @@ localStorage.setItem('actions:canvas-camera:v1:navigation-test', JSON.stringify(
 sessionStorage.setItem('actions:theme:v1', 'dark');
 
 const linking = params.has('links');
+const ticket = params.has('ticket');
 const resizing = params.get('resize');
 const nodes = resizing ? [
   [resizing, 100, 110, 'Якщо показати результат одразу, глядачі швидше зрозуміють, чим корисне відео, і частіше додивлятимуться його до кінця.'],
   ['question', 1100, 170, 'З чого почати відео?'],
+] : ticket ? [
+  ['hypothesis', 10, 70, 'Результат на старті втримає увагу'],
+  ['decision', 10, 340, 'Починати з результату'],
+  ['requirement', 472, 212, 'Результат видно в перші 3 секунди'],
+  ['action', 944, 209, 'Записати нове відео'],
 ] : linking ? [
   ['action', 50, 250, 'відео на ютуб'],
   ['action', 790, 20, 'Копірайтинг сторітелінг'],
@@ -63,7 +69,7 @@ const nodes = resizing ? [
   ['motive', 1725, 957, 'До 4 днів'],
   ['question', 2140, 825, 'Брати проєкти за $200 на 3–4 дні?'],
 ];
-const edges = resizing ? [[0, 1]] : linking ? [[0, 1], [0, 2]] : showcase
+const edges = resizing ? [[0, 1]] : ticket ? [[0, 2], [1, 2], [2, 3]] : linking ? [[0, 1], [0, 2]] : showcase
   ? [[0,1],[1,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6],[6,7],[7,8],[8,9],[9,10]]
   : [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[3,8],
     [0,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],
@@ -73,7 +79,7 @@ const items = nodes.map(([kind, x, y], i) => ({
   kind: isThoughtKind(kind) ? 'thought' : kind,
 }));
 if (!linking) items.push(
-  { id: 'u', kind: 'context', resource_id: showcase ? 'Контент' : 'Upwork', x: 0, y: 0 },
+  { id: 'u', kind: 'context', resource_id: showcase || ticket ? 'Контент' : 'Upwork', x: 0, y: 0 },
   { id: 'd', kind: 'context', resource_id: 'Розвиток', x: 0, y: -1100 },
 );
 const connections = edges.map(([a, b], i) => ({

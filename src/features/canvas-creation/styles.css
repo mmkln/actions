@@ -33,6 +33,7 @@
 .canvas-creation :is([data-kind="hypothesis"], [data-kind="requirement"], [data-kind="context"]) { --accent: var(--blue); }
 .canvas-creation [data-kind="motive"] { --accent: var(--teal); }
 .canvas-creation [data-kind="achievement"] { --accent: var(--green); }
+.is-membrane .canvas-creation [data-kind="requirement"] { --accent: var(--membrane-rose); }
 .is-membrane .canvas-creation [data-accent] { --accent: var(--node-accent); }
 
 .canvas-creation button {
@@ -150,6 +151,7 @@
 }
 .creation-editor__card[data-layout="source"] { padding-inline: 1.07em .4em; }
 .creation-editor__card[data-layout="structured"] { padding-inline: 1.5em; }
+.creation-editor__card[data-layout="ticket"] { align-items: flex-start; gap: .28em; }
 .creation-editor[data-kind="quote"] textarea { font-style: italic; }
 .creation-editor__card textarea {
   width: 77%;
@@ -167,7 +169,7 @@
   scrollbar-width: thin;
 }
 .creation-editor__card textarea::placeholder { color: var(--hint); }
-.creation-editor__card:is([data-layout="source"], [data-layout="structured"]) textarea {
+.creation-editor__card:is([data-layout="source"], [data-layout="structured"], [data-layout="ticket"]) textarea {
   width: 100%;
   text-align: left;
 }

@@ -25,6 +25,7 @@ async function drag(page, dx, dy) {
 for (const [kind, scale] of [
   ['hypothesis', 1], ['action', .3], ['motive', 1], ['decision', .5],
   ['excerpt', .75], ['task', 1], ['question', .8],
+  ['requirement', .2], ['requirement', .3], ['requirement', .5], ['requirement', 1],
 ]) {
   test('resize ' + kind + ' at ' + scale, async ({ page }, testInfo) => {
     const errors = [];
@@ -63,6 +64,31 @@ for (const [kind, scale] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('standalone requirement keeps its stub and saved minimum size without a layout write on load', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('saved-size')) {
+      sessionStorage.setItem('saved-size', JSON.stringify({ width: 200, height: 108, context_item_id: null }));
+    }
+  });
+  await open(page, 'requirement', 1);
+  const stub = card(page).locator('.ticket-stub');
+  const before = await stub.boundingBox();
+  const text = card(page).locator('.membrane-content');
+  const small = await card(page).boundingBox();
+  expect(small).toMatchObject({ width: 200, height: 108 });
+  expect((await text.boundingBox()).x).toBeGreaterThan(before.x + before.width);
+  expect(await text.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await writes(page)).toEqual([]);
+  await drag(page, 180, 90);
+  await page.mouse.up();
+  await expect.poll(() => writes(page)).toHaveLength(1);
+  await page.reload();
+  await expect(card(page)).toContainText('Якщо показати');
+  expect(await card(page).boundingBox()).toMatchObject({ width: 380, height: 198 });
+  expect((await stub.boundingBox()).width).toBe(before.width);
+  expect(await writes(page)).toEqual([]);
+});
 
 test('cancel restores Auto; extra height reveals text without changing width', async ({ page }) => {
   await open(page, 'hypothesis', 1);

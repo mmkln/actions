@@ -1,5 +1,5 @@
 import { CARD_TYPES, CARD_TYPE_CONFIG } from '../../domain/card-types.js';
-import { membraneLabelView } from '../../ui/membrane-node.js';
+import { applyTicketLayout, membraneLabelView, membraneStubView } from '../../ui/membrane-node.js';
 import { paintOutline, screenRect, setDraftAppearance } from './preview.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -13,6 +13,7 @@ export function showInlineEditor(layer, choice, {
   editor.dataset.kind = choice.knowledgeKind || choice.kind;
   editor.innerHTML = `
     <div class="creation-editor__card">
+      ${membraneStubView(emptyPlan.geometry.appearance)}
       ${membraneLabelView(emptyPlan.geometry.appearance)}
       <textarea rows="1" autocomplete="off"></textarea>
     </div>
@@ -54,6 +55,7 @@ export function showInlineEditor(layer, choice, {
     setDraftLens(useGlass ? { ...geometry, ...position, id: 'creation-preview' } : null);
     card.querySelector('.creation-outline')?.remove();
     if (!useGlass) paintOutline(card, geometry);
+    if (geometry.ticket) applyTicketLayout(card, width / geometry.width, height / geometry.height);
     Object.assign(card.style, {
       left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
       fontSize: (appearance ? 30 * scale : clamp(21 * scale, 15, 21)) + 'px',

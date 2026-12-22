@@ -4,6 +4,10 @@ import { thoughtCardPresentation } from '../../ui/thought-card-presentation.js';
 const resources = {
   action: { shape: 'arrow', layout: 'action', material: 'coral' },
   motive: { shape: 'ellipse', layout: 'motive', material: 'teal', label: 'Мотив' },
+  requirement: {
+    shape: 'ticket', layout: 'ticket', material: 'rose', accent: 'rose',
+    icon: 'requirement', label: 'Вимога',
+  },
 };
 
 function thought(kind, layout, accent, label, shape = 'text') {

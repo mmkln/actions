@@ -7,6 +7,43 @@ const thoughtsPage = '/tests/browser/fixtures/membrane.html?thoughts';
 const thought = (page, kind) => page.locator(`[data-knowledge-kind="${kind}"] .membrane-node`);
 
 for (const mode of ['glass', 'fallback']) {
+  test(`requirement ticket: ${mode} in both themes`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 820 });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.text().includes('Using 2D glass:')) errors.push(message.text());
+    });
+    await page.goto('/tests/browser/fixtures/membrane.html?ticket&scale=1&' + mode);
+    const card = page.locator('[data-lens="ticket"] .membrane-node');
+    await expect(card).toHaveAttribute('data-material', 'rose');
+    await expect(card.locator('.membrane-label')).toHaveText('Вимога');
+    await expect(card.locator('.ticket-stub svg')).toBeVisible();
+    await expect(card.locator('.membrane-title')).toHaveText('Результат видно в перші 3 секунди');
+    const before = await card.boundingBox();
+    for (const theme of ['dark', 'light']) {
+      if (theme === 'light') {
+        await page.locator('[data-account-button]').click();
+        await page.getByRole('radio', { name: 'Use light appearance' }).click();
+        await page.locator('[data-account-button]').click();
+        await page.mouse.move(10, 10);
+      }
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(await card.boundingBox()).toEqual(before);
+      const hits = await card.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const seam = el.querySelector('.ticket-stub').getBoundingClientRect().right;
+        const hit = (x, y) => el.contains(document.elementFromPoint(x, y));
+        return [hit(seam, box.top + 6), hit(seam, box.bottom - 6),
+          hit(seam, box.top + 20), hit(seam - 36, box.top + 6)];
+      });
+      expect(hits).toEqual([false, false, true, true]);
+      await page.screenshot({ path: testInfo.outputPath(theme + '.png') });
+    }
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => window.layoutWrites)).toEqual([]);
+  });
+
   test(`thought styles: ${mode} in both themes`, async ({ page }, testInfo) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

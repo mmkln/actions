@@ -1,5 +1,6 @@
 import { buildNodeGeometry, contentBounds, measureNode } from './node-geometry.js';
 import { cardView } from '../../ui/card.js';
+import { applyTicketLayout } from '../../ui/membrane-node.js';
 import { gridAutoSize } from '../grid.js';
 
 function measure(content, appearance, centered) {
@@ -7,6 +8,7 @@ function measure(content, appearance, centered) {
 }
 
 function applyShape(element, shape) {
+  if (shape.ticket) applyTicketLayout(element);
   element.style.width = shape.width + 'px';
   element.style.height = shape.height + 'px';
   if (shape.pathData) element.style.clipPath = 'path("' + shape.pathData + '")';

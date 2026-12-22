@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { buildGeometryScene } from './geometry-scene.js';
 import { createGeometryIndex } from './geometry-index.js';
 import { resolveNodeAppearance } from './membrane/appearance.js';
-import { measureNode, getNodeAnchor } from './membrane/node-geometry.js';
+import { measureNode, getNodeAnchor, contentBounds } from './membrane/node-geometry.js';
+import { TICKET } from './membrane/ticket-geometry.js';
 import { routeConnection } from './membrane/connection-routing.js';
 import { nodeEmphasis } from './membrane/emphasis.js';
 import { cardView } from '../ui/card.js';
@@ -30,6 +31,37 @@ test('motive is a resource; hypothesis and question are thought presentations', 
   assert.match(view, /data-card-open/);
   assert.match(view, /connection-handle/);
   assert.match(view, /canvas-card-remove/);
+});
+
+test('requirement uses the same content in a glass ticket, not a kind of thought', () => {
+  const appearance = resolveNodeAppearance('requirement');
+  assert.equal(appearance.shape, 'ticket');
+  assert.ok(materials[appearance.material]);
+  assert.equal(resolveNodeAppearance('thought', 'requirement'), null);
+  const render = loading => cardView({ type: 'requirement', title: '<title>', appearance, loading });
+  assert.match(render(false), /&lt;title&gt;/);
+  assert.match(render(true), /card-skeleton/);
+  assert.doesNotMatch(render(true), /&lt;title&gt;/);
+  const shape = measureNode(appearance, 264, 198);
+  assert.deepEqual(contentBounds(shape), { width: 264, height: 198 });
+  const snapped = measureNode(appearance, 264, 198, true);
+  assert.equal(snapped.rx + snapped.ticket.notchX, TICKET.stub);
+  assert.ok(contentBounds(snapped).width >= 264);
+});
+
+test('ticket ports meet both concave notches and the rounded corners, not the bounding box', () => {
+  const card = lens('r', 'requirement', -24, 16);
+  const { x, y, rx, ry, radius, width, height } = card;
+  for (const sign of [-1, 1]) {
+    const port = getNodeAnchor(card, TICKET.stub - rx, sign * ry, 0);
+    const notchY = sign < 0 ? y : y + height;
+    assert.ok(Math.abs(Math.hypot(port.x - x - TICKET.stub, port.y - notchY) - TICKET.notch) < 1e-6);
+    assert.ok(port.y > y && port.y < y + height);
+    const corner = getNodeAnchor(card, rx, sign * ry, 0);
+    const centerY = y + ry + sign * (ry - radius);
+    assert.ok(Math.abs(Math.hypot(corner.x - x - width + radius, corner.y - centerY) - radius) < 1e-6);
+  }
+  assert.deepEqual(getNodeAnchor(card, -1, 0), { x: x - 7, y: y + ry });
 });
 
 test('all thought kinds have an icon, a layout and matching glass geometry when needed', () => {

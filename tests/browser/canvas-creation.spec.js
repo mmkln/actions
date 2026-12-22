@@ -148,6 +148,27 @@ for (const [kind, label, layout] of [
   });
 }
 
+test('requirement preview, editor and saved ticket share their shape and placement', async ({ page }) => {
+  await open(page);
+  await page.mouse.click(405, 380, { button: 'right' });
+  const choice = menu(page).getByRole('menuitem', { name: 'Requirement' });
+  await choice.hover();
+  await expect(page.locator('.creation-ghost[data-lens="ticket"] .creation-outline path')).toHaveCount(1);
+  await choice.click();
+  await draft(page).fill('Результат видно в перші 3 секунди');
+  const editor = page.locator('.creation-editor__card');
+  await expect(editor.locator('.ticket-stub svg')).toBeVisible();
+  const before = await editor.boundingBox();
+  await draft(page).press('Enter');
+  await expect(created(page)).toHaveAttribute('data-lens', 'ticket');
+  await expect(created(page).locator('.ticket-stub svg')).toHaveCount(1);
+  const after = await created(page).boundingBox();
+  for (const key of ['width', 'height', 'x', 'y']) {
+    expect(Math.abs(after[key] - before[key])).toBeLessThan(1);
+  }
+  expect((await writes(page)).placements).toMatchObject([{ kind: 'requirement', context_item_id: 'u' }]);
+});
+
 test('long result text keeps the measured capsule and cursor anchor on save', async ({ page }) => {
   await open(page);
   await page.mouse.click(405, 380, { button: 'right' });

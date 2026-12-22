@@ -36,7 +36,7 @@ export function createGlassRenderer(canvas, invalidate) {
       program = link(gl);
       gl.useProgram(program);
       u = {};
-      for (const key of ['center', 'axes', 'light', 'count', 'tint', 'alt', 'dye', 'zoom', 'radius', 'level', 'daylight']) {
+      for (const key of ['center', 'axes', 'light', 'count', 'tint', 'alt', 'dye', 'zoom', 'radius', 'level', 'daylight', 'ticketCut']) {
         u[key] = gl.getUniformLocation(program, key);
       }
       u.vertices = gl.getUniformLocation(program, 'vertices[0]');
@@ -86,6 +86,7 @@ export function createGlassRenderer(canvas, invalidate) {
         gl.scissor(Math.floor(x - dx), Math.floor(y - dy), 2 * dx + 1, 2 * dy + 1);
         gl.uniform2f(u.center, x, y);
         gl.uniform2f(u.axes, rx, ry);
+        gl.uniform2f(u.ticketCut, node.ticket?.notchX ?? 0, node.ticket?.notchRadius ?? 0);
         gl.uniform1i(u.count, vertices.length / 2);
         const material = materials[appearance.material];
         gl.uniform3fv(u.tint, material.tint);

@@ -1,4 +1,5 @@
 import { icon } from '../../ui/icons.js';
+import { applyTicketLayout, membraneStubView } from '../../ui/membrane-node.js';
 
 // The menu lives in screen coordinates. Only placement uses world coordinates.
 export function screenRect(plan, viewport, camera) {
@@ -43,6 +44,10 @@ export function showPreview(layer, choice, plan, viewport, camera) {
   const box = screenRect(plan, viewport, camera);
   for (const [key, value] of Object.entries(box)) ghost.style[key] = value + 'px';
   paintOutline(ghost, plan.geometry);
+  if (plan.geometry.ticket) {
+    applyTicketLayout(ghost, camera.scale, camera.scale);
+    ghost.insertAdjacentHTML('beforeend', membraneStubView(plan.geometry.appearance));
+  }
   if (choice.kind === 'thought') ghost.insertAdjacentHTML('beforeend', icon(choice.icon));
   else ghost.append('+');
   layer.prepend(ghost);

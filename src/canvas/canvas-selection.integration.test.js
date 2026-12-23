@@ -22,6 +22,7 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
   browser.HTMLCanvasElement.prototype.getContext = () => context;
   const values = {
     window: browser,
+    history: browser.history,
     document: browser.document,
     navigator: browser.navigator,
     Element: browser.Element,
@@ -87,6 +88,7 @@ async function mountCanvas(t, { knowledgeKind = 'thought', link = null, updateRe
       }),
       search: async () => ({ results: [], unavailable_sources: [] }),
     },
+    actionGraphApi: { getGraph: async () => ({ actions: [{ id: 'resource-a', title: 'Action A' }], relations: [] }) },
     upstreamApi: { list: async () => ({ results: [] }) },
     authSession: {
       restore: async () => ({ status: 'authenticated', user: { id: 'test', email: 'test@example.com' } }),
@@ -473,7 +475,8 @@ test('real app: switching workspace cancels pending layout changes before replac
   await h.flush();
   assert.equal(h.writes.length, 0);
   assert.deepEqual(h.selected(), []);
-  assert.equal(h.root.classList.contains('is-decomposition-view'), true);
+  assert.equal(h.root.querySelector('[data-dependencies]').hidden, false);
+  assert.equal(h.browser.location.search, '?view=dependencies&action=resource-a');
   assert.equal(h.key('KeyA', { ctrlKey: true }).defaultPrevented, false);
 });
 

@@ -241,7 +241,7 @@ test('real board: typed nodes, theme, drag and context navigation without a pinn
   expect(errors).toEqual([]);
 });
 
-test('2D fallback: edit motive, open decomposition and return without stale lenses', async ({ page }) => {
+test('2D fallback: edit motive, open the action graph and return without stale lenses', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tests/browser/fixtures/membrane.html?fallback');
@@ -258,13 +258,11 @@ test('2D fallback: edit motive, open decomposition and return without stale lens
   const action = page.locator('[data-lens="arrow"]');
   await action.hover();
   await action.locator('[data-card-open]').click();
-  await expect(page.locator('[data-decomposition-back]')).toBeVisible();
-  await expect(page.locator('.glass-canvas')).toBeHidden();
-  await expect(page.locator('.membrane-node')).toHaveCount(0);
-  await page.locator('[data-open-sequence]').click();
-  await expect(page.locator('[data-structured-view-title]')).toHaveText('Sequence');
-  await expect(page.locator('.glass-canvas')).toBeHidden();
-  await page.locator('[data-decomposition-back]').click();
+  await expect(page.locator('#dep-back')).toBeVisible();
+  await expect(page.locator('[data-canvas]')).toBeHidden();
+  await expect(page.locator('#dep-nodes .membrane-node[data-shape="arrow"]')).toHaveCount(1);
+  await page.locator('#dep-back').click();
+  await expect(page.locator('#dep-glass')).toHaveCount(0);
   await expect(changed).toBeVisible();
   await expect(page.locator('.glass-canvas')).toBeVisible();
   expect(errors).toEqual([]);

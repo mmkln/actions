@@ -22,7 +22,7 @@ export function relationError(error) {
 export const kinds = [
   ['decomposition', 'Містить', 'group'],
   ['sequence', 'Передує', 'arrow'],
-  ['blocking', 'Блокує', 'block'],
+  ['blocking', 'Блокує', 'locked'],
 ];
 
 export function unavailable(model, source, target, kind, current) {

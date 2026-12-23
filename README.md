@@ -26,11 +26,13 @@ the app with an isolated example board. Add `?fallback` to preview Canvas 2D.
 
 Open **Dependencies** next to Upstream, or use `/?view=dependencies&action=<action-id>`.
 The map uses `GET /api/v1/actions/graph/` (requires backend migration `actions.0004`).
-Search with `/`, double-click to frame a branch, or press `0` to fit the graph.
-Use the details panel to add or remove decomposition, sequence, and blocking
-relations. Removing a relation leaves the actions intact. Sibling order alone
-never blocks an action. Canvas connections and the existing Decomposition and
-Sequence editors are independent; they are not imported or synchronized.
+Open a card from the canvas or double-click it in the map to focus its branch.
+Use + to pick or create an action, or drag + to a card. Click a line to edit it.
+Blue branches show decomposition, violet arrows sequence, dashed coral arrows blocking.
+Details includes completion, undo is available for relation changes. Pan by dragging
+the background or scrolling, and pinch or Ctrl/Cmd+scroll to scale.
+The old decomposition and sequence URLs resolve placement IDs to action IDs.
+Canvas connections are not imported, synchronized, or inferred from sibling order.
 
 For an in-memory example without a backend, open
 `/tests/browser/fixtures/dependencies.html?view=dependencies` on the dev server.

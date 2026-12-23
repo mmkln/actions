@@ -4,10 +4,8 @@ import test from 'node:test';
 import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
-  openDecompositionView,
   openDependenciesView,
   openRequirementsView,
-  openSequenceView,
   openUpstreamView,
   parseWorkspaceView,
   workspaceViewUrl,
@@ -32,37 +30,12 @@ test('dependencies use action IDs, never a canvas placement ID', () => {
   assert.equal(workspaceViewUrl('https://actions.test' + path, createWorkspaceView()), '/?foo=bar');
 });
 
-test('opens and parses a decomposition route', () => {
-  const view = openDecompositionView('root-id');
-  assert.equal(view.mode, WORKSPACE_VIEW_MODES.DECOMPOSITION);
-  assert.equal(
-    workspaceViewUrl(
-      { href: 'https://actions.test/?foo=bar' },
-      view,
-    ),
-    '/?foo=bar&view=decomposition&item=root-id',
-  );
-  assert.deepEqual(
-    parseWorkspaceView({ search: '?view=decomposition&item=root-id' }),
-    view,
-  );
+test('legacy action routes preserve the placement for resolution, never as an action ID', () => {
+  for (const mode of ['sequence', 'decomposition']) {
+    const legacy = parseWorkspaceView({ search: '?view=' + mode + '&item=card' });
+    assert.deepEqual(legacy, { ...openDependenciesView(), legacyItemId: 'card' });
+  }
   assert.deepEqual(parseWorkspaceView({ search: '' }), createWorkspaceView());
-});
-
-test('opens and parses a sequence route', () => {
-  const view = openSequenceView('root-id');
-  assert.equal(view.mode, WORKSPACE_VIEW_MODES.SEQUENCE);
-  assert.equal(
-    workspaceViewUrl(
-      { href: 'https://actions.test/?foo=bar' },
-      view,
-    ),
-    '/?foo=bar&view=sequence&item=root-id',
-  );
-  assert.deepEqual(
-    parseWorkspaceView({ search: '?view=sequence&item=root-id' }),
-    view,
-  );
 });
 
 test('opens and parses an upstream route', () => {

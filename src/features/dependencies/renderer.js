@@ -2,6 +2,7 @@ const tau = 2 * Math.PI;
 export const gold = '#ffd786';
 export const ice = '#bce4fa';
 export const icons = {
+  link: 'M8 12l4-4 M7.5 6.5l2-2a4.25 4.25 0 0 1 6 6l-2 2 M12.5 13.5l-2 2a4.25 4.25 0 0 1-6-6l2-2',
   requirement: 'M10 1.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M10 5.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9 M10 9.5v1',
   achievement: 'M10 1.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M6 10l3 3 5-6',
   ready: 'M10 2 L18 10 10 18 2 10Z M10 7L13 10 10 13 7 10Z',

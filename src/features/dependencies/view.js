@@ -1,16 +1,17 @@
 import { icons } from './renderer.js';
 
-export const mapMarkup = (labels) => `
+export const mapMarkup = (labels, cards = false) => `
     <section id="dep-map" aria-label="${labels.map}">
-      <div id="dep-surface">
+      <div id="dep-surface" ${cards ? 'class="canvas-dot-grid"' : ''}>
         <canvas aria-hidden="true"></canvas>
+        ${cards ? '<canvas id="dep-glass" class="glass-canvas" aria-hidden="true"></canvas>' : ''}
         <div id="dep-nodes" role="group" tabindex="-1" aria-label="${labels.nodes}"></div>
         <button id="dep-port" type="button" aria-label="Додати зв’язок" title="Перетягніть або натисніть, щоб додати зв’язок" hidden>+</button>
-        <div id="dep-action-label" aria-hidden="true" hidden></div>
+        ${labels.search ? '<div id="dep-action-label" aria-hidden="true" hidden></div>' : ''}
       </div>
       <div class="dep-tools">
       <button id="dep-back" aria-label="На канвас" title="На канвас"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>Канвас</span></button>
-      <button id="dep-prev" hidden aria-label="Попередній перегляд" title="Попередній перегляд">↶</button>
+      ${labels.search ? `<button id="dep-prev" hidden aria-label="Попередній перегляд" title="Попередній перегляд">↶</button>
       <div id="dep-finder">
         <div class="field">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
@@ -18,7 +19,7 @@ export const mapMarkup = (labels) => `
           <kbd>/</kbd>
         </div>
         <div id="dep-matches" hidden></div>
-      </div>
+      </div>` : ''}
       </div>
       <div id="dep-overlay" role="dialog" aria-label="${labels.dialog}" hidden></div>
       <div id="dep-notice" role="status" hidden><span></span><button id="dep-undo">Скасувати</button><button id="dep-dismiss" aria-label="Закрити">×</button></div>
@@ -32,7 +33,7 @@ export const mapMarkup = (labels) => `
         </svg>
         <span>Деталі</span>
       </button>
-      <details id="dep-legend">
+      ${labels.legend ? `<details id="dep-legend">
         <summary aria-label="Умовні позначення" title="Умовні позначення">?</summary>
         <div>
           ${labels.legend.map(([kind, label]) => `<span><i class="${kind}"></i>${label}</span>`).join('')}
@@ -49,7 +50,7 @@ export const mapMarkup = (labels) => `
         <button id="dep-minus" aria-label="Зменшити масштаб">−</button>
         <output id="dep-scale" aria-label="Масштаб">100%</output>
         <button id="dep-plus" aria-label="Збільшити масштаб">+</button>
-      </div>
+      </div>` : ''}
       <div id="dep-empty" role="status" hidden>
         <h1></h1>
         <p></p>

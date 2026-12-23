@@ -1,10 +1,12 @@
-import { createOrbitalWorkspace } from '../dependencies/orbital-workspace.js';
+import { createMap } from '../dependencies/map.js';
+import { createGraphWorkspace } from '../dependencies/graph-workspace.js';
 import { ice } from '../dependencies/renderer.js';
 import { projectRequirements } from './projection.js';
 import { renderRequirementDetails } from './details.js';
 
 export function createRequirementsWorkspace(options) {
-  return createOrbitalWorkspace(options, {
+  return createGraphWorkspace(options, {
+    createMap,
     selectionKey: 'requirementId',
     project: (data) => ({ ...projectRequirements(data), accent: ice }),
     renderPanel: renderRequirementDetails,

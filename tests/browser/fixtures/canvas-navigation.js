@@ -2,7 +2,6 @@ import '/src/styles.css';
 import '/src/ui/connection-controls.css';
 import '/src/ui/card-resize.css';
 import '/src/features/resource-palette/resource-palette.css';
-import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
 import { mountApp } from '/src/app.js';
 
 document.documentElement.dataset.theme = 'dark';

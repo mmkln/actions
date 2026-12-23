@@ -1,4 +1,3 @@
-import { createMap } from './map.js';
 import { createRows, el, icon, mapMarkup } from './view.js';
 import { setupSearch } from './search.js';
 import { writeRelation, relationError } from './relations.js';
@@ -6,8 +5,8 @@ import { createRelationMenu } from './relation-menu.js';
 
 // A visit owns its DOM, camera, observer, and read requests. No graph cache
 // survives leaving the page (other workspaces can change actions).
-export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCreated }, definition) {
-  const { project, renderPanel, labels, selectionKey, relations } = definition;
+export function createGraphWorkspace({ host, api, navigate, onExit, onActionCreated, resolvePlacement, setCompleted }, definition) {
+  const { createMap, project, renderPanel, labels, selectionKey, relations } = definition;
   let visit;
   let route;
   let pendingWrite;
@@ -18,9 +17,10 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
 
   function mount() {
     const historyKey = route.mode;
+    host.classList.toggle('is-membrane', !!definition.cards);
     host.dataset.graph = historyKey;
     host.setAttribute('aria-label', labels.map);
-    host.innerHTML = mapMarkup(labels);
+    host.innerHTML = mapMarkup(labels, definition.cards);
     const get = (key) => host.querySelector('#dep-' + key);
     const details = get('details');
     const toggle = get('toggle-details');
@@ -46,7 +46,7 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
         notice.querySelector('span').textContent = relationError(e);
       }
     };
-    const search = setupSearch(get, () => ({ model, rows }), labels.notFound);
+    const search = labels.search && setupSearch(get, () => ({ model, rows }), labels.notFound);
     let model, rows, selected, request, timer;
     let saving = false;
     let disposed = false;
@@ -61,14 +61,16 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
     toggle.onclick = () => showDetails(details.hidden);
     get('back').onclick = onExit;
     get('retry').onclick = () => load({ force: true });
-    get('fit').onclick = map.fit;
-    get('plus').onclick = () => map.zoom(1.25);
-    get('minus').onclick = () => map.zoom(0.8);
-    previous.onclick = () => {
+    if (get('fit')) {
+      get('fit').onclick = map.fit;
+      get('plus').onclick = () => map.zoom(1.25);
+      get('minus').onclick = () => map.zoom(0.8);
+    }
+    if (previous) previous.onclick = () => {
       remember();
       history.back();
     };
-    for (const [type, label] of Object.entries(labels.states)) {
+    for (const [type, label] of Object.entries(labels.states ?? {})) {
       const item = el('span', label);
       item.prepend(icon(type));
       get('states').append(item);
@@ -91,12 +93,12 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
 
     function show(id, mode, camera) {
       selected = id;
-      previous.hidden = !history.state?.[historyKey + 'Back'];
+      if (previous) previous.hidden = !history.state?.[historyKey + 'Back'];
       const info = model.inspect(id);
       menu.close();
-      search.close();
-      renderPanel(details, model, info, rows, menu.open);
-      map.show(model, info, camera, mode);
+      search?.close();
+      renderPanel(details, model, info, rows, menu.open, toggleCompletion);
+      map.show(model, info, camera, mode, route[selectionKey]);
     }
 
     function select(id, mode) {
@@ -127,7 +129,7 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
       selected = null;
       menu.close();
       map.clear();
-      search.close();
+      search?.close();
       details.replaceChildren();
       empty.hidden = false;
       empty.querySelector('h1').textContent = title;
@@ -143,6 +145,12 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
         // A write started on a previous visit may still be settling.
         if (pendingWrite) await pendingWrite.catch(() => {});
         if (disposed) return;
+        if ('legacyItemId' in route) {
+          const legacy = route;
+          const id = legacy.legacyItemId && await resolvePlacement(legacy.legacyItemId);
+          if (disposed) return;
+          if (route === legacy) route = navigate(id, { replace: true });
+        }
         const payload = await api.getGraph({ signal: request.signal });
         if (disposed) return;
         model = project(payload);
@@ -160,6 +168,31 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
       } finally {
         request = null;
       }
+    }
+
+    async function toggleCompletion(node) {
+      if (busy() || !setCompleted) return;
+      saving = true;
+      let saved = false;
+      inverse = null;
+      get('undo').hidden = true;
+      notice.hidden = true;
+      try {
+        pendingWrite = setCompleted(node.action);
+        await pendingWrite;
+        saved = true;
+      } catch (error) {
+        if (disposed) return;
+        notice.hidden = false;
+        notice.querySelector('span').textContent = error.status === 409
+          ? 'Дію вже змінено. Перевірте актуальний стан.'
+          : 'Не вдалося змінити стан дії. Спробуйте ще раз.';
+        if (error.status !== 409) return;
+      } finally {
+        pendingWrite = null;
+        saving = false;
+      }
+      if (!disposed) await load({ force: true, saved });
     }
 
     async function change(command, undo = false) {
@@ -184,6 +217,7 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
             : command.operation === 'edit'
               ? 'Зв’язок змінено'
               : 'Зв’язок додано';
+        get('undo').hidden = false;
         get('undo').textContent = linked ? 'Від’єднати' : 'Скасувати';
       } catch (error) {
         if (error.status !== 404) throw error;
@@ -213,14 +247,15 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
         return true;
       }
       if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return false;
-      if (event.key === 'Escape' && legend.open) {
+      if (event.key === 'Escape' && legend?.open) {
         legend.open = false;
         legend.querySelector('summary').focus();
-      } else if (event.key === 'Escape' && !event.repeat && !previous.hidden) {
-        previous.click();
-      } else if (selected && event.key === '/') {
+      } else if (event.key === 'Escape' && !event.repeat && history.state?.[historyKey + 'Back']) {
+        remember();
+        history.back();
+      } else if (selected && search && event.key === '/') {
         search.focus();
-      } else if (selected && ['+', '=', '-', '0'].includes(event.key)) {
+      } else if (selected && map.zoom && ['+', '=', '-', '0'].includes(event.key)) {
         if (event.key === '0') map.fit();
         else map.zoom(event.key === '-' ? 0.8 : 1.25);
       } else return false;
@@ -241,6 +276,7 @@ export function createOrbitalWorkspace({ host, api, navigate, onExit, onActionCr
         menu.destroy();
         map.destroy();
         host.replaceChildren();
+        host.classList.remove('is-membrane');
       },
     };
   }

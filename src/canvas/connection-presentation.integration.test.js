@@ -3,10 +3,6 @@ import test from 'node:test';
 
 import { buildRenderableConnections } from './connection-render-state.js';
 import { buildGeometryScene } from './geometry-scene.js';
-import {
-  createBoardPresentation,
-  resolvePresentationConnections,
-} from './presentation.js';
 
 const items = [
   {
@@ -46,25 +42,17 @@ const rectangles = new Map([
   ],
 ]);
 
-const presentation = createBoardPresentation({
-  items,
-});
-
 function buildEdges({
   persistedConnections = [],
   editor = null,
 } = {}) {
-  const boardConnections = buildRenderableConnections(
+  const connections = buildRenderableConnections(
     persistedConnections,
     editor,
   );
-  const connections = resolvePresentationConnections(
-    presentation,
-    boardConnections,
-  );
 
   return buildGeometryScene({
-    items: presentation.items,
+    items,
     connections,
     getCardRect: (itemId) => rectangles.get(itemId) ?? null,
     getContextTitle: () => '',

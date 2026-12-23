@@ -4,8 +4,6 @@ import {
   attachContextLabels,
   buildContextRegion,
 } from './context-region-geometry.js';
-import { buildDecompositionTreeGeometry } from './decomposition-geometry.js';
-import { buildSequenceGeometry } from './sequence-geometry.js';
 import { routeConnection } from './membrane/connection-routing.js';
 import { buildMembraneRegions } from './membrane/region-geometry.js';
 
@@ -26,8 +24,6 @@ export function buildGeometryScene({
   getCardRect,
   getContextTitle,
   contextKind = 'context',
-  decomposition = null,
-  sequence = null,
   membrane = false,
 }) {
   const safeItems = items ?? [];
@@ -91,22 +87,5 @@ export function buildGeometryScene({
       };
     });
 
-  let decompositionTree = null;
-  if (decomposition) {
-    const root = getCardRect(decomposition.rootId);
-    const children = [
-      ...decomposition.childIds.map(getCardRect).filter(Boolean),
-      ...(decomposition.addStepRect ? [decomposition.addStepRect] : []),
-    ];
-    decompositionTree = buildDecompositionTreeGeometry({ root, children });
-  }
-
-  const sequencePath = sequence
-    ? buildSequenceGeometry({
-        steps: sequence.steps,
-        getCardRect,
-      })
-    : null;
-
-  return { cards, regions, edges, decompositionTree, sequencePath, membrane };
+  return { cards, regions, edges, membrane };
 }

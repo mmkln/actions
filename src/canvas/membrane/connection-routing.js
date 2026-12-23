@@ -18,7 +18,7 @@ function split(start, a, b, end) {
 
 const directions = { right: [1, 0], left: [-1, 0], top: [0, -1], bottom: [0, 1] };
 
-export function routeConnection(source, target, cards, anchor) {
+export function routeConnection(source, target, cards, anchor, targetAnchor) {
   const dx = target.x + target.width / 2 - source.x - source.width / 2;
   const dy = target.y + target.height / 2 - source.y - source.height / 2;
   const vertical = Math.abs(dy) > Math.abs(dx) * 1.04;
@@ -38,7 +38,8 @@ export function routeConnection(source, target, cards, anchor) {
   // Snap to the side facing the source port, not the mouse position inside the card.
   const tx = p.x - target.x - target.width / 2;
   const ty = p.y - target.y - target.height / 2;
-  const facing = Math.abs(tx) >= Math.abs(ty) ? [Math.sign(tx), 0] : [0, Math.sign(ty)];
+  const facing = directions[targetAnchor] ??
+    (Math.abs(tx) >= Math.abs(ty) ? [Math.sign(tx), 0] : [0, Math.sign(ty)]);
   const q = !origin ? port(target, -1)
     : target.width === 0 && target.height === 0 ? { x: target.x, y: target.y }
       : getNodeAnchor(target, ...facing, 0);

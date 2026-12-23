@@ -3,7 +3,6 @@ import '/src/ui/connection-controls.css';
 import '/src/ui/card-resize.css';
 import '/src/features/canvas-creation/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
-import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
 import '/src/features/context-navigator/styles.css';
 import '/src/features/dependencies/styles.css';
 import '/src/canvas/membrane/theme.css';
@@ -166,6 +165,11 @@ mountApp(document.querySelector('#app'), {
       },
     }),
   },
+  actionGraphApi: { getGraph: async () => ({
+    actions: nodes.flatMap(([kind, , , title], index) =>
+      kind === 'action' ? [{ id: String(index), title, revision: 1 }] : []),
+    relations: [],
+  }) },
   upstreamApi: { list: async () => ({ results: [] }) },
   authSession: {
     restore: async () => ({

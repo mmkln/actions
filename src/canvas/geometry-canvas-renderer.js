@@ -1,3 +1,4 @@
+import { drawArrow, strokeWire } from './membrane/wire-renderer.js';
 import { drawMembrane } from './membrane/region-paint.js';
 import { drawFallback } from './membrane/fallback-renderer.js';
 import { nodeEmphasis } from './membrane/emphasis.js';
@@ -16,16 +17,6 @@ export function readGeometryPalette(element) {
     activeWire: cssVariable(styles, '--membrane-active-wire', '#58ffeb'),
     accent: cssVariable(styles, '--accent', '#8661c7'),
     contextAccent: cssVariable(styles, '--context-color', '#8fb9f5'),
-    decompositionAccent: cssVariable(
-      styles,
-      '--decomposition-accent',
-      '#c986f4',
-    ),
-    sequenceAccent: cssVariable(
-      styles,
-      '--sequence-accent',
-      '#b978ef',
-    ),
     regionFill: cssVariable(
       styles,
       '--context-region-fill',
@@ -62,8 +53,6 @@ function renderableScene(scene, createPath) {
     lenses: (scene?.cards ?? []).filter(card => card.appearance?.material)
       .sort((a, b) => a.zIndex - b.zIndex),
     edges: scene?.edges ?? [],
-    decompositionTree: scene?.decompositionTree ?? null,
-    sequencePath: scene?.sequencePath ?? null,
     regions: (scene?.regions ?? []).map((region) => ({
       ...region,
       islands: region.islands.map((island) => ({
@@ -72,103 +61,6 @@ function renderableScene(scene, createPath) {
       })),
     })),
   };
-}
-
-function drawSequencePath(context, path, palette, scale) {
-  if (!path) return;
-  context.save();
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.lineWidth = 2 / scale;
-  path.segments.forEach((segment) => {
-    context.beginPath();
-    context.moveTo(segment.start.x, segment.start.y);
-    context.bezierCurveTo(
-      segment.control1.x,
-      segment.control1.y,
-      segment.control2.x,
-      segment.control2.y,
-      segment.end.x,
-      segment.end.y,
-    );
-    context.strokeStyle = palette.sequenceAccent;
-    context.globalAlpha = segment.state === 'done' ? 0.88 : 0.5;
-    context.stroke();
-  });
-  path.nodes.forEach((node) => {
-    context.beginPath();
-    context.arc(node.x, node.y, 6 / scale, 0, Math.PI * 2);
-    context.fillStyle = palette.sequenceAccent;
-    context.globalAlpha = node.state === 'current' ? 1 : 0.72;
-    context.fill();
-    if (node.state === 'current') {
-      context.lineWidth = 5 / scale;
-      context.strokeStyle = palette.sequenceAccent;
-      context.globalAlpha = 0.2;
-      context.stroke();
-    }
-  });
-  context.restore();
-}
-
-function drawDecompositionTree(context, tree, palette, scale) {
-  if (!tree) return;
-  context.save();
-  context.strokeStyle = palette.decompositionAccent;
-  context.fillStyle = palette.decompositionAccent;
-  context.globalAlpha = 0.9;
-  context.lineWidth = 2 / scale;
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.beginPath();
-  tree.paths.forEach(({ start, commands }) => {
-    context.moveTo(start.x, start.y);
-    commands.forEach((command) => {
-      if (command.type === 'quadratic') {
-        context.quadraticCurveTo(
-          command.control.x,
-          command.control.y,
-          command.to.x,
-          command.to.y,
-        );
-        return;
-      }
-      context.lineTo(command.to.x, command.to.y);
-    });
-  });
-  context.stroke();
-  tree.points.forEach(({ x, y }) => {
-    context.beginPath();
-    context.arc(x, y, 4 / scale, 0, Math.PI * 2);
-    context.fill();
-  });
-  context.restore();
-}
-
-function drawArrow(context, geometry, size) {
-  const { end, lastControl } = geometry;
-  const angle = Math.atan2(end.y - lastControl.y, end.x - lastControl.x);
-  context.beginPath();
-  context.moveTo(end.x, end.y);
-  context.lineTo(
-    end.x - Math.cos(angle - Math.PI / 6) * size,
-    end.y - Math.sin(angle - Math.PI / 6) * size,
-  );
-  context.lineTo(
-    end.x - Math.cos(angle + Math.PI / 6) * size,
-    end.y - Math.sin(angle + Math.PI / 6) * size,
-  );
-  context.closePath();
-  context.fill();
-}
-
-function strokeWire(context, geometry) {
-  const { start, firstControl, firstMidControl, midpoint, secondMidControl, lastControl, end } = geometry;
-  context.beginPath();
-  context.moveTo(start.x, start.y);
-  context.bezierCurveTo(firstControl.x, firstControl.y, firstMidControl.x, firstMidControl.y, midpoint.x, midpoint.y);
-  context.bezierCurveTo(secondMidControl.x, secondMidControl.y, lastControl.x, lastControl.y, end.x, end.y);
-  context.stroke();
 }
 
 function drawConnections(context, scene, palette, scale, emphasis) {
@@ -296,6 +188,7 @@ function drawRegionLabels(context, region, palette) {
 export function createGeometryCanvasRenderer({
   canvas,
   glass = null,
+  drawEdges = drawConnections,
   getPalette = () => readGeometryPalette(canvas),
   createPath = (pathData) => new Path2D(pathData),
 }) {
@@ -329,15 +222,8 @@ export function createGeometryCanvasRenderer({
     scene.regions.forEach((region) => {
       drawRegionFill(context, region, interaction, palette);
     });
-    drawDecompositionTree(
-      context,
-      scene.decompositionTree,
-      palette,
-      scale,
-    );
-    drawSequencePath(context, scene.sequencePath, palette, scale);
     const emphasis = nodeEmphasis(scene.edges, interaction.activeIds);
-    drawConnections(context, scene, palette, scale, emphasis);
+    drawEdges(context, scene, palette, scale, emphasis);
     drawLinkPreview(context, scene, interaction.linkPreview, palette, scale, createPath);
     scene.regions.forEach((region) => {
       drawRegionBorder(context, region, interaction, palette, scale, scene.membrane);

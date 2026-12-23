@@ -1,7 +1,9 @@
 import '/src/styles.css';
 import '/src/features/dependencies/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
-import '/src/features/decomposition-step-picker/decomposition-step-picker.css';
+import '/src/canvas/membrane/theme.css';
+import '/src/canvas/membrane/nodes.css';
+import { createGlassRenderer } from '/src/canvas/membrane/glass-renderer.js';
 import { mountApp } from '/src/app.js';
 import { createActionGraphApi } from '/src/data/action-graph-api.js';
 import { createRequirementGraphApi } from '/src/data/requirement-graph-api.js';
@@ -60,6 +62,7 @@ const mock = (window.graphFixture = {
     actions: Object.entries(titles).map(([id, title]) => ({
       id,
       title,
+      revision: 1,
       completed: id === 'brief',
       status: 'active',
     })),
@@ -117,6 +120,7 @@ async function request(path, { method = 'GET', body } = {}) {
   throw Error('Unexpected request');
 }
 mountApp(document.querySelector('#app'), {
+  createGlassRenderer: location.search.includes('fallback') ? () => null : createGlassRenderer,
   actionGraphApi: createActionGraphApi({ request }),
   requirementGraphApi: createRequirementGraphApi({ request }),
   api: {
@@ -134,6 +138,14 @@ mountApp(document.querySelector('#app'), {
     },
   },
   catalogApi: {
+    update: async ({ resourceId, completed, version }) => {
+      const action = mock.graph.actions.find(a => a.id === resourceId);
+      mock.calls.push(['completion', resourceId, completed, version]);
+      if (mock.conflict || action.revision !== version) throw Object.assign(Error(), { status: 409 });
+      action.completed = completed;
+      action.revision++;
+      return { resource: { ...action, resource_id: resourceId, kind: 'action', version: action.revision } };
+    },
     resolve: async (references) => {
       mock.calls.push(['resolve']);
       return { results: references.map((ref) => ({

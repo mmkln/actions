@@ -3,7 +3,6 @@ import './ui/connection-controls.css';
 import './ui/card-resize.css';
 import './features/canvas-creation/styles.css';
 import './features/resource-palette/resource-palette.css';
-import './features/decomposition-step-picker/decomposition-step-picker.css';
 import './features/context-navigator/styles.css';
 import './features/dependencies/styles.css';
 import './canvas/membrane/theme.css';

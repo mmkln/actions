@@ -2,27 +2,30 @@ import { el, icon } from './view.js';
 import { renderPicker } from './action-picker.js';
 import { kinds, relationError } from './relations.js';
 
-export function relationList(node, name, open, unlinkedCount) {
+export function relationList(node, name, open, unlinkedCount, toggleCompletion) {
   const panel = el('section');
-  const add = el('button', '＋ Додати зв’язок');
-  add.className = 'row';
-  add.onclick = () => open({ source: node.id });
-  panel.append(add);
+  function command(glyph, title, run) {
+    const btn = el('button');
+    btn.className = 'row';
+    btn.append(glyph, el('span', title));
+    btn.onclick = run;
+    panel.append(btn);
+    return btn;
+  }
+  if (node.state === 'ready' || node.state === 'done') {
+    command(icon('done'), node.action.completed ? 'Відновити дію' : 'Завершити дію',
+      () => toggleCompletion(node));
+  }
+  command(icon('group'), 'Додати складову', () => open({ source: node.id, kind: 'decomposition' }));
+  command(el('b', '＋'), 'Додати зв’язок', () => open({ source: node.id }));
   for (const edge of node.relations) {
     const [, label, glyph] = kinds.find(([kind]) => kind === edge.type);
-    const item = el('button');
-    item.className = 'row';
-    item.append(icon(glyph), el('span', name(edge.from) + ' ' + label.toLowerCase() + ' ' + name(edge.to)));
-    item.onclick = () => open({ source: edge.from, target: edge.to, edge });
-    panel.append(item);
+    command(icon(glyph), name(edge.from) + ' ' + label.toLowerCase() + ' ' + name(edge.to),
+      () => open({ source: edge.from, target: edge.to, edge }));
   }
   if (unlinkedCount) {
-    const catalog = el('button', 'Незв’язані дії');
+    const catalog = command(el('b', String(unlinkedCount)), 'Незв’язані дії', () => open());
     catalog.id = 'dep-unlinked';
-    catalog.className = 'row';
-    catalog.append(el('b', String(unlinkedCount)));
-    catalog.onclick = () => open();
-    panel.append(catalog);
   }
   return panel;
 }
@@ -55,7 +58,13 @@ export function createRelationMenu({ get, map, current, change, select, busy, re
     let x = w - width - 16,
       y = 66;
     if (source) {
-      if (a && b && (!edge || !point)) {
+      if (a?.right != null && b) {
+        const arc = Math.abs(b.y - a.y) * .34;
+        const right = Math.max(a.right, b.right) + Math.max(50, arc + 32);
+        const left = Math.min(a.left, b.left) - width - 28;
+        x = right + width <= w - 10 ? right : left >= 10 ? left : w - width - 12;
+        y = (a.y + b.y - height) / 2;
+      } else if (a && b && (!edge || !point)) {
         x = (a.x + b.x - width) / 2;
         y = (a.y + b.y) / 2 + 34;
       } else {
@@ -158,7 +167,10 @@ export function createRelationMenu({ get, map, current, change, select, busy, re
     if (edge) {
       if (!relations.allowEdit) option('Закрити', () => close(true));
       option('Від’єднати', () => commit({ operation: 'remove', edge })).className = 'detach';
-    } else option(relations.chooseOther, () => open({ source, initial, point: session.point }));
+    } else {
+      const choose = option(relations.chooseOther, () => open({ source, initial, point: session.point }));
+      if (relations.allowEdit) choose.prepend(icon('link'));
+    }
     panel.append(hint, error);
     position();
     const preferred =
@@ -168,8 +180,9 @@ export function createRelationMenu({ get, map, current, change, select, busy, re
   }
   function open(draft = {}) {
     if (busy()) return;
-    get('legend').open = false;
-    session = { ...draft, kind: draft.edge?.type || relations.defaultKind };
+    const legend = get('legend');
+    if (legend) legend.open = false;
+    session = { ...draft, kind: draft.edge?.type ?? draft.kind ?? relations.defaultKind };
     panel.hidden = false;
     panel.replaceChildren();
     if (draft.target || draft.title) return menu();

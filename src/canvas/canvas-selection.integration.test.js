@@ -379,13 +379,16 @@ for (const knowledgeKind of THOUGHT_KINDS) {
 
 test('real app: marquee selects, selected DOM cards move together and persist on drop only', async (t) => {
   const h = await mountCanvas(t, { free: true });
+  const status = h.root.querySelector('[data-canvas-selection-status]');
   h.pointer('pointerdown');
   h.pointer('pointermove', h.viewport, { clientX: 550, clientY: 230 });
   assert.deepEqual(h.selected(), ['a', 'b']);
+  assert.equal(status.textContent, '0 selected');
   assert.equal(h.marquee.hidden, false);
   assert.equal(h.marquee.style.width, '550px');
   h.pointer('pointerup');
   assert.equal(h.marquee.hidden, true);
+  assert.equal(status.textContent, '2 selected');
 
   h.pointer('pointerdown', h.card('a').querySelector('.canvas-card'));
   h.pointer('pointermove', h.viewport, { clientX: 20, clientY: 10 });

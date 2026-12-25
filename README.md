@@ -72,7 +72,8 @@ saved in the ignored `test-results/` directory.
 
 ## Canvas controls
 
-- Left-click a card to select it; Shift-click adds or removes it from the selection.
+- Click or tap a card to select it; Shift-click adds or removes it from the selection.
+- Selection is shown on the cards, with no confirmation step. Click or tap empty space to clear it. Panning keeps the selection.
 - Drag empty space with the left button to select intersecting cards. Hold Shift to extend the selection.
 - Drag any selected card to move the group. A drag starts after 6 screen pixels, independent of zoom.
 - On small cards, select the card to reveal connection ports and a resize grip on an outer frame. The center stays available for dragging.

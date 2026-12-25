@@ -154,7 +154,7 @@ export function createCanvasInteractionController({
     viewport.setPointerCapture?.(pointerId);
   }
 
-  function startGesture(event, details) {
+  function startGesture(event, details, threshold = DRAG_THRESHOLD_PX) {
     gesture = {
       pointerId: event.pointerId,
       button: event.button,
@@ -166,20 +166,22 @@ export function createCanvasInteractionController({
     };
     if (details.type === 'items' || details.type === 'pan') {
       gesture.camera = getCamera();
-      gesture.drag = createDragSession(event, details.type === 'pan' && event.button !== 2
-        ? 0 : DRAG_THRESHOLD_PX);
+      gesture.drag = createDragSession(event, threshold);
     }
     // Capture before the first move, including a fast right drag outside.
     capturePointer(event.pointerId);
     if (event.button !== 2) event.preventDefault();
   }
 
-  function beginPan(event) {
+  function beginPan(event, { clearOnTap = false } = {}) {
     onInteractionReset?.();
+    // Only gestures with a click/tap alternative need to wait for movement.
+    const threshold = event.button === 2 || clearOnTap ? DRAG_THRESHOLD_PX : 0;
     startGesture(event, {
       type: 'pan',
+      clearOnTap,
       cardId: closest(event.target, '.canvas-card-position')?.dataset.itemId ?? null,
-    });
+    }, threshold);
     if (event.button === 2) suppressContextMenu = true;
     if (gesture.drag.latest.dragging) viewport.classList.add('is-panning');
   }
@@ -238,9 +240,9 @@ export function createCanvasInteractionController({
       return;
     }
 
-    // Touch and structured layouts retain their background pan gesture.
-    if (event.pointerType === 'touch' || !canSelect()) {
-      beginPan(event);
+    const selectable = canSelect();
+    if (event.pointerType === 'touch' || !selectable) {
+      beginPan(event, { clearOnTap: selectable && !event.shiftKey });
       return;
     }
     startGesture(event, { type: 'marquee', phase: 'pending', context: null });
@@ -432,6 +434,12 @@ export function createCanvasInteractionController({
     }
   }
 
+  function clearSelection() {
+    if (!canSelect() || !getSelection().selectedIds.size) return false;
+    onSelectionChange(createCanvasSelection());
+    return true;
+  }
+
   function finishGesture(event, cancelled) {
     if (!gesture) return false;
     const current = gesture;
@@ -451,6 +459,8 @@ export function createCanvasInteractionController({
       if (current.drag.latest.dragging) {
         if (cancelled) onPanCancel?.(current.camera);
         else onCameraCommit();
+      } else if (!cancelled && current.clearOnTap) {
+        clearSelection();
       } else if (!cancelled && event && current.button === 2 && onContextRequest
         && viewport.contains(event.target)) {
         onContextRequest({
@@ -463,7 +473,7 @@ export function createCanvasInteractionController({
       onMarqueeFinish(current.context, { cancelled });
     } else if (!cancelled) {
       onInteractionReset?.();
-      if (!current.additive) onSelectionChange(createCanvasSelection());
+      if (!current.additive) clearSelection();
     }
     for (const resolve of idleWaiters) resolve();
     idleWaiters.clear();
@@ -543,7 +553,8 @@ export function createCanvasInteractionController({
       event.preventDefault();
       return true;
     }
-    if (!(grip && event.key === 'Escape') && closest(event.target, EDITABLE_SELECTOR)) return false;
+    const escapeFromCard = event.key === 'Escape' && closest(event.target, '.canvas-card-position :is(button, a)');
+    if (!escapeFromCard && closest(event.target, EDITABLE_SELECTOR)) return false;
     if (pressedArrowKeys.size) keyboardAccelerated = event.shiftKey;
     if (isNavigationArrow(event.key)) {
       if (gesture || !hasNavigationFocus() || event.ctrlKey || event.metaKey || event.altKey) return false;
@@ -560,9 +571,9 @@ export function createCanvasInteractionController({
       const wasNavigating = pressedArrowKeys.size > 0;
       finishCameraNavigation();
       handled = cancelActiveGesture() || wasNavigating;
-      if (!handled && canSelect() && getSelection().selectedIds.size) {
+      if (!handled && clearSelection()) {
         onInteractionReset?.();
-        onSelectionChange(createCanvasSelection());
+        if (escapeFromCard) viewport.focus?.({ preventScroll: true });
         handled = true;
       }
     } else if (

@@ -162,6 +162,7 @@ function shellView() {
       ${guestLandingView()}
 
       <section class="canvas" aria-label="Main canvas" data-canvas>
+        <span class="canvas-selection-status" role="status" aria-atomic="true" data-canvas-selection-status>0 selected</span>
         <div class="board-viewport" data-canvas-viewport tabindex="0" aria-label="Canvas">
           <div class="canvas-grid-detail" data-grid-detail aria-hidden="true"></div>
           <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
@@ -263,12 +264,6 @@ function shellView() {
         </button>
       </nav>
 
-      <div class="connection-toolbar canvas-selection-toolbar" role="toolbar" aria-label="Selected canvas items" data-canvas-selection-toolbar hidden>
-        <button class="connection-toolbar__cancel" type="button" data-canvas-selection-clear>Clear</button>
-        <span class="connection-toolbar__count" data-canvas-selection-count>0 selected</span>
-        <button class="connection-toolbar__done" type="button" data-canvas-selection-done>Done</button>
-      </div>
-
       <div class="canvas-action-toast" role="status" data-canvas-action-toast hidden>
         <span data-canvas-action-message>Removed from canvas</span>
         <button type="button" data-canvas-action-undo>Undo</button>
@@ -320,6 +315,7 @@ export function mountApp(root, {
     geometryCanvas: root.querySelector('[data-geometry-canvas]'),
     glassCanvas: root.querySelector('[data-glass-canvas]'),
     canvasSelectionMarquee: root.querySelector('[data-canvas-selection-marquee]'),
+    canvasSelectionStatus: root.querySelector('[data-canvas-selection-status]'),
     canvasItems: root.querySelector('[data-canvas-items]'),
     navigationHud: root.querySelector('[data-navigation-hud]'),
     canvasMinimap: root.querySelector('[data-canvas-minimap]'),
@@ -336,10 +332,6 @@ export function mountApp(root, {
     connectionRetry: root.querySelector('[data-connection-retry]'),
     connectionDismiss: root.querySelector('[data-connection-dismiss]'),
     resourcePaletteHost: root.querySelector('[data-resource-palette-host]'),
-    canvasSelectionToolbar: root.querySelector('[data-canvas-selection-toolbar]'),
-    canvasSelectionCount: root.querySelector('[data-canvas-selection-count]'),
-    canvasSelectionClear: root.querySelector('[data-canvas-selection-clear]'),
-    canvasSelectionDone: root.querySelector('[data-canvas-selection-done]'),
     canvasActionToast: root.querySelector('[data-canvas-action-toast]'),
     canvasActionMessage: root.querySelector('[data-canvas-action-message]'),
     canvasActionUndo: root.querySelector('[data-canvas-action-undo]'),
@@ -783,7 +775,7 @@ export function mountApp(root, {
     marquee.style.height = `${rectangle.bottom - rectangle.top}px`;
   }
 
-  function renderCanvasSelectionUi() {
+  function renderCanvasSelectionUi({ preview = false } = {}) {
     const availableIds = new Set(
       (state.canvas?.items ?? []).map(({ id }) => id),
     );
@@ -796,10 +788,11 @@ export function mountApp(root, {
 
     const count = state.canvasSelection.selectedIds.size;
     syncNodeEmphasis();
-    root.classList.toggle('is-canvas-selection-active', count > 0);
     root.classList.toggle('is-canvas-multiselection-active', count > 1);
-    elements.canvasSelectionToolbar.hidden = count === 0;
-    elements.canvasSelectionCount.textContent = `${count} selected`;
+    const status = `${count} selected`;
+    if (!preview && elements.canvasSelectionStatus.textContent !== status) {
+      elements.canvasSelectionStatus.textContent = status;
+    }
     const selected = count === 1 && itemById([...state.canvasSelection.selectedIds][0]);
     elements.requirementsLauncher.title = selected?.kind === CARD_TYPES.REQUIREMENT
       ? 'Open selected requirement on the map' : 'Open requirements map';
@@ -1089,7 +1082,7 @@ export function mountApp(root, {
       state.canvasSelection,
       baseIds,
     );
-    renderCanvasSelectionUi();
+    renderCanvasSelectionUi({ preview: true });
     return { previousIds, baseIds };
   }
 
@@ -1104,7 +1097,7 @@ export function mountApp(root, {
       [...context.baseIds, ...intersectingIds],
     );
     renderCanvasSelectionMarquee(rectangle);
-    renderCanvasSelectionUi();
+    renderCanvasSelectionUi({ preview: true });
   }
 
   function finishCanvasMarquee(context, { cancelled }) {
@@ -2279,8 +2272,6 @@ export function mountApp(root, {
     interactionController.handleKeyUp(event);
   });
 
-  elements.canvasSelectionClear.addEventListener('click', clearCanvasSelection);
-  elements.canvasSelectionDone.addEventListener('click', clearCanvasSelection);
   elements.canvasActionUndo.addEventListener('click', () => {
     void undoItemRemoval();
   });

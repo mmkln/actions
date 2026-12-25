@@ -13,6 +13,46 @@ test.beforeEach(async ({ page }) => {
   await frame(page);
 });
 
+test('selection stays on the cards and Escape works from a focused connection port', async ({ page }) => {
+  const action = page.locator('[data-item-id="a"].canvas-card-position');
+  const thought = page.locator('[data-item-id="b"].canvas-card-position');
+  const selected = page.locator('.is-canvas-selected');
+  const port = action.locator('[data-connection-handle="top"]');
+  await action.locator('.canvas-card').click();
+  await expect(selected).toHaveCount(1);
+  await expect(page.getByRole('toolbar', { name: 'Selected canvas items' })).toHaveCount(0);
+  await expect(action.locator('[data-resize-handle]')).toBeVisible();
+  await port.focus();
+  await page.keyboard.press('Escape');
+  await expect(selected).toHaveCount(0);
+  await expect(page.locator(viewport)).toBeFocused();
+
+  await thought.locator('.canvas-card').click();
+  await action.locator('.canvas-card').click({ modifiers: ['Shift'] });
+  await expect(selected).toHaveCount(2);
+  await expect(page.getByRole('toolbar', { name: 'Selected canvas items' })).toHaveCount(0);
+  await expect(action.locator('[data-resize-handle]')).toBeHidden();
+  await page.mouse.click(800, 450);
+  await expect(selected).toHaveCount(0);
+  expect(await page.evaluate(() => window.canvasFixture.layoutWrites)).toEqual([]);
+});
+
+test.describe('touch selection', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('tap selects and clears without moving the camera or workspace buttons', async ({ page }) => {
+    const launchers = page.locator('[data-workspace-launchers]');
+    const before = await launchers.boundingBox();
+    const { camera } = await snapshot(page);
+    await page.locator('[data-item-id="a"].canvas-card-position .canvas-card').tap();
+    await expect(page.locator('.is-canvas-selected')).toHaveCount(1);
+    expect(await launchers.boundingBox()).toEqual(before);
+    await page.touchscreen.tap(188, 374);
+    await expect(page.locator('.is-canvas-selected')).toHaveCount(0);
+    expect((await snapshot(page)).camera).toEqual(camera);
+  });
+});
+
 test('real wheel pans the world, connections, grid and minimap without writing card positions', async ({ page }) => {
   const before = await snapshot(page);
   await page.mouse.move(800, 450);

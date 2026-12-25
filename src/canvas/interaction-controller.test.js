@@ -482,6 +482,33 @@ test('background click clears selection, while Shift click and right drag preser
   assert.deepEqual(h.selected(), []);
 });
 
+test('a background touch clears selection only on release, without panning for finger jitter', () => {
+  const h = createHarness();
+  h.select(['card-1', 'card-2']);
+  pointer(h, 'pointerdown', { pointerType: 'touch' });
+  pointer(h, 'pointermove', { pointerType: 'touch', clientX: 3, clientY: 2 });
+  assert.deepEqual(h.selected(), ['card-1', 'card-2']);
+  pointer(h, 'pointerup', { pointerType: 'touch' });
+  assert.deepEqual(h.selected(), []);
+  assert.deepEqual(h.calls.pans, []);
+  assert.equal(h.calls.panCommits, 0);
+});
+
+test('cancelled taps and touch pans returning to the origin never clear selection', () => {
+  const h = createHarness();
+  h.select(['card-1']);
+  const touch = { pointerType: 'touch' };
+  pointer(h, 'pointerdown', touch);
+  pointer(h, 'pointercancel', touch);
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.panCommits, 0);
+  pointer(h, 'pointerdown', touch);
+  pointer(h, 'pointermove', { ...touch, clientX: 20 });
+  pointer(h, 'pointerup', { ...touch, clientX: 0 });
+  assert.deepEqual(h.selected(), ['card-1']);
+  assert.equal(h.calls.panCommits, 1);
+});
+
 test('marquee starts at six screen pixels and selects intersecting cards, not the camera', () => {
   const h = createHarness();
   pointer(h, 'pointerdown');

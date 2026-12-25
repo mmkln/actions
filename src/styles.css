@@ -2648,72 +2648,6 @@ button:disabled {
   padding: 0 16px;
 }
 
-.connection-toolbar {
-  position: fixed;
-  z-index: 11;
-  right: 50%;
-  bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 12px);
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-panel);
-  transform: translateX(50%);
-  backdrop-filter: blur(22px);
-}
-
-.connection-toolbar[hidden] {
-  display: none;
-}
-
-.connection-toolbar button {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 11px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.connection-toolbar button:hover:not(:disabled),
-.connection-toolbar button:focus-visible {
-  outline: 0;
-  color: var(--text-primary);
-  background: var(--surface-muted);
-}
-
-.connection-toolbar .connection-toolbar__done {
-  color: var(--text-on-accent);
-  background: var(--accent);
-}
-
-.connection-toolbar .connection-toolbar__done:hover:not(:disabled),
-.connection-toolbar .connection-toolbar__done:focus-visible {
-  color: var(--text-on-accent);
-  background: var(--accent-strong);
-}
-
-.connection-toolbar button:disabled {
-  cursor: wait;
-  opacity: 0.58;
-}
-
-.connection-toolbar__count {
-  min-width: 78px;
-  padding: 0 6px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-  text-align: center;
-  white-space: nowrap;
-}
-
 .canvas-action-toast {
   position: fixed;
   z-index: 12;
@@ -3803,12 +3737,6 @@ button:disabled {
   }
 }
 
-@media (max-width: 600px) {
-  .is-canvas-selection-active .workspace-launchers {
-    bottom: calc(var(--composer-bottom-inset) + var(--composer-collapsed-height) + 70px);
-  }
-}
-
 .workspace-switch__icon,
 .workspace-switch__icon .icon {
   width: 16px;
@@ -4109,6 +4037,15 @@ button:disabled {
 
 }
 
+.canvas-selection-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .canvas-selection-marquee {
   position: absolute;
   z-index: 3;
@@ -4140,12 +4077,14 @@ button:disabled {
   top: -9px;
   right: -9px;
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   place-items: center;
+  pointer-events: none;
+  transform: scale(var(--link-inverse-scale, 1));
   border: 2px solid var(--surface);
   border-radius: 50%;
-  color: var(--text-on-accent);
+  color: var(--app-background);
   background: var(--selection);
   box-shadow: var(--shadow-control);
   font-size: 12px;

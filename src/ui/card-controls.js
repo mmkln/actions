@@ -49,6 +49,6 @@ export function createCardControls() {
       }
       project(element, size, scale);
     },
-    clear: () => sizes.clear(),
+    remove: element => sizes.delete(element),
   };
 }

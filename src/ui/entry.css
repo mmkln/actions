@@ -1,0 +1,87 @@
+.session-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(94%, 28rem);
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.entry-status:not([hidden]) {
+  position: fixed;
+  z-index: 6;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 22px;
+  border: 1px solid var(--composer-border);
+  border-radius: 999px;
+  background: var(--composer-surface);
+  color: var(--text-primary);
+  font-size: 15px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.entry-status::before {
+  content: "";
+  margin-inline: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: -12px 0 var(--accent), 12px 0 var(--accent);
+}
+
+.connection-status__close[hidden],
+.membrane-node[data-loading] .membrane-label,
+.canvas[aria-busy="true"] .card-controls { display: none; }
+
+.membrane-node .card-skeleton {
+  inline-size: min(192px, var(--content-width, 192px));
+  gap: 12px;
+}
+
+.membrane-node .card-skeleton__line {
+  background: color-mix(in srgb, var(--membrane-wire) 28%, transparent);
+  height: 15px;
+}
+
+.entry-pulse { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-entry-phase="cards"] .entry-pulse:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(10px * var(--link-inverse-scale, 1));
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 10px 4px #75d8ff, 0 0 28px 8px #2b85f570;
+    pointer-events: none;
+    animation: entry-pulse 1.65s ease-in-out infinite;
+  }
+  [data-entry-phase="cards"] .geometry-canvas { animation: entry-reveal 250ms ease-out; }
+  [data-entry-phase="cards"] :is(.glass-canvas, .canvas__items) { animation: entry-reveal 180ms ease-out; }
+  .canvas-card-position[data-resolved] .canvas-card { animation: entry-reveal 160ms ease-out; }
+  .entry-status:not([hidden])::before { animation: entry-breathe .85s ease-in-out infinite alternate; }
+  @starting-style {
+    .is-membrane :is(.workspace-launchers, .navigation-hud, .context-navigator__launcher, [data-resource-palette-host]) { opacity: 0; }
+  }
+  .is-membrane :is(.workspace-launchers, .navigation-hud, .context-navigator__launcher, [data-resource-palette-host]) {
+    transition: opacity 180ms ease-out;
+  }
+}
+
+@keyframes entry-reveal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes entry-breathe { from { opacity: .55; } to { opacity: 1; } }
+@keyframes entry-pulse {
+  0% { offset-distance: 0%; opacity: 0; }
+  20%, 75% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}

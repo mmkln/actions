@@ -161,13 +161,18 @@ function drawRegionBorder(context, region, interaction, palette, scale, membrane
     ? palette.contextAccent
     : palette.regionStroke;
   context.lineWidth = (highlighted ? 1.9 : 1.2) / scale;
-  region.islands.forEach((island) => strokeWithLabelGap(context, island, () => {
-    if (membrane) drawMembrane(context, island, palette.light, scale, highlighted);
-    else context.stroke(island.renderPath);
-  }));
+  region.islands.forEach((island) => {
+    const draw = () => {
+      if (membrane) drawMembrane(context, island, palette.light, scale, highlighted);
+      else context.stroke(island.renderPath);
+    };
+    if (region.title) strokeWithLabelGap(context, island, draw);
+    else draw();
+  });
 }
 
 function drawRegionLabels(context, region, palette) {
+  if (!region.title) return;
   region.islands.forEach(({ label }) => {
     const dotX = label.x + label.dotRadius;
     const textX = label.x + label.dotRadius * 2 + 10;

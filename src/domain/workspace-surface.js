@@ -1,17 +1,18 @@
 import { WORKSPACE_VIEW_MODES } from './workspace-view.js';
 
-export function deriveWorkspaceSurface({ authenticated, mode }) {
+export function deriveWorkspaceSurface({ authenticated, mode, boardReady = false }) {
   const board = authenticated && mode === WORKSPACE_VIEW_MODES.BOARD;
+  const tools = board && boardReady;
   const upstream = authenticated && mode === WORKSPACE_VIEW_MODES.UPSTREAM;
 
   return Object.freeze({
     showCanvas: board,
-    showBoardTools: board,
+    showBoardTools: tools,
     showUpstream: upstream,
     showDependencies: authenticated && (
       mode === WORKSPACE_VIEW_MODES.DEPENDENCIES || mode === WORKSPACE_VIEW_MODES.REQUIREMENTS
     ),
-    showResourcePalette: board,
+    showResourcePalette: tools,
     showUpstreamComposer: upstream,
   });
 }

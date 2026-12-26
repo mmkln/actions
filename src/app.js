@@ -85,13 +85,14 @@ import {
   createResourceDeleteState,
   failResourceDeletion,
 } from './domain/resource-delete-state.js';
-import { createVisualNode } from './ui/visual-node.js';
-import { normalizeThoughtKind } from './domain/thought-kinds.js';
+import { createCardReconciler } from './canvas/card-reconciler.js';
+import { wirePathData } from './canvas/connection-geometry.js';
 import { createConnectionSession } from './canvas/connection-session.js';
 import { connectionToolbarView } from './ui/connection-controls.js';
 import { connectionStatusView } from './ui/connection-status.js';
 import { icon } from './ui/icons.js';
-import { guestLandingView } from './ui/guest-landing.js';
+import { guestLandingView } from './features/guest-landing/view.js';
+import { mountGuestPreview } from './features/guest-landing/preview.js';
 import { resourceEditorView } from './ui/resource-editor.js';
 import { createThoughtKindPicker } from './ui/thought-kind-picker.js';
 import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
@@ -123,7 +124,7 @@ function shellView() {
   return `
     <main class="app-shell">
       <header class="topbar">
-        <div class="topbar__actions" data-account-actions>
+        <div class="topbar__actions" data-account-actions hidden>
           <button class="account-trigger" type="button" aria-label="Account" aria-expanded="false" data-account-button disabled>
             <span class="account-avatar" data-account-avatar aria-hidden="true" hidden>M</span>
             <span data-account-label>Checking…</span>
@@ -159,15 +160,23 @@ function shellView() {
         </div>
       </header>
 
+      <div class="session-backdrop is-membrane canvas-dot-grid" data-session-backdrop>
+        <div class="session-error" data-session-error hidden>
+          <p role="alert">Не вдалося перевірити сесію.</p>
+          <button class="session-retry" type="button" data-session-retry>Спробувати ще раз</button>
+        </div>
+      </div>
       ${guestLandingView()}
+      <div class="entry-status" data-entry-status role="status" hidden></div>
 
-      <section class="canvas" aria-label="Main canvas" data-canvas>
+      <section class="canvas" aria-label="Main canvas" data-canvas hidden>
         <span class="canvas-selection-status" role="status" aria-atomic="true" data-canvas-selection-status>0 selected</span>
         <div class="board-viewport" data-canvas-viewport tabindex="0" aria-label="Canvas">
           <div class="canvas-grid-detail" data-grid-detail aria-hidden="true"></div>
           <canvas class="geometry-canvas" data-geometry-canvas aria-hidden="true"></canvas>
           <canvas class="glass-canvas" data-glass-canvas aria-hidden="true" hidden></canvas>
           <div class="canvas-world" data-canvas-world>
+            <span class="entry-pulse" aria-hidden="true" hidden></span>
             <div class="canvas-selection-marquee" data-canvas-selection-marquee aria-hidden="true" hidden></div>
             <div class="canvas__items" data-canvas-items></div>
           </div>
@@ -295,6 +304,10 @@ export function mountApp(root, {
   root.innerHTML = shellView();
 
   const elements = {
+    sessionBackdrop: root.querySelector('[data-session-backdrop]'),
+    sessionError: root.querySelector('[data-session-error]'),
+    entryStatus: root.querySelector('[data-entry-status]'),
+    entryPulse: root.querySelector('.entry-pulse'),
     guestLanding: root.querySelector('[data-guest-landing]'),
     guestSignIn: root.querySelector('[data-guest-sign-in]'),
     guestStatus: root.querySelector('[data-guest-status]'),
@@ -355,6 +368,7 @@ export function mountApp(root, {
   const state = {
     canvas: null,
     canvasLoading: false,
+    boardReady: false,
     saving: false,
     error: null,
     connectionStatusDismissed: false,
@@ -424,7 +438,6 @@ export function mountApp(root, {
     },
   });
 
-  const cardElements = new Map();
   const controls = createCardControls();
   const grid = createBoardGrid(elements.navigationHud, elements.canvasViewport, localStorage);
   const dirtySizes = new Set();
@@ -433,12 +446,19 @@ export function mountApp(root, {
     ? createNodeMeasurements(elements.canvasItems, () => renderScheduler.request({ allItems: true, rebuildGeometry: true }))
     : null;
   const useMembrane = () => Boolean(measurements && state.workspaceView.mode === WORKSPACE_VIEW_MODES.BOARD);
+  const { elements: cardElements, reconcile: reconcileCards } = createCardReconciler({
+    host: elements.canvasItems, measurements, controls, bind: bindCard,
+  });
   const upstreamBoard = mountUpstreamBoard(elements.upstreamBoard, {
     onMove: moveUpstreamAction,
   });
   let viewportController = null;
   let interactionController = null;
   let hydrationGeneration = 0;
+  let canvasGeneration = 0;
+  let unmountGuestPreview;
+  let entryTimer;
+  let entryPhase;
   let removalTimer = null;
   let previousCardClick = null;
   const upstreamWorkspace = Object.freeze({
@@ -963,10 +983,15 @@ export function mountApp(root, {
       items: (state.canvas?.items ?? []).map(layoutState.resolve),
       connections: renderableConnections(),
       getCardRect,
-      getContextTitle: (contextItem) => itemResource(contextItem).title,
+      getContextTitle: item => isResourceHydrating(state.resourceHydration, item.kind, item.resource_id)
+        ? '' : itemResource(item).title,
       contextKind: CARD_TYPES.CONTEXT,
     });
     geometryIndex.setScene(scene);
+    // Animate along an existing wire in world coordinates, without redrawing WebGL on every frame.
+    const pulse = !state.boardReady && scene.edges[0]?.geometry;
+    elements.entryPulse.hidden = !pulse;
+    if (pulse) elements.entryPulse.style.offsetPath = `path("${wirePathData(pulse)}")`;
     geometryRenderer.setScene(scene);
     canvasMinimap.setScene(scene);
   }
@@ -1066,6 +1091,7 @@ export function mountApp(root, {
   function canvasNavigationBlocked() {
     return Boolean(
       state.sessionStatus !== 'authenticated'
+      || !state.boardReady
       || state.canvasLoading
       || !currentWorkspaceSurface().showCanvas
       || workspaceController.isOverlayOpen()
@@ -1221,6 +1247,7 @@ export function mountApp(root, {
     return deriveWorkspaceSurface({
       authenticated: state.sessionStatus === 'authenticated',
       mode: state.workspaceView.mode,
+      boardReady: state.boardReady,
     });
   }
 
@@ -1360,8 +1387,33 @@ export function mountApp(root, {
     };
   }
 
+  function syncEntryStatus(surface) {
+    const opening = surface.showCanvas && !state.boardReady && !state.error;
+    const phase = state.sessionStatus === 'checking' ? 'checking'
+      : opening ? (state.canvas ? 'cards' : 'layout') : null;
+    if (entryPhase === phase) return;
+    entryPhase = phase;
+    root.dataset.entryPhase = phase ?? 'ready';
+    elements.canvas.setAttribute('aria-busy', String(opening));
+    if (!phase) {
+      clearTimeout(entryTimer);
+      entryTimer = null;
+      elements.entryStatus.hidden = true;
+      elements.entryStatus.textContent = '';
+      return;
+    }
+    const show = () => {
+      elements.entryStatus.hidden = false;
+      elements.entryStatus.textContent = entryPhase === 'cards'
+        ? 'Завантажуємо картки…' : 'Відкриваємо Actions…';
+    };
+    if (!elements.entryStatus.hidden) show();
+    else entryTimer ??= setTimeout(show, 500);
+  }
+
   function syncWorkspaceChrome(surface = currentWorkspaceSurface()) {
-    const membrane = Boolean(measurements && surface.showBoardTools);
+    syncEntryStatus(surface);
+    const membrane = Boolean(measurements && surface.showCanvas);
     root.classList.toggle('is-membrane', membrane);
     elements.glassCanvas.hidden = !membrane;
     elements.canvas.hidden = !surface.showCanvas;
@@ -1369,8 +1421,9 @@ export function mountApp(root, {
     elements.dependencies.hidden = !surface.showDependencies;
     elements.accountRoot.inert = surface.showDependencies;
     if (!surface.showCanvas) elements.connectionStatus.hidden = true;
-    elements.navigationHud.hidden = !surface.showCanvas;
-    grid.setBoard(surface.showBoardTools);
+    elements.navigationHud.hidden = !surface.showBoardTools;
+    elements.canvasViewport.inert = !surface.showBoardTools;
+    grid.setBoard(surface.showCanvas);
     elements.workspaceLaunchers.hidden = !surface.showBoardTools;
     syncResourceControls(surface);
   }
@@ -1387,8 +1440,9 @@ export function mountApp(root, {
   }
 
   function renderWorkspace() {
-    workspaceController.activate(state.workspaceView);
     const surface = currentWorkspaceSurface();
+    const active = surface.showBoardTools || surface.showUpstream || surface.showDependencies;
+    workspaceController.activate(active ? state.workspaceView : null);
     syncWorkspaceChrome(surface);
     if (surface.showUpstream || surface.showDependencies) {
       workspaceController.render();
@@ -1463,14 +1517,18 @@ export function mountApp(root, {
 
   function renderSession() {
     const surface = deriveAppSurface(state.sessionStatus);
-    const { checking } = surface;
-
+    elements.sessionBackdrop.hidden = !surface.checking && !surface.showSessionError;
+    elements.sessionError.hidden = !surface.showSessionError;
     elements.guestLanding.hidden = !surface.showGuestLanding;
-    elements.guestSignIn.disabled = checking;
-    elements.guestSignIn.textContent = checking ? 'Checking…' : 'Sign in';
-    elements.guestStatus.textContent = state.error?.message ?? 'Uses your Majom ID';
-    elements.guestStatus.classList.toggle('is-error', Boolean(state.error));
-    syncWorkspaceChrome();
+    elements.guestStatus.hidden = !state.error;
+    if (surface.showGuestLanding) {
+      unmountGuestPreview ??= mountGuestPreview(
+        elements.guestLanding.querySelector('[data-guest-preview]'), createGlassRenderer, themeController,
+      );
+    } else {
+      unmountGuestPreview?.();
+      unmountGuestPreview = null;
+    }
     account.setSession({ status: state.sessionStatus, user: state.user });
   }
 
@@ -1938,13 +1996,12 @@ export function mountApp(root, {
       state.resourceHydration,
       references,
     );
-    renderCanvas();
-
-    if (!references.length) {
-      return;
+    if (references.length) {
+      renderCanvas();
+      syncEntryStatus(currentWorkspaceSurface());
     }
-
     try {
+      if (!references.length) return;
       const payload = await catalogApi.resolve(references);
       if (generation !== hydrationGeneration) return;
       state.resourceHydration = completeResourceHydration(
@@ -1959,7 +2016,10 @@ export function mountApp(root, {
       );
     } finally {
       if (generation === hydrationGeneration) {
-        renderCanvas();
+        const opening = !state.boardReady;
+        state.boardReady = true;
+        if (opening && currentWorkspaceSurface().showCanvas) renderWorkspace();
+        else renderCanvas();
       }
     }
   }
@@ -1972,6 +2032,7 @@ export function mountApp(root, {
     );
 
     elements.connectionStatus.hidden = !visible;
+    elements.connectionDismiss.hidden = !state.canvas;
     elements.connectionRetry.disabled = state.canvasLoading;
     elements.connectionRetry.textContent = state.canvasLoading
       ? 'Trying…'
@@ -1993,79 +2054,70 @@ export function mountApp(root, {
     }
   }
 
+  function bindCard(position, id) {
+    if (measurements) {
+      const highlight = active => {
+        hoveredId = active ? id : null;
+        syncNodeEmphasis();
+      };
+      position.addEventListener('pointerenter', () => highlight(true));
+      position.addEventListener('pointerleave', () => highlight(false));
+      position.addEventListener('focusin', () => highlight(true));
+      position.addEventListener('focusout', () => highlight(false));
+    }
+    position.addEventListener('pointerdown', event => {
+      if (event.target.closest('.canvas-card-remove')) event.stopPropagation();
+    });
+    position.addEventListener('click', event => {
+      const button = event.target.closest('[data-card-open], .canvas-card-remove');
+      if (!button) return;
+      event.stopPropagation();
+      const item = itemById(id);
+      if (!item) return;
+      if (button.matches('.canvas-card-remove')) void removeItemFromCanvas(item);
+      else if (item.kind === CARD_TYPES.REQUIREMENT) setWorkspaceView(openRequirementsView(item.resource_id));
+      else if (item.kind === CARD_TYPES.ACTION) setWorkspaceView(openDependenciesView(item.resource_id));
+    });
+  }
+
   function renderCanvas() {
     const authenticated = state.sessionStatus === 'authenticated';
     // An earlier canvas request may settle after switching workspaces.
     if (authenticated && !currentWorkspaceSurface().showCanvas) return;
-    dirtySizes.clear();
-    measurements?.clear();
-    controls.clear();
-    hoveredId = null;
     renderConnectionStatus();
-    elements.canvasItems.replaceChildren();
-    cardElements.clear();
-
     if (!authenticated) {
+      reconcileCards([]);
+      dirtySizes.clear();
+      hoveredId = null;
       elements.emptyState.hidden = true;
-      workspaceController.render();
       return;
     }
 
-    for (const item of state.canvas?.items ?? []) {
-      if (item.kind === CARD_TYPES.CONTEXT) continue;
-      const isExternalResource = isExternalCardType(item.kind);
-      const demoResource = findDemoResource(item);
-      const resource = itemResource(item);
-      const loading = Boolean(
-        isExternalResource
-        && !demoResource
-        && isResourceHydrating(
-          state.resourceHydration,
-          item.kind,
-          item.resource_id,
-        )
-      );
-      const canOpen = item.kind === CARD_TYPES.ACTION || item.kind === CARD_TYPES.REQUIREMENT;
-      const position = createVisualNode(item.id, {
-        type: item.kind, title: resource.title, knowledgeKind: resource.knowledge_kind,
-        link: resource.link, loading, canOpen, controls: true,
-      }, measurements, isCentered(layoutState.resolve(item)));
-      if (item.kind === CARD_TYPES.THOUGHT) {
-        position.dataset.knowledgeKind = normalizeThoughtKind(resource.knowledge_kind);
-      }
-      position.dataset.itemId = item.id;
-      position.style.zIndex = '2';
-      if (useMembrane()) {
-        const highlight = active => {
-          hoveredId = active ? item.id : null;
-          syncNodeEmphasis();
+    const cards = (state.canvas?.items ?? [])
+      .filter(item => item.kind !== CARD_TYPES.CONTEXT)
+      .map(item => {
+        const resource = itemResource(item);
+        const layout = layoutState.resolve(item);
+        const loading = isResourceHydrating(state.resourceHydration, item.kind, item.resource_id)
+          && !findDemoResource(item);
+        return {
+          id: item.id,
+          manual: Boolean(manualSize(layout)),
+          centered: isCentered(layout),
+          props: {
+            type: item.kind, title: resource.title, knowledgeKind: resource.knowledge_kind,
+            link: resource.link, loading,
+            canOpen: item.kind === CARD_TYPES.ACTION || item.kind === CARD_TYPES.REQUIREMENT,
+          },
         };
-        position.addEventListener('pointerenter', () => highlight(true));
-        position.addEventListener('pointerleave', () => highlight(false));
-        position.addEventListener('focusin', () => highlight(true));
-        position.addEventListener('focusout', () => highlight(false));
-      }
-      const removeButton = position.querySelector('.canvas-card-remove');
-      const openButton = position.querySelector('[data-card-open]');
-      if (openButton && canOpen) {
-        openButton.addEventListener('click', (event) => {
-          event.stopPropagation();
-          if (item.kind === CARD_TYPES.REQUIREMENT) setWorkspaceView(openRequirementsView(item.resource_id));
-          else setWorkspaceView(openDependenciesView(item.resource_id));
-        });
-      }
-      removeButton?.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
       });
-      removeButton?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        void removeItemFromCanvas(item);
-      });
-      cardElements.set(item.id, position);
-      elements.canvasItems.append(position);
-      const current = layoutState.resolve(item);
-      if (manualSize(current) || (!position.dataset.lens && isCentered(current))) {
-        applyCardSize(item.id);
+    reconcileCards(cards);
+    if (!cardElements.has(hoveredId)) hoveredId = null;
+    for (const { id, centered, manual } of cards) {
+      const position = cardElements.get(id);
+      if (manual || position.hasAttribute('data-manual-size')
+        || position.hasAttribute('data-grid-size') || (!position.dataset.lens && centered)) {
+        applyCardSize(id);
       }
     }
     measurements?.sync();
@@ -2089,26 +2141,34 @@ export function mountApp(root, {
     if (state.sessionStatus !== 'authenticated') {
       return;
     }
+    const generation = ++canvasGeneration;
     interactionController?.reset();
     workspaceController.closeOverlay({ restoreFocus: false });
     state.canvasLoading = true;
+    state.error = null;
+    syncEntryStatus(currentWorkspaceSurface());
     links.reset();
     connectionUpdates.clear();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
     renderCanvas();
     try {
-      state.canvas = await api.getCanvas();
-      state.connections = (state.canvas.connections ?? []).map(normalizeConnection);
-      state.error = null;
-      void loadResources();
+      const canvas = await api.getCanvas();
+      if (generation !== canvasGeneration) return;
+      state.connections = (canvas.connections ?? []).map(normalizeConnection);
+      state.canvas = canvas;
     } catch (error) {
+      if (generation !== canvasGeneration) return;
       state.error = error;
       state.connectionStatusDismissed = false;
-    } finally {
-      state.canvasLoading = false;
-      renderCanvas();
     }
+    state.canvasLoading = false;
+    if (state.error) {
+      syncEntryStatus(currentWorkspaceSurface());
+      renderCanvas();
+      return;
+    }
+    await loadResources();
   }
 
   elements.workspaceSwitch.addEventListener('click', () => {
@@ -2193,9 +2253,11 @@ export function mountApp(root, {
   });
 
   async function handleSignOut() {
+    canvasGeneration += 1;
+    hydrationGeneration += 1;
     interactionController?.reset();
     for (const workspace of Object.values(graphWorkspaces)) workspace.deactivate();
-    await authSession.signOut();
+    const signingOut = authSession.signOut();
     boardWorkspace.reset();
     state.canvas = null;
     state.upstream = createUpstreamState();
@@ -2203,7 +2265,6 @@ export function mountApp(root, {
     links.reset();
     state.canvasSelection = createCanvasSelection();
     renderCanvasSelectionMarquee(null);
-    hydrationGeneration += 1;
     state.resourceHydration = createResourceHydrationState();
     state.resourceEditor = createResourceEditorState();
     state.resourceDeletion = createResourceDeleteState();
@@ -2215,10 +2276,12 @@ export function mountApp(root, {
     state.error = null;
     state.user = null;
     state.sessionStatus = 'guest';
+    state.boardReady = false;
     state.canvasLoading = false;
     viewportController.reset();
     renderSession();
     renderWorkspace();
+    await signingOut;
   }
 
   elements.canvasViewport.addEventListener('click', event => {
@@ -2296,6 +2359,7 @@ export function mountApp(root, {
   });
 
   async function initialize() {
+    state.sessionStatus = 'checking';
     renderSession();
     renderWorkspace();
     const session = await authSession.restore();
@@ -2314,6 +2378,7 @@ export function mountApp(root, {
     await ensureWorkspaceData();
   }
 
+  root.querySelector('[data-session-retry]').addEventListener('click', initialize);
   initialize();
 }
 

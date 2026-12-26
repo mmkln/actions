@@ -9,6 +9,7 @@ test('exposes only board-owned tools on the board', () => {
     deriveWorkspaceSurface({
       authenticated: true,
       mode: WORKSPACE_VIEW_MODES.BOARD,
+      boardReady: true,
     }),
     {
       showCanvas: true,
@@ -19,6 +20,13 @@ test('exposes only board-owned tools on the board', () => {
       showUpstreamComposer: false,
     },
   );
+});
+
+test('opening a board renders the scene but not the tools or palette', () => {
+  const surface = deriveWorkspaceSurface({
+    authenticated: true, mode: WORKSPACE_VIEW_MODES.BOARD, boardReady: false,
+  });
+  assert.deepEqual(Object.keys(surface).filter(key => surface[key]), ['showCanvas']);
 });
 
 test('dependency maps do not expose the canvas, search palette or upstream', () => {

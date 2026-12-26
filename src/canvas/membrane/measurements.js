@@ -61,6 +61,14 @@ export function createNodeMeasurements(host, invalidate) {
       byId.set(id, content);
       observer.observe(content);
     },
+    remove(id) {
+      const content = byId.get(id);
+      if (!content) return;
+      observer.unobserve(content);
+      entries.delete(content);
+      byId.delete(id);
+      sizes.delete(id);
+    },
     setSize(id, size, centered = false) {
       const content = byId.get(id);
       const entry = entries.get(content);

@@ -40,6 +40,18 @@ function membraneContentView({ type, title, knowledgeKind, link, loading }) {
   return `<${tag} class="membrane-title" ${details.text.length > 40 ? 'data-long' : ''} title="${text}">${text}</${tag}>`;
 }
 
+export function updateMembraneContent(article, props) {
+  if (props.loading) {
+    article.dataset.loading = 'true';
+    article.setAttribute('aria-busy', 'true');
+  } else {
+    article.removeAttribute('data-loading');
+    article.removeAttribute('aria-busy');
+  }
+  article.querySelector('.membrane-content').innerHTML =
+    membraneLabelView(props.appearance) + membraneContentView(props);
+}
+
 export function membraneNodeView(props) {
   const { type, appearance, loading } = props;
   const { shape, layout, accent, material } = appearance;

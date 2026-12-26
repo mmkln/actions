@@ -91,6 +91,66 @@ test('restores a persisted session through refresh and identity validation', asy
   assert.equal(storage.value('actions:refresh-token:v1'), 'rotated-refresh');
 });
 
+for (const stage of ['network', 'refresh', 'identity']) {
+  test('keeps the refresh token and retries after a temporary failure: ' + stage, async () => {
+    const key = 'actions:refresh-token:v1';
+    const storage = createStorage({ [key]: 'old' });
+    let failing = true;
+    const session = createAuthSession({
+      apiBaseUrl: '/api', frontendUrl: '/', storage, location: { hash: '' }, history: {},
+      fetchImpl: async (url, options) => {
+        if (failing && stage === 'network') throw new TypeError('offline');
+        const refresh = url.endsWith('/refresh/');
+        if (failing && stage === (refresh ? 'refresh' : 'identity')) return jsonResponse({}, 503);
+        if (refresh) {
+          assert.equal(JSON.parse(options.body).refresh, storage.value(key));
+          return jsonResponse({ access: 'ok', refresh: 'rotated' });
+        }
+        return jsonResponse({ user: { id: '1', email: 'person@example.com' } });
+      },
+    });
+    assert.equal((await session.restore()).status, 'error');
+    assert.equal(storage.value(key), stage === 'identity' ? 'rotated' : 'old');
+    failing = false;
+    assert.equal((await session.restore()).status, 'authenticated');
+  });
+}
+
+test('only a rejected refresh clears the session, including during API token refresh', async () => {
+  const key = 'actions:refresh-token:v1';
+  const storage = createStorage({ [key]: 'old' });
+  let status = 429;
+  const session = createAuthSession({
+    apiBaseUrl: '/api', frontendUrl: '/', storage, location: { hash: '' }, history: {},
+    fetchImpl: async () => jsonResponse({}, status),
+  });
+  await assert.rejects(session.getAccessToken());
+  assert.equal(storage.value(key), 'old');
+  status = 401;
+  assert.equal((await session.restore()).status, 'guest');
+  assert.equal(storage.value(key), null);
+});
+
+test('a late token response cannot restore a session after sign-out', async () => {
+  const key = 'actions:refresh-token:v1';
+  const storage = createStorage({ [key]: 'old' });
+  const refresh = Promise.withResolvers();
+  const session = createAuthSession({
+    apiBaseUrl: '/api', frontendUrl: '/', storage, location: { hash: '' }, history: {},
+    fetchImpl: async url => {
+      if (url.endsWith('/refresh/')) return refresh.promise;
+      throw new TypeError('Offline during sign-out');
+    },
+  });
+  const pending = session.getAccessToken();
+  await session.signOut();
+  assert.equal(storage.value(key), null);
+  refresh.resolve(jsonResponse({ access: 'late', refresh: 'rotated' }));
+  await assert.rejects(pending);
+  assert.equal(storage.value(key), null);
+  await assert.rejects(session.getAccessToken());
+});
+
 test('builds an allowlisted return target for sign in and account switching', () => {
   const assigned = [];
   const session = createAuthSession({

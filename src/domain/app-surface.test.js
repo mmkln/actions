@@ -3,11 +3,12 @@ import test from 'node:test';
 
 import { deriveAppSurface } from './app-surface.js';
 
-test('shows a pending guest surface while the session is being restored', () => {
+test('never shows the guest screen while restoring a session', () => {
   assert.deepEqual(deriveAppSurface('checking'), {
     authenticated: false,
     checking: true,
-    showGuestLanding: true,
+    showGuestLanding: false,
+    showSessionError: false,
     showWorkspace: false,
   });
 });
@@ -17,6 +18,7 @@ test('shows the guest surface when there is no authenticated session', () => {
     authenticated: false,
     checking: false,
     showGuestLanding: true,
+    showSessionError: false,
     showWorkspace: false,
   });
 });
@@ -26,6 +28,13 @@ test('shows only the workspace for an authenticated session', () => {
     authenticated: true,
     checking: false,
     showGuestLanding: false,
+    showSessionError: false,
     showWorkspace: true,
   });
+});
+
+test('a session error is retryable without showing the guest or the workspace', () => {
+  const surface = deriveAppSurface('error');
+  assert.equal(surface.showSessionError, true);
+  assert.equal(surface.showGuestLanding || surface.showWorkspace, false);
 });

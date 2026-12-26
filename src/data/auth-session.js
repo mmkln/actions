@@ -24,6 +24,13 @@ function responseMessage(payload, fallback) {
   return typeof payload?.detail === 'string' ? payload.detail : fallback;
 }
 
+function sessionFailure(response, payload, fallback, refreshing = false) {
+  const rejected = response.status === 401 || response.status === 403
+    || (refreshing && response.status === 400);
+  const Failure = rejected ? AuthenticationRequiredError : Error;
+  return new Failure(responseMessage(payload, fallback));
+}
+
 export function createAuthSession({
   apiBaseUrl,
   authMode = 'sso',
@@ -83,8 +90,7 @@ export function createAuthSession({
     );
   }
 
-  async function exchangeSsoCallback() {
-    const { code, error } = parseSsoFragment(location.hash);
+  async function exchangeSsoCallback({ code, error }) {
     if (!code && !error) {
       return false;
     }
@@ -148,15 +154,14 @@ export function createAuthSession({
       });
       const payload = await responsePayload(response);
       if (!response.ok) {
-        throw new AuthenticationRequiredError(
-          responseMessage(payload, 'Your session has ended.'),
-        );
+        throw sessionFailure(response, payload, 'Your session has ended.', true);
       }
 
       const refreshed = parseRefreshResponse(payload);
       if (!refreshed) {
         throw new Error('The server returned an invalid token refresh.');
       }
+      if (tokenToRefresh !== refreshToken) throw new AuthenticationRequiredError();
       accessToken = refreshed.accessToken;
       if (refreshed.refreshToken) {
         storeRefreshToken(refreshed.refreshToken);
@@ -180,9 +185,7 @@ export function createAuthSession({
     });
     const payload = await responsePayload(response);
     if (!response.ok) {
-      throw new AuthenticationRequiredError(
-        responseMessage(payload, 'Could not validate your session.'),
-      );
+      throw sessionFailure(response, payload, 'Could not validate your session.');
     }
 
     const identity = parseIdentityResponse(payload);
@@ -194,13 +197,15 @@ export function createAuthSession({
 
   return Object.freeze({
     async restore() {
+      // An SSO callback is single-use: retry it through a fresh sign-in, never replay the code.
+      const callback = parseSsoFragment(location.hash);
       try {
         if (authMode === 'dev') {
           await requestDevelopmentSession();
           return { status: 'authenticated', user: account };
         }
 
-        const completedLogin = await exchangeSsoCallback();
+        const completedLogin = await exchangeSsoCallback(callback);
         if (!completedLogin) {
           if (!refreshToken) {
             clearSession();
@@ -211,8 +216,14 @@ export function createAuthSession({
         }
         return { status: 'authenticated', user: account };
       } catch (error) {
-        clearSession();
-        return { status: 'guest', user: null, error };
+        if (error instanceof AuthenticationRequiredError) {
+          clearSession();
+          return { status: 'guest', user: null };
+        }
+        if (authMode !== 'dev' && (callback.code || callback.error)) {
+          return { status: 'guest', user: null, error };
+        }
+        return { status: 'error', user: null, error };
       }
     },
 
@@ -223,7 +234,7 @@ export function createAuthSession({
       try {
         return await refreshAccessToken();
       } catch (error) {
-        clearSession();
+        if (error instanceof AuthenticationRequiredError) clearSession();
         throw error;
       }
     },
@@ -242,6 +253,7 @@ export function createAuthSession({
 
     async signOut() {
       const tokenToRevoke = refreshToken;
+      clearSession();
       try {
         if (tokenToRevoke) {
           await fetchImpl(`${apiBaseUrl}/auth/token/blacklist/`, {
@@ -253,8 +265,8 @@ export function createAuthSession({
             body: JSON.stringify({ refresh: tokenToRevoke }),
           });
         }
-      } finally {
-        clearSession();
+      } catch {
+        // Local sign-out must also work offline. Do not retry with another account's token.
       }
     },
   });

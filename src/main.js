@@ -7,6 +7,8 @@ import './features/context-navigator/styles.css';
 import './features/dependencies/styles.css';
 import './canvas/membrane/theme.css';
 import './canvas/membrane/nodes.css';
+import './features/guest-landing/styles.css';
+import './ui/entry.css';
 import { createGlassRenderer } from './canvas/membrane/glass-renderer.js';
 import { createBoardWithContextNavigator } from './features/context-navigator/board-adapter.js';
 

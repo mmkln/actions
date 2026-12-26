@@ -4,7 +4,8 @@ export function deriveAppSurface(sessionStatus) {
   return Object.freeze({
     authenticated,
     checking: sessionStatus === 'checking',
-    showGuestLanding: !authenticated,
+    showGuestLanding: sessionStatus === 'guest',
+    showSessionError: sessionStatus === 'error',
     showWorkspace: authenticated,
   });
 }

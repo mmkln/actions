@@ -89,7 +89,10 @@ export function getConnectionPathGeometry(source, target) {
 }
 
 export function getConnectionPathData(source, target) {
-  const geometry = getConnectionPathGeometry(source, target);
+  return wirePathData(getConnectionPathGeometry(source, target));
+}
+
+export function wirePathData(geometry) {
   const {
     start,
     firstControl,

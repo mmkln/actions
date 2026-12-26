@@ -1,4 +1,12 @@
-import { el, icon, states } from './view.js';
+import { el, icon } from '../graph-workspace/view.js';
+
+export const states = {
+  ready: 'Доступно зараз',
+  locked: 'Заблоковано',
+  done: 'Завершено',
+  group: 'Є незавершені складові',
+  closed: 'Батьківська дія завершена',
+};
 
 export function renderDetails(details, model, info, { row, target, name }, editor) {
   const { node, path, gates, stops, steps, unlocks, external, required, groups, shared } = info;

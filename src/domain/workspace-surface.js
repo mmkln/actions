@@ -9,8 +9,8 @@ export function deriveWorkspaceSurface({ authenticated, mode, boardReady = false
     showCanvas: board,
     showBoardTools: tools,
     showUpstream: upstream,
-    showDependencies: authenticated && (
-      mode === WORKSPACE_VIEW_MODES.DEPENDENCIES || mode === WORKSPACE_VIEW_MODES.REQUIREMENTS
+    showGraphWorkspace: authenticated && (
+      mode === WORKSPACE_VIEW_MODES.ACTION || mode === WORKSPACE_VIEW_MODES.DEPENDENCIES || mode === WORKSPACE_VIEW_MODES.REQUIREMENTS
     ),
     showResourcePalette: tools,
     showUpstreamComposer: upstream,

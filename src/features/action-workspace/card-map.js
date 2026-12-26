@@ -4,8 +4,8 @@ import { createCanvasInteractionController } from '../../canvas/interaction-cont
 import { syncCanvasGrid } from '../../canvas/grid-projection.js';
 import { createNodeMeasurements } from '../../canvas/membrane/measurements.js';
 import { createVisualNode } from '../../ui/visual-node.js';
-import { bindHandle } from './gestures.js';
-import { boundsOf, layoutCards, visibleActions } from './card-layout.js';
+import { bindHandle } from '../graph-workspace/gestures.js';
+import { boundsOf, layoutCards } from './card-layout.js';
 import { makeWire, hitWire, drawCardWires } from './card-wires.js';
 
 export function createCardMap(get, select, remember, { busy, defaultKind, open }, { createGlassRenderer, themeController }) {
@@ -179,16 +179,10 @@ export function createCardMap(get, select, remember, { busy, defaultKind, open }
   const observer = new ResizeObserver(resize);
   observer.observe(surface);
   const unsubscribe = themeController.subscribe(invalidate);
-  function mountCards() {
+  function mountCards(visible) {
     measurements.clear();
     elements.clear();
     const nodes = document.createDocumentFragment();
-    let visible = visibleActions(model, scope);
-    // Removing an edge may have detached the selection from the saved branch.
-    if (!visible.has(selected)) {
-      scope = selected;
-      visible = visibleActions(model, scope);
-    }
     for (const id of visible) {
       const node = model.nodes.get(id);
       const element = createVisualNode(id, { type: 'action', title: node.title, controls: false }, measurements);
@@ -233,23 +227,19 @@ export function createCardMap(get, select, remember, { busy, defaultKind, open }
     scene();
   }
   return {
-    show(next, info, saved, mode, routeId) {
+    show(next, info, saved, mode, { rootActionId, visible }) {
       const id = info.node.id;
-      const restore = saved?.layout === 'cards';
-      let focus = scope;
-      if (restore) focus = saved.scope;
-      else if (!model || mode === 'branch' || !cards.has(id)) focus = routeId;
-      if (!next.nodes.has(focus)) focus = null;
-      const rebuild = next !== model || focus !== scope;
+      const restore = saved?.layout === 'cards' && saved.scope === rootActionId;
+      const rebuild = next !== model || rootActionId !== scope;
       model = next;
       selected = id;
-      scope = focus;
+      scope = rootActionId;
       resize();
       if (rebuild) {
-        mountCards();
+        mountCards(visible);
         arrange(!restore);
       }
-      if (restore && saved.scope === scope && saved.width === width && saved.height === height) camera.reset(saved);
+      if (restore && saved.width === width && saved.height === height) camera.reset(saved);
       else if (restore || mode === 'branch') fit(cards.values());
       for (const [key, element] of elements) {
         element.querySelector('[data-node-id]').setAttribute('aria-pressed', String(key === id));

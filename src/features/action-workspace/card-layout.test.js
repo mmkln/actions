@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createActionGraph } from '../../domain/action-graph/model.js';
-import { projectDependencies } from './projection.js';
-import { layoutCards, visibleActions } from './card-layout.js';
+import { projectDependencies } from '../action-graph/projection.js';
+import { layoutCards } from './card-layout.js';
+import { visibleActions } from './scope.js';
 import { routeConnection } from '../../canvas/membrane/connection-routing.js';
 import { measureNode } from '../../canvas/membrane/node-geometry.js';
 import { resolveNodeAppearance } from '../../canvas/membrane/appearance.js';
@@ -24,7 +25,8 @@ test('focused actions show the branch and direct gates but exclude unrelated act
   assert.ok(!branch.has('free'));
   assert.deepEqual(visibleActions(model, 'abs'), branch);
   assert.deepEqual(visibleActions(model, 'boxing'), new Set(['boxing', 'training', 'external']));
-  assert.deepEqual(visibleActions(model, null), new Set(model.order));
+  assert.equal(visibleActions(model, null), null);
+  assert.equal(visibleActions(model, 'missing'), null);
 });
 
 for (const aspect of [.45, 1.65]) {

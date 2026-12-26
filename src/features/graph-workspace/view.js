@@ -1,25 +1,16 @@
-import { icons } from './renderer.js';
+import { icons } from './icons.js';
 
-export const mapMarkup = (labels, cards = false) => `
+export const mapMarkup = (labels, { surfaceClass = '', layers = '', tools = '', controls = '' } = {}) => `
     <section id="dep-map" aria-label="${labels.map}">
-      <div id="dep-surface" ${cards ? 'class="canvas-dot-grid"' : ''}>
+      <div id="dep-surface" class="${surfaceClass}">
         <canvas aria-hidden="true"></canvas>
-        ${cards ? '<canvas id="dep-glass" class="glass-canvas" aria-hidden="true"></canvas>' : ''}
+        ${layers}
         <div id="dep-nodes" role="group" tabindex="-1" aria-label="${labels.nodes}"></div>
         <button id="dep-port" type="button" aria-label="Додати зв’язок" title="Перетягніть або натисніть, щоб додати зв’язок" hidden>+</button>
-        ${labels.search ? '<div id="dep-action-label" aria-hidden="true" hidden></div>' : ''}
       </div>
       <div class="dep-tools">
       <button id="dep-back" aria-label="На канвас" title="На канвас"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>Канвас</span></button>
-      ${labels.search ? `<button id="dep-prev" hidden aria-label="Попередній перегляд" title="Попередній перегляд">↶</button>
-      <div id="dep-finder">
-        <div class="field">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-          <input id="dep-query" type="search" placeholder="${labels.search}" aria-label="${labels.search}" aria-controls="dep-matches" autocomplete="off">
-          <kbd>/</kbd>
-        </div>
-        <div id="dep-matches" hidden></div>
-      </div>` : ''}
+      ${tools}
       </div>
       <div id="dep-overlay" role="dialog" aria-label="${labels.dialog}" hidden></div>
       <div id="dep-notice" role="status" hidden><span></span><button id="dep-undo">Скасувати</button><button id="dep-dismiss" aria-label="Закрити">×</button></div>
@@ -33,24 +24,7 @@ export const mapMarkup = (labels, cards = false) => `
         </svg>
         <span>Деталі</span>
       </button>
-      ${labels.legend ? `<details id="dep-legend">
-        <summary aria-label="Умовні позначення" title="Умовні позначення">?</summary>
-        <div>
-          ${labels.legend.map(([kind, label]) => `<span><i class="${kind}"></i>${label}</span>`).join('')}
-          <div id="dep-states"></div>
-          <p>${labels.help}</p>
-        </div>
-      </details>
-      <canvas id="dep-overview" hidden aria-hidden="true" title="Перетягнути область перегляду"></canvas>
-      <div id="dep-zoom">
-        <button id="dep-fit" title="Вписати всю карту" aria-label="Уся карта">
-          <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5" aria-hidden="true"><path d="M1 6V1h5m4 0h5v5m0 4v5h-5m-4 0H1v-5"/></svg>
-          <span>Уся карта</span>
-        </button>
-        <button id="dep-minus" aria-label="Зменшити масштаб">−</button>
-        <output id="dep-scale" aria-label="Масштаб">100%</output>
-        <button id="dep-plus" aria-label="Збільшити масштаб">+</button>
-      </div>` : ''}
+      ${controls}
       <div id="dep-empty" role="status" hidden>
         <h1></h1>
         <p></p>
@@ -60,13 +34,6 @@ export const mapMarkup = (labels, cards = false) => `
     <aside id="dep-details" hidden aria-label="${labels.details}"></aside>
 `;
 
-export const states = {
-  ready: 'Доступно зараз',
-  locked: 'Заблоковано',
-  done: 'Завершено',
-  group: 'Є незавершені складові',
-  closed: 'Батьківська дія завершена',
-};
 export function el(tag, text) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;

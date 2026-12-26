@@ -1,15 +1,16 @@
-import { createRows, el, icon, mapMarkup } from './view.js';
-import { setupSearch } from './search.js';
+import { createRows, mapMarkup } from './view.js';
+import { createGraphWrites } from './writes.js';
 import { writeRelation, relationError } from './relations.js';
 import { createRelationMenu } from './relation-menu.js';
 
 // A visit owns its DOM, camera, observer, and read requests. No graph cache
 // survives leaving the page (other workspaces can change actions).
-export function createGraphWorkspace({ host, api, navigate, onExit, onActionCreated, resolvePlacement, setCompleted }, definition) {
-  const { createMap, project, renderPanel, labels, selectionKey, relations } = definition;
+export function createGraphWorkspace({
+  host, api, navigate, onExit, onActionCreated, setCompleted, writes = createGraphWrites(),
+}, definition) {
+  const { presentation, project, renderPanel, labels, selectionKey, relations, toView } = definition;
   let visit;
   let route;
-  let pendingWrite;
   function deactivate() {
     visit?.destroy();
     visit = null;
@@ -17,20 +18,29 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
 
   function mount() {
     const historyKey = route.mode;
-    host.classList.toggle('is-membrane', !!definition.cards);
+    host.dataset.layout = presentation.id;
+    if (presentation.className) host.classList.add(presentation.className);
     host.dataset.graph = historyKey;
     host.setAttribute('aria-label', labels.map);
-    host.innerHTML = mapMarkup(labels, definition.cards);
+    host.innerHTML = mapMarkup(labels, presentation.markup(labels));
     const get = (key) => host.querySelector('#dep-' + key);
     const details = get('details');
     const toggle = get('toggle-details');
     const empty = get('empty');
-    const previous = get('prev');
-    const legend = get('legend');
     const notice = get('notice');
     const busy = () => saving || !!request || disposed || !model;
-    const map = createMap(get, select, scheduleRemember, {
-      busy, defaultKind: relations.defaultKind, open: (draft) => menu.open(draft),
+    let model, rows, selected, request, timer, scope;
+    let saving = false;
+    let disposed = false;
+    const map = presentation.mount({
+      get, select, labels,
+      remember: scheduleRemember,
+      current: () => ({ model, rows }),
+      previous() {
+        remember();
+        history.back();
+      },
+      interactions: { busy, defaultKind: relations.defaultKind, open: (draft) => menu.open(draft) },
     });
     const menu = createRelationMenu({ get, map, current: () => model, select, change, busy, relations });
     let inverse;
@@ -46,11 +56,6 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
         notice.querySelector('span').textContent = relationError(e);
       }
     };
-    const search = labels.search && setupSearch(get, () => ({ model, rows }), labels.notFound);
-    let model, rows, selected, request, timer;
-    let saving = false;
-    let disposed = false;
-
     function showDetails(visible) {
       details.hidden = !visible;
       toggle.setAttribute('aria-expanded', String(visible));
@@ -61,20 +66,6 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
     toggle.onclick = () => showDetails(details.hidden);
     get('back').onclick = onExit;
     get('retry').onclick = () => load({ force: true });
-    if (get('fit')) {
-      get('fit').onclick = map.fit;
-      get('plus').onclick = () => map.zoom(1.25);
-      get('minus').onclick = () => map.zoom(0.8);
-    }
-    if (previous) previous.onclick = () => {
-      remember();
-      history.back();
-    };
-    for (const [type, label] of Object.entries(labels.states ?? {})) {
-      const item = el('span', label);
-      item.prepend(icon(type));
-      get('states').append(item);
-    }
 
     function remember() {
       clearTimeout(timer);
@@ -93,18 +84,19 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
 
     function show(id, mode, camera) {
       selected = id;
-      if (previous) previous.hidden = !history.state?.[historyKey + 'Back'];
       const info = model.inspect(id);
       menu.close();
-      search?.close();
       renderPanel(details, model, info, rows, menu.open, toggleCompletion);
-      map.show(model, info, camera, mode, route[selectionKey]);
+      map.show(model, info, camera, mode, {
+        ...scope, canGoBack: !!history.state?.[historyKey + 'Back'],
+      });
     }
 
     function select(id, mode) {
       if (id !== route[selectionKey] || mode === 'branch' || mode === 'focus') {
         remember();
-        route = navigate(id, { replace: false });
+        route = navigate(toView(id, mode, route, scope), { replace: false });
+        scope = definition.resolveScope?.(model, route);
       }
       show(id, mode);
     }
@@ -112,8 +104,14 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
     function restore(camera) {
       clearTimeout(timer);
       const saved = history.state?.[historyKey];
-      if (route[selectionKey] && !model.nodes.has(route[selectionKey])) {
-        route = navigate(null, { replace: true });
+      scope = definition.resolveScope?.(model, route);
+      if (scope?.error) {
+        message(...scope.error);
+        return;
+      }
+      const requested = route[selectionKey];
+      if (requested && !(scope?.visible ?? model.nodes).has(requested)) {
+        route = navigate(toView(scope?.fallbackId ?? null, 'restore', route, scope), { replace: true });
       }
       if (!model.order.length) {
         message(...labels.empty);
@@ -129,7 +127,6 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
       selected = null;
       menu.close();
       map.clear();
-      search?.close();
       details.replaceChildren();
       empty.hidden = false;
       empty.querySelector('h1').textContent = title;
@@ -143,13 +140,13 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
       if (!model) message('Завантаження карти…');
       try {
         // A write started on a previous visit may still be settling.
-        if (pendingWrite) await pendingWrite.catch(() => {});
+        await writes.settled();
         if (disposed) return;
-        if ('legacyItemId' in route) {
-          const legacy = route;
-          const id = legacy.legacyItemId && await resolvePlacement(legacy.legacyItemId);
+        if (definition.resolveRoute) {
+          const original = route;
+          const resolved = await definition.resolveRoute(original);
           if (disposed) return;
-          if (route === legacy) route = navigate(id, { replace: true });
+          if (original === route && resolved !== original) route = navigate(resolved, { replace: true });
         }
         const payload = await api.getGraph({ signal: request.signal });
         if (disposed) return;
@@ -178,8 +175,7 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
       get('undo').hidden = true;
       notice.hidden = true;
       try {
-        pendingWrite = setCompleted(node.action);
-        await pendingWrite;
+        await writes.run(() => setCompleted(node.action));
         saved = true;
       } catch (error) {
         if (disposed) return;
@@ -189,7 +185,6 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
           : 'Не вдалося змінити стан дії. Спробуйте ще раз.';
         if (error.status !== 409) return;
       } finally {
-        pendingWrite = null;
         saving = false;
       }
       if (!disposed) await load({ force: true, saved });
@@ -201,8 +196,7 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
       let saved = false,
         pair;
       try {
-        pendingWrite = writeRelation(api, command);
-        const reverse = await pendingWrite;
+        const reverse = await writes.run(() => writeRelation(api, command));
         const linked = command.operation === 'linked';
         if (linked) onActionCreated?.();
         if (command.operation === 'linked' || command.operation === 'add') pair = reverse.edge;
@@ -224,7 +218,6 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
         inverse = null;
         notice.hidden = true;
       } finally {
-        pendingWrite = null;
         saving = false;
       }
       if (!disposed) {
@@ -247,18 +240,11 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
         return true;
       }
       if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return false;
-      if (event.key === 'Escape' && legend?.open) {
-        legend.open = false;
-        legend.querySelector('summary').focus();
-      } else if (event.key === 'Escape' && !event.repeat && history.state?.[historyKey + 'Back']) {
+      if (!map.handleKeyDown?.(event.key, selected)) {
+        if (event.key !== 'Escape' || event.repeat || !history.state?.[historyKey + 'Back']) return false;
         remember();
         history.back();
-      } else if (selected && search && event.key === '/') {
-        search.focus();
-      } else if (selected && map.zoom && ['+', '=', '-', '0'].includes(event.key)) {
-        if (event.key === '0') map.fit();
-        else map.zoom(event.key === '-' ? 0.8 : 1.25);
-      } else return false;
+      }
       event.preventDefault();
       return true;
     }
@@ -276,7 +262,9 @@ export function createGraphWorkspace({ host, api, navigate, onExit, onActionCrea
         menu.destroy();
         map.destroy();
         host.replaceChildren();
-        host.classList.remove('is-membrane');
+        if (presentation.className) host.classList.remove(presentation.className);
+        delete host.dataset.layout;
+        delete host.dataset.graph;
       },
     };
   }

@@ -1,13 +1,5 @@
-import { el } from './view.js';
-
-export function searchKey(text) {
-  return text
-    .normalize('NFC')
-    .toLocaleLowerCase('uk')
-    .trim()
-    .replace(/['’‘ʼ`]/g, '')
-    .replace(/\s+/g, ' ');
-}
+import { el } from '../graph-workspace/view.js';
+import { searchKey } from '../graph-workspace/search-key.js';
 
 export function setupSearch(get, current, notFound) {
   const query = get('query'),

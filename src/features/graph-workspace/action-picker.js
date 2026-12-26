@@ -1,5 +1,5 @@
 import { el, icon } from './view.js';
-import { searchKey } from './search.js';
+import { searchKey } from './search-key.js';
 
 export function renderPicker(panel, { model, source, choose, initial = '', relations }) {
   const name = (id) => model.nodes.get(id).title;

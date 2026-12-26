@@ -1,6 +1,6 @@
 import * as DependencyLayout from './layout.js';
 import { backdrop, circle, dial, gold, socket, link, edgePath, labels } from './renderer.js';
-import { bindHandle, edgeAt, handlePosition } from './gestures.js';
+import { bindHandle, edgeAt, handlePosition } from '../graph-workspace/gestures.js';
 
 export function createMap(get, onSelect, onViewChange, interactions) {
   const port = get('port');

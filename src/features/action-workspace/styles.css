@@ -1,0 +1,69 @@
+.dependencies[data-layout='cards'] {
+  color-scheme: inherit;
+  --gold: var(--membrane-lavender);
+  --mint: var(--membrane-mint);
+  --coral: #ff8876;
+  --line: var(--composer-border);
+  --soft: var(--text-secondary);
+  --highlight: color-mix(in srgb, var(--accent) 23%, transparent);
+  color: var(--membrane-ink);
+  background: var(--membrane-page);
+  [data-theme='light'] & { --coral: #c53726; }
+  #dep-map { background: var(--membrane-page); }
+  #dep-surface::before { opacity: 1; }
+  #dep-surface.is-panning { cursor: grabbing; }
+  #dep-nodes {
+    transform-origin: 0 0;
+    pointer-events: none;
+    outline: none;
+    z-index: 3;
+  }
+  #dep-nodes .canvas-card { cursor: pointer; }
+  #dep-nodes .canvas-card:focus-visible {
+    background: var(--highlight);
+    outline: none;
+  }
+  #dep-nodes [data-state='done'] .membrane-title {
+    text-decoration: line-through;
+    text-decoration-color: var(--membrane-mint);
+  }
+  #dep-back, #dep-toggle-details, #dep-port, #dep-overlay, #dep-notice, #dep-details {
+    border-color: var(--line);
+    background: var(--composer-surface);
+    color: var(--membrane-ink);
+    box-shadow: var(--shadow-control);
+    backdrop-filter: blur(18px);
+  }
+  #dep-back, #dep-toggle-details {
+    border-radius: 14px;
+    font-weight: 600;
+    height: 42px;
+  }
+  #dep-port {
+    width: 28px;
+    height: 28px;
+    font-size: 21px;
+    color: var(--gold);
+    border-color: currentColor;
+  }
+  #dep-back:hover, #dep-toggle-details:hover, #dep-port:hover,
+  #dep-overlay button:is(:hover, :focus-visible, .current),
+  #dep-overlay [data-kind]:focus, #dep-details .row:hover {
+    background: color-mix(in srgb, var(--composer-surface) 72%, var(--accent));
+    color: var(--membrane-ink);
+  }
+  #dep-overlay .dep-pair, #dep-overlay .reverse, #dep-overlay input,
+  #dep-details .status, #dep-details .row, #dep-details .row + .row {
+    border-color: var(--line);
+    color: inherit;
+  }
+  #dep-overlay .dep-pair { font-size: 17px; font-weight: 600; }
+  #dep-overlay .reverse { border-radius: 0; margin-top: 5px; }
+  #dep-overlay input::placeholder, #dep-overlay p:not([role='alert']), #dep-overlay small,
+  #dep-details section > small { color: var(--soft); }
+  #dep-overlay [data-kind='blocking'] svg { color: var(--coral); }
+  #dep-overlay [data-kind='decomposition'] svg, #dep-details .group,
+  #dep-details .closed { color: var(--membrane-wire); }
+  #dep-trail button:hover { color: var(--gold); }
+  #dep-details .status.ready { color: var(--mint); }
+}

@@ -1,4 +1,4 @@
-import { el, icon } from '../dependencies/view.js';
+import { el, icon } from '../graph-workspace/view.js';
 
 export function renderRequirementDetails(panel, model, { node }, { row, target, name }, open) {
   function section(label, items, empty) {

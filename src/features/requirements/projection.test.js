@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectRequirements } from './projection.js';
-import { layout } from '../dependencies/layout.js';
-import { edgeAt } from '../dependencies/gestures.js';
+import { layout } from '../orbital-map/layout.js';
+import { edgeAt } from '../graph-workspace/gestures.js';
 
 const data = {
   achievements: [{ id: 'group', title: 'Відео' }],

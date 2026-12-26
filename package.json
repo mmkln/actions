@@ -9,7 +9,7 @@
     "test": "node --test src/**/*.test.js",
     "test:browser": "playwright test",
     "preview": "vite preview",
-    "predeploy": "npm test && npm run build",
+    "predeploy": "npm test && npm run test:browser -- --output=test-results/predeploy && npm run build",
     "deploy": "gh-pages -d dist --nojekyll -m \"Deploy site\""
   },
   "devDependencies": {

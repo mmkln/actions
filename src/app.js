@@ -99,6 +99,7 @@ import { resourceDeleteDialogView } from './ui/resource-delete-dialog.js';
 import {
   WORKSPACE_VIEW_MODES,
   createWorkspaceView,
+  openActionView,
   openDependenciesView,
   openRequirementsView,
   openUpstreamView,
@@ -114,6 +115,8 @@ import {
   moveUpstreamItem,
 } from './domain/upstream-state.js';
 import { mountUpstreamBoard } from './ui/upstream-board.js';
+import { createActionWorkspace } from './features/action-workspace/controller.js';
+import { createGraphWrites } from './features/graph-workspace/writes.js';
 import { createDependenciesWorkspace } from './features/dependencies/controller.js';
 import { createRequirementsWorkspace } from './features/requirements/controller.js';
 
@@ -470,47 +473,51 @@ export function mountApp(root, {
     render: renderUpstream,
     update() {},
   });
-  function graphNavigation(openView) {
-    return (id, { replace }) => {
-      // Changing focus is not a workspace transition. Keep the current map and camera.
-      const view = openView(id);
-      state.workspaceView = view;
-      window.history[replace ? 'replaceState' : 'pushState'](
-        replace ? {} : { [view.mode + 'Back']: true }, '', workspaceViewUrl(window.location, view),
-      );
-      return view;
-    };
+  function graphNavigation(view, { replace }) {
+    // Selection stays inside the same workspace; changing screens goes through setWorkspaceView.
+    if (view.mode !== state.workspaceView.mode) throw new Error('Invalid in-graph navigation');
+    state.workspaceView = view;
+    window.history[replace ? 'replaceState' : 'pushState'](
+      replace ? history.state : { [view.mode + 'Back']: true }, '', workspaceViewUrl(window.location, view),
+    );
+    return view;
   }
+  const graphOptions = {
+    host: elements.dependencies,
+    onExit: () => setWorkspaceView(createWorkspaceView()),
+    navigate: graphNavigation,
+  };
+  const actionOptions = {
+    ...graphOptions,
+    api: actionGraphApi,
+    writes: createGraphWrites(),
+    async setCompleted(action) {
+      const { resource } = await catalogApi.update({
+        kind: CARD_TYPES.ACTION, resourceId: action.id,
+        completed: !action.completed, version: action.revision,
+      });
+      state.resourceHydration = upsertHydratedResource(state.resourceHydration, resource);
+      state.upstream = { ...state.upstream, loaded: false };
+      if (currentWorkspaceSurface().showCanvas) renderCanvas();
+    },
+    onActionCreated() {
+      state.upstream = { ...state.upstream, loaded: false };
+    },
+  };
   const graphWorkspaces = {
-    [WORKSPACE_VIEW_MODES.DEPENDENCIES]: createDependenciesWorkspace({
-      host: elements.dependencies,
-      api: actionGraphApi,
+    [WORKSPACE_VIEW_MODES.DEPENDENCIES]: createDependenciesWorkspace(actionOptions),
+    [WORKSPACE_VIEW_MODES.ACTION]: createActionWorkspace({
+      ...actionOptions,
       createGlassRenderer,
       themeController,
       async resolvePlacement(itemId) {
         const canvas = state.canvas ?? await api.getCanvas();
         return canvas.items.find(item => item.id === itemId && item.kind === CARD_TYPES.ACTION)?.resource_id;
       },
-      async setCompleted(action) {
-        const { resource } = await catalogApi.update({
-          kind: CARD_TYPES.ACTION, resourceId: action.id,
-          completed: !action.completed, version: action.revision,
-        });
-        state.resourceHydration = upsertHydratedResource(state.resourceHydration, resource);
-        state.upstream = { ...state.upstream, loaded: false };
-        if (currentWorkspaceSurface().showCanvas) renderCanvas();
-      },
-      onActionCreated() {
-        state.upstream = { ...state.upstream, loaded: false };
-      },
-      onExit: () => setWorkspaceView(createWorkspaceView()),
-      navigate: graphNavigation(openDependenciesView),
     }),
     [WORKSPACE_VIEW_MODES.REQUIREMENTS]: createRequirementsWorkspace({
-      host: elements.dependencies,
+      ...graphOptions,
       api: requirementGraphApi,
-      onExit: () => setWorkspaceView(createWorkspaceView()),
-      navigate: graphNavigation(openRequirementsView),
     }),
   };
   const workspaceController = createWorkspaceController({
@@ -1418,8 +1425,8 @@ export function mountApp(root, {
     elements.glassCanvas.hidden = !membrane;
     elements.canvas.hidden = !surface.showCanvas;
     elements.upstream.hidden = !surface.showUpstream;
-    elements.dependencies.hidden = !surface.showDependencies;
-    elements.accountRoot.inert = surface.showDependencies;
+    elements.dependencies.hidden = !surface.showGraphWorkspace;
+    elements.accountRoot.inert = surface.showGraphWorkspace;
     if (!surface.showCanvas) elements.connectionStatus.hidden = true;
     elements.navigationHud.hidden = !surface.showBoardTools;
     elements.canvasViewport.inert = !surface.showBoardTools;
@@ -1441,10 +1448,10 @@ export function mountApp(root, {
 
   function renderWorkspace() {
     const surface = currentWorkspaceSurface();
-    const active = surface.showBoardTools || surface.showUpstream || surface.showDependencies;
+    const active = surface.showBoardTools || surface.showUpstream || surface.showGraphWorkspace;
     workspaceController.activate(active ? state.workspaceView : null);
     syncWorkspaceChrome(surface);
-    if (surface.showUpstream || surface.showDependencies) {
+    if (surface.showUpstream || surface.showGraphWorkspace) {
       workspaceController.render();
       return;
     }
@@ -1453,7 +1460,7 @@ export function mountApp(root, {
 
   function ensureWorkspaceData({ force = false } = {}) {
     const surface = currentWorkspaceSurface();
-    if (surface.showDependencies) return graphWorkspaces[state.workspaceView.mode].ensureLoaded({ force });
+    if (surface.showGraphWorkspace) return graphWorkspaces[state.workspaceView.mode].ensureLoaded({ force });
     if (surface.showUpstream && !state.upstream.loading && (force || !state.upstream.loaded)) {
       return loadUpstream();
     }
@@ -2076,7 +2083,7 @@ export function mountApp(root, {
       if (!item) return;
       if (button.matches('.canvas-card-remove')) void removeItemFromCanvas(item);
       else if (item.kind === CARD_TYPES.REQUIREMENT) setWorkspaceView(openRequirementsView(item.resource_id));
-      else if (item.kind === CARD_TYPES.ACTION) setWorkspaceView(openDependenciesView(item.resource_id));
+      else if (item.kind === CARD_TYPES.ACTION) setWorkspaceView(openActionView(item.resource_id));
     });
   }
 
@@ -2321,7 +2328,7 @@ export function mountApp(root, {
     }
     const resourceDialogOpen = workspaceController.isOverlayOpen();
     if (workspaceController.handleKeyDown(event)) return;
-    if (currentWorkspaceSurface().showDependencies) return;
+    if (currentWorkspaceSurface().showGraphWorkspace) return;
     if (interactionController.handleKeyDown(event)) return;
     if (event.key === 'Escape') {
       if (resourceDialogOpen) return;

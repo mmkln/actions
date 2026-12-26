@@ -1,60 +1,52 @@
 import { expect, test } from '@playwright/test';
+import { fixture, calls, title, editor, port, node, kind, pick, drag } from './graph-helpers.js';
 
-const url = '/tests/browser/fixtures/dependencies.html?view=dependencies';
-const calls = (page) => page.evaluate(() => window.graphFixture.calls);
-const title = (page) => page.locator('#dep-details h1');
-const editor = (page) => page.locator('#dep-overlay');
-const port = (page) => page.locator('#dep-port');
-const node = (page, id) => page.locator('[data-action-id=' + id + ']');
-const kind = (page, type) => editor(page).locator('[data-kind=' + type + ']');
-async function pick(page, query) {
-  await port(page).click();
-  const field = editor(page).locator('input');
-  await expect(field).toBeFocused();
-  await field.fill(query);
-  await field.press('Enter');
-}
-async function drag(page, to) {
-  const box = await port(page).boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 10 });
-  await page.mouse.up();
-}
+const url = fixture + '?view=dependencies';
 
-test('focused map uses only graph data; camera and selection survive history', async ({ page }) => {
+test('direct link uses only graph data; camera and focus survive history, search and fit', async ({
+  page,
+}) => {
   await page.goto(url + '&action=launch');
   await expect(title(page)).toHaveText('Опублікувати сайт');
   await expect(page.locator('#dep-details')).toContainText('потрібні обидві умови');
-  await expect(page.locator('#dep-nodes .membrane-node[data-material=coral]')).toHaveCount(5);
-  await expect(page.locator('#dep-nodes [data-card-open], #dep-nodes [data-item-id], #dep-nodes button')).toHaveCount(0);
-  await expect(page.locator('#dep-query, #dep-zoom, #dep-overview, #dep-legend, [data-structured-view-nav]')).toHaveCount(0);
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await expect(page.locator('[data-canvas]')).toBeHidden();
   await expect(page.locator('[data-workspace-switch]')).toBeHidden();
-  const camera = () => page.locator('#dep-nodes').evaluate(el => el.style.transform);
-  const initial = await camera();
-  await page.mouse.move(150, 100);
-  await page.mouse.wheel(0, 35);
-  await expect.poll(camera).not.toEqual(initial);
-  const moved = await camera();
-  await node(page, 'brief').click();
-  await expect(page).toHaveURL(/action=brief/);
+  await expect(page.locator('#dep-nodes .canvas-card, #dep-glass')).toHaveCount(0);
+  await expect(page.locator('#dep-legend')).toBeVisible();
+  await expect(page.locator('#dep-overview')).toHaveCount(1);
+  const scale = page.locator('#dep-scale');
+  await expect(scale).not.toHaveText('100%');
+  const initial = await scale.innerText();
+  await page.locator('#dep-plus').click();
+  await expect(scale).not.toHaveText(initial);
+  const zoomed = await scale.innerText();
+  await page.keyboard.press('/');
+  await expect(page.locator('#dep-query')).toBeFocused();
+  await page.locator('#dep-query').fill('  ІДЕЇ   для ');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(title(page)).toHaveText('Ідеї для блогу');
+  await expect(page).toHaveURL(/view=dependencies&action=free/);
+  await expect(scale).toHaveText(zoomed);
+  await page.locator('#dep-fit').click();
+  await expect(scale).toHaveText(initial);
   await page.goBack();
   await expect(title(page)).toHaveText('Опублікувати сайт');
-  await expect.poll(camera).toEqual(moved);
+  await expect(scale).toHaveText(zoomed);
   await page.goForward();
-  await expect(title(page)).toHaveText('Підготувати бриф');
+  await expect(title(page)).toHaveText('Ідеї для блогу');
   await expect.poll(async () => (await calls(page)).map(([path]) => path)).toEqual(['/actions/graph/']);
 });
 
-test('all independent actions are packed without overlap and changing selection does not move them', async ({ page }) => {
+test('all independent actions share an orbit and changing selection does not move them', async ({ page }) => {
   await page.goto('/tests/browser/fixtures/dependencies.html');
   await page.evaluate(() => {
     window.graphFixture.graph.relations = [];
   });
   await page.locator('[data-dependencies-launcher]').click();
   await expect(port(page)).toBeVisible();
-  const sockets = page.locator('#dep-nodes [data-node-id]:visible');
+  const sockets = page.locator('#dep-nodes button:visible');
   await expect(sockets).toHaveCount(13);
   const centers = () =>
     sockets.evaluateAll((buttons) =>
@@ -64,7 +56,9 @@ test('all independent actions are packed without overlap and changing selection 
       }),
     );
   const before = await centers();
-  expect(new Set(before.map(String)).size).toBe(13);
+  const radii = before.map(([x, y]) => Math.hypot(x, y));
+  expect(Math.min(...radii)).toBeGreaterThan(100);
+  expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(1);
   await node(page, 'free').click();
   await expect(port(page)).toHaveAttribute('data-source', 'free');
   expect(await centers()).toEqual(before);
@@ -133,15 +127,12 @@ test('click the visible edge to edit it in place, restore its type and detach', 
   };
   const a = await center('design'),
     b = await center('launch');
-  // Click a painted pixel of the outward arc, not a straight chord between cards.
-  const right = await node(page, 'launch').evaluate(el => el.getBoundingClientRect().right);
-  const y = (a.y + b.y) / 2;
-  const x = await page.locator('#dep-surface canvas').first().evaluate((canvas, { right, y }) => {
-    const row = canvas.getContext('2d').getImageData(0, Math.round(y), canvas.width, 1).data;
-    for (let x = Math.ceil(right); x < canvas.width; x++) if (row[x * 4 + 3] > 80) return x;
-  }, { right, y });
-  expect(x).toBeGreaterThan(right);
-  await page.mouse.click(x, y);
+  // Sequence arcs bend outwards from the centre of the dial.
+  const { width, height } = page.viewportSize();
+  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const bend = 0.06 * Math.sign(dx * (y - height / 2) - dy * (x - width / 2));
+  await page.mouse.click(x - dy * bend, y + dx * bend);
   await expect(editor(page).locator('.detach')).toBeVisible();
   await kind(page, 'blocking').click();
   await expect(page.locator('#dep-notice')).toBeVisible();
@@ -214,49 +205,27 @@ test('small screens: map stays usable, missing action falls back, Canvas is a se
   ]);
 });
 
-test('action opens its resource, not the placement ID; Back returns to the canvas', async ({ page }) => {
-  await page.goto('/tests/browser/fixtures/dependencies.html');
-  const card = page.locator('[data-item-id=card]');
-  await card.hover();
-  await card.locator('[data-card-open]').click();
-  await expect(page).toHaveURL(/view=dependencies&action=site$/);
-  await expect(title(page)).toHaveText('Запустити сайт');
-  await expect(node(page, 'site')).toBeInViewport();
-  await page.goBack();
-  await expect(card).toBeVisible();
-  await expect(page.locator('[data-dependencies]')).toBeHidden();
-});
-
-for (const mode of ['decomposition', 'sequence']) {
-  test(mode + ' legacy placement resolves to a graph URL without a history loop', async ({ page }) => {
-    await page.goto('/tests/browser/fixtures/dependencies.html?view=' + mode + '&item=card');
-    await expect(page).toHaveURL(/view=dependencies&action=site$/);
-    await expect(node(page, 'site')).toHaveAttribute('aria-pressed', 'true');
-    expect((await calls(page)).map(([path]) => path)).toEqual(['canvas', '/actions/graph/']);
-  });
-}
-
 test('no prior relations required: create a child then connect siblings in sequence', async ({ page }) => {
   await page.goto('/tests/browser/fixtures/dependencies.html');
   await page.evaluate(() => {
     window.graphFixture.graph.relations = [];
   });
   await page.locator('[data-dependencies-launcher]').click();
-  await expect(page.locator('#dep-nodes [data-node-id]')).toHaveCount(13);
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await expect(page.locator('#dep-unlinked b')).toHaveText('13');
   await pick(page, 'Ідеї');
   await kind(page, 'decomposition').click();
   await expect(page.locator('#dep-unlinked b')).toHaveText('11');
-  await expect(node(page, 'site')).toBeInViewport();
-  await expect(node(page, 'free')).toBeInViewport();
-  const source = await node(page, 'site').boundingBox();
-  const child = await node(page, 'free').boundingBox();
-  expect(child.x).toBeGreaterThan(source.x + source.width);
-  await expect(page.locator('#dep-nodes [data-node-id]')).toHaveCount(13);
+  // Adding a new orbit must not push the dial off centre in whole-map mode.
+  await expect(page.locator('#dep-nodes')).toHaveCSS(
+    'transform',
+    `matrix(1, 0, 0, 1, ${page.viewportSize().width / 2}, ${page.viewportSize().height / 2})`,
+  );
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   await pick(page, 'Реклама');
   await kind(page, 'sequence').click();
   await expect(page.locator('#dep-unlinked b')).toHaveText('10');
-  await expect(page.locator('#dep-nodes [data-node-id]')).toHaveCount(13);
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
   const writes = (await calls(page)).filter(([, method]) => method === 'POST').map(([, , body]) => body);
   expect(writes).toEqual([
     { kind: 'decomposition', source_id: 'site', target_id: 'free' },
@@ -268,7 +237,7 @@ test('returning to a desktop map from a smaller screen fits the selection and la
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto(url + '&action=launch');
   await expect(title(page)).toHaveText('Опублікувати сайт');
-  await expect(node(page, 'launch')).toBeVisible();
+  await page.locator('#dep-plus').click();
   await expect
     .poll(() => page.evaluate(() => history.state?.dependencies?.camera.width))
     .toBeGreaterThan(900);
@@ -277,8 +246,15 @@ test('returning to a desktop map from a smaller screen fits the selection and la
   await page.goBack();
   await expect(page.locator('#dep-nodes [aria-pressed=true]')).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#dep-nodes [aria-pressed=true] span')).toHaveText('Опублікувати сайт');
-  await expect(port(page)).toBeInViewport();
-  await expect(page.locator('#dep-nodes .membrane-title').first()).toHaveCSS('font-size', '30px');
+  const clipped = await page.locator('#dep-nodes span:visible').evaluateAll((labels) =>
+    labels
+      .filter((label) => {
+        const bounds = label.getBoundingClientRect();
+        return bounds.left < 0 || bounds.right > innerWidth;
+      })
+      .map((label) => label.textContent),
+  );
+  expect(clipped).toEqual([]);
 });
 
 test('empty graph does not strand users or leave a stale inspector', async ({ page }) => {
@@ -327,85 +303,14 @@ test('cancel dragging without committing or panning; clicking the plus still wor
   await expect(kind(page, 'sequence')).toBeVisible();
 });
 
-test('completion refreshes availability, undo completion and reject a stale revision', async ({ page }) => {
-  await page.goto(url + '&action=design');
-  await page.locator('#dep-toggle-details').click();
-  const details = page.locator('#dep-details');
-  await details.getByText('Завершити дію', { exact: true }).click();
-  await expect(node(page, 'design')).toHaveAttribute('data-state', 'done');
-  await expect(node(page, 'launch')).toHaveAttribute('data-state', 'locked');
-  await details.getByText('Відновити дію').click();
-  await expect(node(page, 'design')).toHaveAttribute('data-state', 'ready');
-  await page.evaluate(() => { window.graphFixture.conflict = true; });
-  await details.getByText('Завершити дію', { exact: true }).click();
-  await expect(page.locator('#dep-notice')).toContainText('вже змінено');
-  await expect(node(page, 'design')).toHaveAttribute('data-state', 'ready');
-  expect((await calls(page)).filter(([key]) => key === 'completion')).toEqual([
-    ['completion', 'design', true, 1], ['completion', 'design', false, 2], ['completion', 'design', true, 3],
-  ]);
+test('double-click frames a branch without switching to cards', async ({ page }, info) => {
+  await page.goto(fixture + '?view=dependencies');
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
+  await page.screenshot({ path: info.outputPath('orbital.png') });
+  await node(page, 'site').dblclick();
+  await expect(page).toHaveURL(/view=dependencies&action=site$/);
+  await expect(page.locator('#dep-fit')).toBeVisible();
+  await expect(page.locator('#dep-glass, #dep-nodes .canvas-card')).toHaveCount(0);
+  await page.keyboard.press('0');
+  await expect(page.locator('#dep-nodes button')).toHaveCount(13);
 });
-
-test('detaching a selected child keeps it reachable and undo restores its parent', async ({ page }) => {
-  await page.goto(url + '&action=content');
-  await expect(node(page, 'site')).toHaveCount(0);
-  await node(page, 'copy').click();
-  await page.locator('#dep-toggle-details').click();
-  await page.locator('#dep-details').getByText('Підготувати контент містить Написати текст').click();
-  await editor(page).locator('.detach').click();
-  await expect(page.locator('#dep-trail')).toHaveCount(0);
-  await expect(node(page, 'copy')).toHaveAttribute('aria-pressed', 'true');
-  await expect(node(page, 'copy')).toBeInViewport();
-  await expect(port(page)).toHaveAttribute('data-source', 'copy');
-  await page.locator('#dep-undo').click();
-  await expect(page.locator('#dep-trail')).toContainText('Підготувати контент');
-  await expect(node(page, 'copy')).toBeInViewport();
-});
-
-test('add a component from Details without placing it on the canvas', async ({ page }) => {
-  await page.goto(url + '&action=site');
-  await page.locator('#dep-toggle-details').click();
-  await page.locator('#dep-details').getByText('Додати складову').click();
-  await editor(page).locator('input').fill('Нова сторінка');
-  await editor(page).locator('input').press('Enter');
-  await expect(kind(page, 'decomposition')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#dep-nodes').getByText('Нова сторінка')).toBeVisible();
-  expect((await calls(page)).map(([key]) => key)).toEqual([
-    '/actions/graph/', '/actions/relations/with-action/', '/actions/graph/',
-  ]);
-});
-
-for (const theme of ['dark', 'light']) {
-  test('nested branch and relation preview in ' + theme, async ({ page }, info) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/tests/browser/fixtures/dependencies.html' + (theme === 'light' ? '?fallback' : ''));
-    await expect(page.locator('[data-item-id=card]')).toBeVisible();
-    await page.evaluate(theme => {
-      document.documentElement.dataset.theme = theme;
-      const names = ['Привести себе в пиздату форму', 'Кунг-фу', 'Бокс', 'Розтяжка', 'Прес', 'Тренування за сертифікатом'];
-      window.graphFixture.graph = {
-        actions: names.map((title, i) => ({ id: i ? 'a' + i : 'site', title, revision: 1 })),
-        relations: ['site', 'site', 'site', 'site', 'a2'].map((source_id, i) => ({
-          id: String(i), source_id, target_id: 'a' + (i + 1), kind: 'decomposition', position: i,
-        })),
-      };
-    }, theme);
-    await page.locator('[data-item-id=card]').hover();
-    await page.locator('[data-item-id=card] [data-card-open]').click();
-    await expect(page.locator('#dep-nodes .membrane-title')).toHaveCount(6);
-    await expect(node(page, 'a5')).toBeInViewport({ ratio: 1 });
-    await node(page, 'a3').hover();
-    await expect(port(page)).toHaveAttribute('data-source', 'a3');
-    await port(page).dragTo(node(page, 'a4'));
-    await expect(kind(page, 'decomposition')).toHaveAttribute('aria-disabled', 'true');
-    await expect(kind(page, 'sequence')).toBeFocused();
-    await page.screenshot({ path: info.outputPath('branch-' + theme + '.png') });
-    await kind(page, 'sequence').click();
-    await expect(editor(page)).toBeHidden();
-    await expect(page.locator('#dep-details')).toContainText('Розтяжка');
-    await expect(node(page, 'a4')).toHaveAttribute('data-state', 'locked');
-    expect((await calls(page)).find(([, method]) => method === 'POST')[2]).toEqual({
-      source_id: 'a3', target_id: 'a4', kind: 'sequence',
-    });
-  });
-}

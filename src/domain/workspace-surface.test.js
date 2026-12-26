@@ -15,7 +15,7 @@ test('exposes only board-owned tools on the board', () => {
       showCanvas: true,
       showBoardTools: true,
       showUpstream: false,
-      showDependencies: false,
+      showGraphWorkspace: false,
       showResourcePalette: true,
       showUpstreamComposer: false,
     },
@@ -30,10 +30,10 @@ test('opening a board renders the scene but not the tools or palette', () => {
 });
 
 test('dependency maps do not expose the canvas, search palette or upstream', () => {
-  for (const mode of [WORKSPACE_VIEW_MODES.DEPENDENCIES, WORKSPACE_VIEW_MODES.REQUIREMENTS]) {
+  for (const mode of [WORKSPACE_VIEW_MODES.ACTION, WORKSPACE_VIEW_MODES.DEPENDENCIES, WORKSPACE_VIEW_MODES.REQUIREMENTS]) {
     for (const authenticated of [true, false]) {
       const surface = deriveWorkspaceSurface({ authenticated, mode });
-      assert.deepEqual(Object.keys(surface).filter(key => surface[key]), authenticated ? ['showDependencies'] : []);
+      assert.deepEqual(Object.keys(surface).filter(key => surface[key]), authenticated ? ['showGraphWorkspace'] : []);
     }
   }
 });
@@ -48,7 +48,7 @@ test('hides every workspace surface for a guest', () => {
       showCanvas: false,
       showBoardTools: false,
       showUpstream: false,
-      showDependencies: false,
+      showGraphWorkspace: false,
       showResourcePalette: false,
       showUpstreamComposer: false,
     },

@@ -1,0 +1,288 @@
+.dependencies[data-layout='orbital'] {
+  #dep-nodes button {
+    position: absolute;
+    border-radius: 50%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #dep-nodes span {
+    position: absolute;
+    white-space: pre;
+    text-align: center;
+    text-shadow:
+      0 1px 3px #030816,
+      0 0 5px #030816,
+      0 0 2px #030816,
+      0 0 3px #030816;
+    transform: translate(-50%, -50%);
+    font-family: 'Segoe UI', sans-serif;
+  }
+  /* All hit circles share a layer above all captions. Buttons themselves
+   must not create stacking contexts, even on hover or selection. */
+  #dep-nodes button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    z-index: 2;
+  }
+  #dep-nodes button:is(:hover, :focus-visible) span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #dep-nodes .preview {
+    color: var(--gold) !important;
+  }
+  #dep-action-label {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    width: max-content;
+    max-width: min(230px, 100% - 16px);
+    padding: 6px 10px;
+    text-align: center;
+    color: var(--gold);
+    background: #101b2c;
+    border: 1px solid #53627a;
+    border-radius: 7px;
+    box-shadow: 0 3px 12px #02060e88;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #dep-legend,
+  #dep-zoom {
+    position: absolute;
+    z-index: 1;
+  }
+  #dep-finder {
+    width: min(230px, 100%);
+    min-width: 0;
+    position: relative;
+  }
+  #dep-matches {
+    position: absolute;
+    left: 0;
+    top: 100%;
+  }
+  .field {
+    padding: 0 12px;
+    gap: 9px;
+    color: #c3ccdc;
+  }
+  .field input {
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+    height: 38px;
+    outline: none;
+    color: white;
+  }
+  .field input::placeholder {
+    color: #acb8cb;
+  }
+  kbd {
+    border: 1px solid #364359;
+    font: 12px/18px monospace;
+    padding: 0 5px;
+    border-radius: 4px;
+    color: var(--soft);
+  }
+  #dep-matches {
+    display: block;
+    width: min(330px, 90vw);
+    margin-top: 6px;
+    padding: 6px 12px;
+    max-height: min(45dvh, 410px);
+    overflow-y: auto;
+  }
+  #dep-matches p {
+    margin: 10px;
+    color: var(--soft);
+  }
+  #dep-legend {
+    bottom: 16px;
+    left: 20px;
+    z-index: 2;
+    color: #d3dae6;
+    font-size: 14px;
+  }
+  #dep-legend summary {
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    font-size: 17px;
+  }
+  #dep-legend summary::-webkit-details-marker {
+    display: none;
+  }
+  #dep-legend summary:hover,
+  #dep-legend[open] summary {
+    background: #22324b;
+  }
+  #dep-legend > div {
+    position: absolute;
+    bottom: 48px;
+    display: grid;
+    gap: 9px;
+    padding: 16px;
+    width: min(278px, 85vw);
+    max-height: 65dvh;
+    overflow-y: auto;
+    background: #0c1422;
+  }
+  #dep-legend #dep-states {
+    display: grid;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  #dep-legend p {
+    color: var(--soft);
+    margin: 0;
+    font-size: 13px;
+  }
+  #dep-legend span {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  #dep-legend i {
+    width: 28px;
+    border-top: 1.5px solid #aebdd0;
+    position: relative;
+  }
+  #dep-legend .sequence {
+    color: var(--gold);
+    border-color: currentColor;
+  }
+  .sequence::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -4px;
+    border: 3.5px solid transparent;
+    border-left: 7px solid currentColor;
+    border-right: 0;
+  }
+  #dep-legend .blocking {
+    color: var(--coral);
+    border-top: 2px dashed;
+  }
+  .blocking::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -6px;
+    height: 10px;
+    border-right: 2px solid;
+  }
+  #dep-overview {
+    inset: auto 20px 65px auto;
+    width: 166px;
+    height: 110px;
+    z-index: 1;
+    background: #080f1ef2;
+    border: 1px solid #3c485f;
+    border-radius: 10px;
+    touch-action: none;
+    cursor: grab;
+  }
+  #dep-overview:active {
+    cursor: grabbing;
+  }
+  #dep-zoom {
+    bottom: 16px;
+    right: 20px;
+    overflow: hidden;
+  }
+  #dep-zoom button {
+    font-size: 20px;
+    min-width: 38px;
+    height: 38px;
+  }
+  #dep-zoom button:hover {
+    background: #22324b;
+  }
+  #dep-zoom button:focus-visible {
+    outline-offset: -2px;
+  }
+  #dep-zoom #dep-fit {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    border-right: 1px solid var(--line);
+  }
+  #dep-scale {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    min-width: 54px;
+    text-align: center;
+  }
+  #dep-zoom button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  @media (max-width: 1040px) {
+    #dep-legend {
+      bottom: 12px;
+      left: 14px;
+    }
+  }
+  @media (max-width: 760px) {
+    #dep-zoom {
+      bottom: 12px;
+      right: 10px;
+    }
+    #dep-zoom button {
+      min-width: 33px;
+      height: 36px;
+    }
+    #dep-zoom #dep-fit {
+      font-size: 12px;
+      gap: 4px;
+      padding: 0 7px;
+    }
+    #dep-scale {
+      min-width: 42px;
+      font-size: 12px;
+    }
+    #dep-matches {
+      width: min(86vw, 330px);
+      left: -48px;
+    }
+    #dep-prev:not([hidden]) + #dep-finder #dep-matches {
+      left: -96px;
+    }
+    .field {
+      padding: 0 8px;
+      gap: 5px;
+    }
+    .field input {
+      height: 36px;
+      font-size: 16px;
+    }
+    .field kbd {
+      display: none;
+    }
+    #dep-legend > div {
+      max-height: 40dvh;
+    }
+    #dep-legend p {
+      display: none;
+    }
+    #dep-matches {
+      max-height: 40dvh;
+    }
+  }
+  @media (max-width: 444px) {
+    #dep-zoom #dep-fit span {
+      display: none;
+    }
+    .field {
+      height: 38px;
+    }
+  }
+}

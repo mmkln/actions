@@ -1,34 +1,6 @@
 import { el, icon } from './view.js';
 import { renderPicker } from './action-picker.js';
-import { kinds, relationError } from './relations.js';
-
-export function relationList(node, name, open, unlinkedCount, toggleCompletion) {
-  const panel = el('section');
-  function command(glyph, title, run) {
-    const btn = el('button');
-    btn.className = 'row';
-    btn.append(glyph, el('span', title));
-    btn.onclick = run;
-    panel.append(btn);
-    return btn;
-  }
-  if (node.state === 'ready' || node.state === 'done') {
-    command(icon('done'), node.action.completed ? 'Відновити дію' : 'Завершити дію',
-      () => toggleCompletion(node));
-  }
-  command(icon('group'), 'Додати складову', () => open({ source: node.id, kind: 'decomposition' }));
-  command(el('b', '＋'), 'Додати зв’язок', () => open({ source: node.id }));
-  for (const edge of node.relations) {
-    const [, label, glyph] = kinds.find(([kind]) => kind === edge.type);
-    command(icon(glyph), name(edge.from) + ' ' + label.toLowerCase() + ' ' + name(edge.to),
-      () => open({ source: edge.from, target: edge.to, edge }));
-  }
-  if (unlinkedCount) {
-    const catalog = command(el('b', String(unlinkedCount)), 'Незв’язані дії', () => open());
-    catalog.id = 'dep-unlinked';
-  }
-  return panel;
-}
+import { relationError } from './relations.js';
 
 export function createRelationMenu({ get, map, current, change, select, busy, relations }) {
   const panel = get('overlay');
@@ -180,8 +152,7 @@ export function createRelationMenu({ get, map, current, change, select, busy, re
   }
   function open(draft = {}) {
     if (busy()) return;
-    const legend = get('legend');
-    if (legend) legend.open = false;
+    map.closeTools?.();
     session = { ...draft, kind: draft.edge?.type ?? draft.kind ?? relations.defaultKind };
     panel.hidden = false;
     panel.replaceChildren();

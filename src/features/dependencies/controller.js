@@ -1,32 +1,24 @@
-import { createActionGraph } from '../../domain/action-graph/model.js';
-import { projectDependencies } from './projection.js';
-import { createGraphWorkspace } from './graph-workspace.js';
-import { renderDetails } from './details.js';
-import { createCardMap } from './card-map.js';
-import { relationList } from './relation-menu.js';
-import { kinds, unavailable } from './relations.js';
+import { openDependenciesView } from '../../domain/workspace-view.js';
+import { actionGraph, actionLabels } from '../action-graph/definition.js';
+import { states } from '../action-graph/details.js';
+import { createGraphWorkspace } from '../graph-workspace/controller.js';
+import { orbitalPresentation } from '../orbital-map/presentation.js';
 
 export function createDependenciesWorkspace(options) {
   return createGraphWorkspace(options, {
-    cards: true,
-    createMap: (...args) => createCardMap(...args, options),
-    selectionKey: 'actionId',
-    project: (payload) => projectDependencies(createActionGraph(payload)),
-    revealPair: true,
-    relations: {
-      kinds, unavailable, defaultKind: 'sequence', allowCreate: true, allowEdit: true,
-      picker: 'Знайти або створити дію', chooseOther: 'Обрати іншу дію',
-    },
-    renderPanel(details, model, info, rows, open, toggleCompletion) {
-      const editor = relationList(info.node, rows.name, open, model.unlinked.length, toggleCompletion);
-      renderDetails(details, model, info, rows, editor);
-    },
+    ...actionGraph,
+    presentation: orbitalPresentation,
+    toView: openDependenciesView,
     labels: {
+      ...actionLabels,
+      states,
       map: 'Карта залежностей і декомпозиції',
-      nodes: 'Дії',
-      dialog: 'Зв’язки дій',
-      details: 'Деталі вибраної дії',
-      empty: ['Поки немає дій', 'Створіть дію на канвасі або в Upstream.'],
+      search: 'Знайти дію',
+      notFound: 'Дій не знайдено',
+      legend: [
+        ['', 'Склад'], ['sequence', 'Послідовність'], ['blocking', 'Блокування'],
+      ],
+      help: 'Перетягніть + до іншої дії або на вільне місце. Натисніть лінію для редагування. Подвійний клік наближає гілку. Esc повертає попередній перегляд.',
     },
   });
 }

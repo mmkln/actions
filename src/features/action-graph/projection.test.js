@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createActionGraph } from '../../domain/action-graph/model.js';
 import { projectDependencies } from './projection.js';
-import * as DependencyLayout from './layout.js';
-import { searchKey } from './search.js';
+import * as DependencyLayout from '../orbital-map/layout.js';
+import { searchKey } from '../graph-workspace/search-key.js';
 
 function graph(ids, relations, statuses = {}) {
   return {

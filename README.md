@@ -5,8 +5,7 @@ A single-board canvas backed by the Actions Django BFF.
 The board uses the Membrane renderer by default. Actions, motives and thoughts
 of kind `hypothesis` or `question` use the new geometry. Motives are independent
 catalog resources (`kind: "motive"`); deploy the backend with the motives
-migration before enabling their creation. Other resources, Decomposition,
-Sequence and Upstream retain their existing views.
+migration before enabling their creation. Other resources and Upstream retain their existing views.
 
 Contexts group placements on the canvas. Use **Contexts** or hold **C**
 to navigate. Existing browser shortcuts are imported once per account and
@@ -24,9 +23,13 @@ the app with an isolated example board. Add `?fallback` to preview Canvas 2D.
 
 ## Dependencies
 
-Open **Dependencies** next to Upstream, or use `/?view=dependencies&action=<action-id>`.
-The map uses `GET /api/v1/actions/graph/` (requires backend migration `actions.0004`).
-Open a card from the canvas or double-click it in the map to focus its branch.
+Open **Dependencies** next to Upstream for the full orbital map (`?view=dependencies`).
+Click a node or search with `/` to select it (`&action=<id>`) without leaving the map.
+Double-click to frame a branch, or press `0` to fit the graph.
+
+Open the arrow on a canvas action for the separate card workspace (`?view=action&root=<id>`).
+Selecting a card adds `&action=<id>` without changing the branch. Double-click to enter a branch.
+Both views use `GET /api/v1/actions/graph/` (requires backend migration `actions.0004`).
 Use + to pick or create an action, or drag + to a card. Click a line to edit it.
 Blue branches show decomposition, violet arrows sequence, dashed coral arrows blocking.
 Details includes completion, undo is available for relation changes. Pan by dragging

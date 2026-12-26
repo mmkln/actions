@@ -1,12 +1,14 @@
-import { createMap } from '../dependencies/map.js';
-import { createGraphWorkspace } from '../dependencies/graph-workspace.js';
-import { ice } from '../dependencies/renderer.js';
+import { openRequirementsView } from '../../domain/workspace-view.js';
+import { orbitalPresentation } from '../orbital-map/presentation.js';
+import { createGraphWorkspace } from '../graph-workspace/controller.js';
+import { ice } from '../orbital-map/renderer.js';
 import { projectRequirements } from './projection.js';
 import { renderRequirementDetails } from './details.js';
 
 export function createRequirementsWorkspace(options) {
   return createGraphWorkspace(options, {
-    createMap,
+    presentation: orbitalPresentation,
+    toView: openRequirementsView,
     selectionKey: 'requirementId',
     project: (data) => ({ ...projectRequirements(data), accent: ice }),
     renderPanel: renderRequirementDetails,

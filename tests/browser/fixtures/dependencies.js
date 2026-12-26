@@ -1,5 +1,8 @@
 import '/src/styles.css';
-import '/src/features/dependencies/styles.css';
+import '/src/features/graph-workspace/styles.css';
+import '/src/features/orbital-map/styles.css';
+import '/src/features/requirements/styles.css';
+import '/src/features/action-workspace/styles.css';
 import '/src/features/resource-palette/resource-palette.css';
 import '/src/canvas/membrane/theme.css';
 import '/src/canvas/membrane/nodes.css';
@@ -83,6 +86,7 @@ async function request(path, { method = 'GET', body } = {}) {
     if (mock.failRead) throw Error('Offline');
     return structuredClone(requirements ? mock.requirements : mock.graph);
   }
+  if (mock.holdWrites) await new Promise(resolve => { mock.releaseWrite = resolve; });
   if (mock.rejectWrite)
     throw Object.assign(Error('Invalid'), { status: 400, payload: { code: mock.rejectWrite } });
   if (requirements && method === 'POST') {

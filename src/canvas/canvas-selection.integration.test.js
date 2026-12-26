@@ -479,7 +479,7 @@ test('real app: switching workspace cancels pending layout changes before replac
   assert.equal(h.writes.length, 0);
   assert.deepEqual(h.selected(), []);
   assert.equal(h.root.querySelector('[data-dependencies]').hidden, false);
-  assert.equal(h.browser.location.search, '?view=dependencies&action=resource-a');
+  assert.equal(h.browser.location.search, '?view=action&root=resource-a');
   assert.equal(h.key('KeyA', { ctrlKey: true }).defaultPrevented, false);
 });
 
